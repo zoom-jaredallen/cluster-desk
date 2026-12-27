@@ -295,6 +295,12 @@ func (s *Server) platform(w http.ResponseWriter, r *http.Request, c *http.Client
 	if result == nil || result.GetUID() == "" {
 		return kube.E(502, "Refresh to verify the change.")
 	}
+	if verb == "patch" {
+		s.rememberConfigEdit(ns, kind, in.Name, in.UID, current, result)
+	}
+	if k == "configmaps" && verb == "patch" {
+		s.rememberConfigMapRevision(current, result)
+	}
 	output(w, 202, client.WorkloadResult{Name: result.GetName(), UID: string(result.GetUID())})
 	return nil
 }

@@ -1,3 +1,4 @@
+import { Consumers } from "./config-consumers";
 import { useState } from "react";
 import { useRows, RowTable } from "./resource-table";
 import { Plus, FolderTree } from "lucide-react";
@@ -35,6 +36,7 @@ export function Platform({
 }) {
   const [rev, refresh] = useState(0),
     [notice, say] = useState(""),
+    [changed, change] = useState<ManagedItem>(),
     [selected, select] = useState<ManagedItem | null | undefined>();
 
   const url =
@@ -77,6 +79,8 @@ export function Platform({
           {notice}
         </p>
       )}
+      {changed && kind !== "helmreleases" && <Consumers key={ns+changed.uid} namespace={ns}
+        kind={kind === "secrets" ? "Secret" : "ConfigMap"} name={changed.name} uid={changed.uid} writable />}
       <div className="panel platform-list">
         {list.error ? (
           <p role="alert">{list.error}</p>
@@ -100,7 +104,8 @@ export function Platform({
           sources={list.data?.sources || []}
           selected={selected}
           close={() => select(undefined)}
-          done={(name) => {
+          done={(name, action) => {
+            change(action === "update" && selected ? selected : undefined);
             select(undefined);
             say(
               "Change accepted for " + name + ". Refresh to check its status.",
@@ -129,7 +134,7 @@ function ResourceDrawer({
   deliveryEnabled?: boolean;
   selected: ManagedItem | null;
   close: () => void;
-  done: (name: string) => void;
+  done: (name: string, action: string) => void;
 }) {
   const secret = kind === "secrets",
     config = kind === "configmaps",
@@ -206,7 +211,7 @@ function ResourceDrawer({
     fail("");
     try {
       const result = await submit<WorkloadResult>(url, draft);
-      done(result.name);
+      done(result.name, action);
     } catch (e) {
       fail((e as Error).message + " Close and reopen to refresh the review.");
     } finally {
@@ -246,6 +251,7 @@ function ResourceDrawer({
     >
       <section className="work-form">
         <Pair name="Namespace">{ns}</Pair>
+        {item && !helm && <Consumers namespace={ns} name={item.name} uid={item.uid} kind={secret ? "Secret" : "ConfigMap"} writable={false}/>}
         {error && (
           <p role="alert" className="error">
             {error}

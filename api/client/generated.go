@@ -4461,3 +4461,214 @@ type NamespaceSetupResult struct {
 	Rows        []NamespaceSetupRow  `json:"rows"`
 	Steps       []NamespaceSetupStep `json:"steps"`
 }
+
+type TimelineReference struct {
+	ApiVersion      string `json:"apiVersion"`
+	Kind            string `json:"kind"`
+	Namespace       string `json:"namespace"`
+	Name            string `json:"name"`
+	UID             string `json:"uid"`
+	ResourceVersion string `json:"resourceVersion"`
+}
+
+type TimelineLink struct {
+	View      string            `json:"view"`
+	Target    TimelineReference `json:"target"`
+	Container string            `json:"container,omitempty"`
+}
+
+type TimelineChange struct {
+	Field  string `json:"field"`
+	Before string `json:"before"`
+	After  string `json:"after"`
+}
+
+type TimelineObservation struct {
+	Id         string            `json:"id"`
+	Source     string            `json:"source"`
+	Target     TimelineReference `json:"target"`
+	Summary    string            `json:"summary"`
+	OccurredAt string            `json:"occurredAt,omitempty"`
+	ObservedAt string            `json:"observedAt"`
+	State      string            `json:"state"`
+	Changes    []TimelineChange  `json:"changes,omitempty"`
+	Links      []TimelineLink    `json:"links"`
+}
+
+type TimelineCoverage struct {
+	Source string `json:"source"`
+	State  string `json:"state"`
+	Reason string `json:"reason,omitempty"`
+}
+
+type WorkloadTimeline struct {
+	Target       TimelineReference     `json:"target"`
+	ObservedAt   string                `json:"observedAt"`
+	Window       string                `json:"window"`
+	Health       string                `json:"health"`
+	Reason       string                `json:"reason"`
+	FirstFailure *TimelineLink         `json:"firstFailure,omitempty"`
+	Sources      []TimelineCoverage    `json:"sources"`
+	Observations []TimelineObservation `json:"observations"`
+	Links        []TimelineLink        `json:"links"`
+	Continue     string                `json:"continue,omitempty"`
+}
+
+type ConfigReference struct {
+	Kind            string `json:"kind"`
+	Name            string `json:"name"`
+	UID             string `json:"uid,omitempty"`
+	ResourceVersion string `json:"resourceVersion,omitempty"`
+	State           string `json:"state"`
+	ChangedAt       string `json:"changedAt,omitempty"`
+	OwnerUID        string `json:"ownerUID,omitempty"`
+	OwnerVersion    string `json:"ownerVersion,omitempty"`
+	Owner           string `json:"owner,omitempty"`
+}
+
+type ConfigUse struct {
+	Configuration ConfigReference `json:"configuration"`
+	Source        string          `json:"source"`
+	Container     string          `json:"container,omitempty"`
+	Key           string          `json:"key,omitempty"`
+	Optional      bool            `json:"optional"`
+	Effect        string          `json:"effect"`
+}
+
+type ConfigConsumer struct {
+	Kind            string      `json:"kind"`
+	Name            string      `json:"name"`
+	UID             string      `json:"uid"`
+	ResourceVersion string      `json:"resourceVersion"`
+	Uses            []ConfigUse `json:"uses"`
+	State           string      `json:"state"`
+	Eligible        bool        `json:"eligible"`
+	Reason          string      `json:"reason,omitempty"`
+	StartedAt       string      `json:"startedAt,omitempty"`
+	ObservedAt      string      `json:"observedAt,omitempty"`
+	ReadyReplicas   *int        `json:"readyReplicas,omitempty"`
+	Replicas        *int        `json:"replicas,omitempty"`
+}
+
+type ConfigConsumerReport struct {
+	Reference  *ConfigReference  `json:"reference,omitempty"`
+	References []ConfigReference `json:"references"`
+	Consumers  []ConfigConsumer  `json:"consumers"`
+	Coverage   string            `json:"coverage"`
+	Warnings   []string          `json:"warnings"`
+	ObservedAt string            `json:"observedAt"`
+}
+
+type ConfigRolloutTarget struct {
+	Name            string `json:"name"`
+	UID             string `json:"uid"`
+	ResourceVersion string `json:"resourceVersion"`
+}
+
+type ConfigRolloutReviewRequest struct {
+	Reference ConfigReference       `json:"reference"`
+	Targets   []ConfigRolloutTarget `json:"targets"`
+	RequestId string                `json:"requestId"`
+}
+
+type ConfigRolloutApplyRequest struct {
+	RequestId string `json:"requestId"`
+	ReviewId  string `json:"reviewId"`
+	Confirm   string `json:"confirm"`
+}
+
+type ConfigRolloutStep struct {
+	Target  ConfigRolloutTarget `json:"target"`
+	State   string              `json:"state"`
+	Message string              `json:"message,omitempty"`
+}
+
+type ConfigRollout struct {
+	RequestId string              `json:"requestId"`
+	Reference ConfigReference     `json:"reference"`
+	Steps     []ConfigRolloutStep `json:"steps"`
+	State     string              `json:"state"`
+	Confirm   string              `json:"confirm,omitempty"`
+	ReviewId  string              `json:"reviewId,omitempty"`
+	ExpiresAt string              `json:"expiresAt,omitempty"`
+}
+
+type ConfigMapRevisionValue struct {
+	Key    string  `json:"key"`
+	Before *string `json:"before"`
+	After  *string `json:"after"`
+}
+
+type ConfigMapRevision struct {
+	Before  string                   `json:"before"`
+	After   string                   `json:"after"`
+	At      string                   `json:"at"`
+	Changes []ConfigMapRevisionValue `json:"changes"`
+}
+
+type ConfigMapRevisionReport struct {
+	Name      string              `json:"name"`
+	UID       string              `json:"uid"`
+	Revisions []ConfigMapRevision `json:"revisions"`
+}
+
+type RouteObject struct {
+	Kind            string `json:"kind"`
+	Namespace       string `json:"namespace"`
+	Name            string `json:"name"`
+	UID             string `json:"uid"`
+	ResourceVersion string `json:"resourceVersion"`
+}
+
+type RouteHop struct {
+	Kind     string       `json:"kind"`
+	State    string       `json:"state"`
+	Evidence string       `json:"evidence"`
+	Detail   string       `json:"detail"`
+	Resource *RouteObject `json:"resource,omitempty"`
+}
+
+type RouteCheckOption struct {
+	Id        string `json:"id"`
+	Label     string `json:"label"`
+	Location  string `json:"location"`
+	Selection string `json:"selection"`
+}
+
+type RoutePath struct {
+	Id           string             `json:"id"`
+	Label        string             `json:"label"`
+	Host         string             `json:"host,omitempty"`
+	Path         string             `json:"path,omitempty"`
+	Port         *int               `json:"port,omitempty"`
+	Protocol     string             `json:"protocol"`
+	Health       string             `json:"health"`
+	Reason       string             `json:"reason"`
+	FirstFailure string             `json:"firstFailure,omitempty"`
+	Hops         []RouteHop         `json:"hops"`
+	Checks       []RouteCheckOption `json:"checks"`
+}
+
+type RouteDiagnosis struct {
+	Root       RouteObject `json:"root"`
+	ObservedAt string      `json:"observedAt"`
+	State      string      `json:"state"`
+	Paths      []RoutePath `json:"paths"`
+	Warnings   []string    `json:"warnings"`
+}
+
+type RouteCheckInput struct {
+	Selection string `json:"selection"`
+	Vantage   string `json:"vantage"`
+}
+
+type RouteCheckResult struct {
+	PathId     string `json:"pathId"`
+	Vantage    string `json:"vantage"`
+	Location   string `json:"location"`
+	ObservedAt string `json:"observedAt"`
+	ElapsedMs  int    `json:"elapsedMs"`
+	Status     string `json:"status"`
+	Outcome    string `json:"outcome"`
+	HttpStatus *int   `json:"httpStatus,omitempty"`
+}

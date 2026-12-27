@@ -1,0 +1,300 @@
+.deployment-tabs {
+  flex-wrap: wrap;
+  gap: 2px clamp(10px, 1.3vw, 24px);
+}
+.ai-dashboard,
+.ai-full,
+.ai-route-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr);
+  gap: var(--deployment-gap);
+}
+.ai-full {
+  grid-template-columns: minmax(0, 1fr);
+}
+.ai-summary {
+  grid-column: 1/-1;
+  justify-content: start;
+  align-items: center;
+  gap: 12px;
+}
+.ai-summary > div {
+  flex: 1 1 230px;
+}
+.ai-summary > svg {
+  flex: none;
+}
+.ai-summary a {
+  font-weight: 600;
+  color: inherit;
+}
+.ai-summary p {
+  margin-top: 3px;
+}
+.ai-history,
+.ai-consumers,
+.ai-routes {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+:is(.ai-history, .ai-consumers, .ai-routes) small {
+  display: block;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+  margin-top: 4px;
+}
+:is(.ai-history, .ai-consumers, .ai-routes) select {
+  width: auto;
+  max-width: 100%;
+  min-width: 0;
+}
+:is(.ai-history, .ai-routes) .work-buttons {
+  min-width: 0;
+  max-width: 100%;
+  margin: 0;
+}
+.ai-events,
+.ai-hops {
+  list-style: none;
+  padding: 0;
+  position: relative;
+  margin: 14px 0;
+}
+.ai-events button,
+.ai-hops li {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 48px 30px minmax(0, 1fr) 16px;
+  gap: 10px;
+  width: 100%;
+  padding: 11px 0;
+  text-align: left;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--ink);
+  line-height: 1.35;
+  position: relative;
+}
+.ai-events li:not(:last-child) button:after,
+.ai-hops li:not(:last-child):after {
+  content: "";
+  position: absolute;
+  left: 73px;
+  top: 50%;
+  height: 100%;
+  width: 1px;
+  background: var(--line);
+}
+.ai-events button:is(:hover, :focus-visible) {
+  background: var(--wash);
+  box-shadow: -3px 0 var(--accent);
+}
+.ai-events time,
+.ai-events button > svg,
+.ai-reference > span,
+.ai-footer > span {
+  color: var(--muted);
+  font-size: 13px;
+}
+.ai-mark {
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  width: 30px;
+  height: 30px;
+  background: var(--wash);
+  color: var(--accent);
+  z-index: 1;
+}
+.ai-failed {
+  background: var(--danger-bg);
+  color: var(--danger-text);
+}
+.ai-healthy,
+.ai-ready {
+  background: var(--success-bg);
+  color: var(--success-text);
+}
+.ai-unknown,
+.ai-unsupported {
+  background: var(--subtle);
+  color: var(--muted);
+}
+.ai-ok {
+  color: var(--success-text);
+}
+.ai-attention {
+  color: var(--danger-text);
+}
+.ai-reference,
+.ai-consumer,
+.ai-footer,
+.ai-coverage,
+.ai-receipt,
+.ai-location,
+.ai-diff {
+  padding: 15px 0;
+  border-top: 1px solid var(--line);
+}
+.ai-coverage,
+.ai-reference,
+.ai-footer,
+.ai-location,
+.ai-receipt,
+.ai-consumers details,
+.ai-consumers > select {
+  margin-top: 16px;
+}
+.ai-consumer label,
+.ai-reference strong,
+.ai-footer,
+.ai-consumers .ai-pods {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+.ai-consumers .ai-pods {
+  gap: 4px;
+  margin-top: 8px;
+}
+.ai-consumer label {
+  font-weight: 650;
+  cursor: pointer;
+}
+.ai-consumer input {
+  width: 17px;
+  height: 17px;
+  accent-color: var(--accent);
+  margin: 0;
+}
+.ai-consumer b {
+  font-size: 13px;
+  font-weight: 600;
+}
+.ai-footer {
+  justify-content: space-between;
+  padding-bottom: 0;
+}
+.ai-receipt code,
+.ai-diff code,
+.ai-diff pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.ai-route-body {
+  margin-top: 20px;
+  gap: clamp(20px, 3vw, 56px);
+}
+.ai-hops li {
+  grid-template-columns: 30px minmax(0, 1fr) auto;
+}
+.ai-hops li:not(:last-child):after {
+  left: 15px;
+}
+.ai-hops li > span:last-child {
+  font-size: 13px;
+  text-align: right;
+  text-transform: capitalize;
+}
+.ai-check {
+  margin-top: 12px;
+}
+.ai-route-body h3 {
+  font-size: 16px;
+  margin-bottom: 6px;
+}
+@container deployment (max-width:850px) {
+  .ai-dashboard,
+  .ai-route-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@container deployment (max-width:590px) {
+  .deployment-tools {
+    flex-wrap: wrap;
+  }
+  .deployment-tools > div {
+    flex-wrap: wrap;
+  }
+  .ai-events button {
+    grid-template-columns: 40px 25px minmax(0, 1fr) 12px;
+    gap: 6px;
+  }
+  .ai-events .ai-mark {
+    width: 25px;
+    height: 25px;
+  }
+  .ai-events li:not(:last-child) button:after {
+    left: 58px;
+  }
+  .ai-hops li {
+    grid-template-columns: 30px minmax(0, 1fr);
+  }
+  .ai-hops li > span:last-child {
+    grid-column: 2;
+    text-align: start;
+  }
+  .ai-hops li > span:last-child small {
+    display: inline;
+    margin-left: 8px;
+  }
+  .ai-summary {
+    padding: 12px;
+  }
+  .ai-summary > div {
+    flex-basis: 155px;
+  }
+  .ai-routes select {
+    max-width: calc(100% - 50px);
+  }
+}
+.deployment-workspace .work-form .pair > span:first-child {
+  max-width: none;
+}
+@container deployment (max-width: 590px) {
+  .deployment-tabs {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(max-content, 1fr)) minmax(max-content, 1.45fr) minmax(max-content, 1fr);
+    gap: 0 6px;
+  }
+  .deployment-tabs button {
+    justify-content: center;
+  }
+  .deployment-tabs button svg {
+    display: none;
+  }
+  .ai-summary {
+    display: grid;
+    grid-template-columns: 20px minmax(0, 1fr);
+    gap: 6px 10px;
+  }
+  .ai-summary > a,
+  .ai-summary > button {
+    grid-column: 2;
+  }
+}
+@container deployment (min-width: 1800px) {
+  .ai-dashboard .ai-events button > span:nth-child(3) {
+    display: grid;
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+    gap: 24px;
+    align-items: baseline;
+  }
+  .ai-dashboard .ai-consumer,
+  .ai-full .ai-consumer {
+    display: grid;
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+    align-items: baseline;
+    gap: 0 24px;
+  }
+  .ai-full .ai-events {
+    columns: 2;
+    column-gap: 48px;
+  }
+  .ai-full .ai-events li {
+    break-inside: avoid;
+  }
+}

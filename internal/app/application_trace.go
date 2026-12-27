@@ -38,6 +38,8 @@ var traceRoots = map[string]schema.GroupVersionResource{
 
 func traceResource(kind string) schema.GroupVersionResource {
 	switch kind {
+	case "NetworkPolicy":
+		return networking.SchemeGroupVersion.WithResource("networkpolicies")
 	case "EndpointSlice":
 		return discovery.SchemeGroupVersion.WithResource("endpointslices")
 	case "PersistentVolumeClaim":
@@ -76,6 +78,7 @@ type traceObject struct {
 	Ports     []discovery.EndpointPort
 	Endpoints []discovery.Endpoint
 	Status    struct {
+		LoadBalancer       core.LoadBalancerStatus
 		Phase, PodIP       string
 		PodIPs             []core.PodIP
 		ReadyReplicas      *int32

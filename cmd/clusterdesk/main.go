@@ -157,6 +157,10 @@ func run() error {
 		return err
 	}
 	s := &app.Server{ApplicationRoutes: routes, ApplicationQualificationKey: os.Getenv("CLUSTERDESK_APPLICATION_QUALIFICATION_KEY"), ApplicationPolicyDir: os.Getenv("CLUSTERDESK_APPLICATION_POLICY_DIR"), ClusterName: clusterName, Desk: desk, Gateways: gateways, Managed: managed, Activity: activity, SignerNamespace: signer, Cluster: conn, Mode: *mode, ViewerUser: viewerUser, Writes: *writes, PublicURL: public, Sessions: sessions, Accounts: users, Proxy: proxy, Modules: reg, Files: assets}
+	s.RouteProbes, err = app.ParseRouteProbes(os.Getenv("CLUSTERDESK_ROUTE_PROBES"))
+	if err != nil {
+		return err
+	}
 	s.NamespaceProfileDir = os.Getenv("CLUSTERDESK_NAMESPACE_PROFILE_DIR")
 	s.CustomResources, err = kube.ParseCustomResources(os.Getenv("CLUSTERDESK_CUSTOM_RESOURCES"))
 	if err != nil {

@@ -107,7 +107,7 @@ export function ResourceWorkspace({
   diskDone,
   workloadDone,
 }: Props) {
-  const [section, open] = useState<DeploymentSection>();
+  const [section, open] = useState<DeploymentSection | undefined>("Health");
   const title = useRef<HTMLHeadingElement>(null);
   useLayoutEffect(() => {
     title.current?.focus({ preventScroll: true });
@@ -118,7 +118,10 @@ export function ResourceWorkspace({
     e.item.kind === "Deployment" && e.item.uid ? { ...e.item, uid: e.item.uid } : undefined;
   if (deployment && section) return (
     <Suspense fallback={<p role="status">Opening Deployment…</p>}>
-      <DeploymentWorkspace item={deployment} initial={section} writable={admin && writable}
+      <DeploymentWorkspace key={deployment.uid} item={deployment} initial={section} writable={admin && writable}
+        actions={admin && writable && <section className="resource-section panel deployment-panel">
+          <WorkloadActions local={local} item={deployment} done={workloadDone} />
+        </section>}
         canPropose={canPropose && writable} close={() => open(undefined)} />
     </Suspense>
   );
@@ -185,6 +188,7 @@ export function ResourceWorkspace({
         </div>
         <div className="page-actions">
           {deployment && <>
+            <button onClick={() => open("Health")}>Application health</button>
             {canPropose && writable && <button onClick={() => open("Image")}>
               <GitPullRequest size={16} aria-hidden="true" /> Propose change in Git
             </button>}

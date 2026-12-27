@@ -1,6 +1,7 @@
 import { ChevronDown, RefreshCw } from "lucide-react";
 import { useRef, useState, type ReactNode } from "react";
 import type { Incident, IncidentInboxResult, IncidentRef } from "./api/generated";
+import { operationsLink } from "./resource-route";
 import { PageActions } from "./components";
 import { filterIncidents, incidentLink, incidentTabs, type IncidentTab } from "./incident-filter";
 import { RowTable, useRows } from "./resource-table";
@@ -111,6 +112,11 @@ export function IncidentInbox({
           return (
             <div className="incident-cell">
               {link ? <a href={link}>{r.nextAction}</a> : r.nextAction}
+              {r.affected.kind === "Deployment" && r.affected.namespace && r.affected.uid && trace && (
+                <a href={operationsLink("workloads", r.affected.namespace, {
+                  itemKind:"Deployment", item:r.affected.name, uid:r.affected.uid, target:r.affected.namespace,
+                })}>Application health</a>
+              )}
               {trace && !link?.startsWith("#/application-trace?") && <a href={trace}>Trace application</a>}
             </div>
           );

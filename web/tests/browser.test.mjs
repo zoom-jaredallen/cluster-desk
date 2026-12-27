@@ -313,6 +313,8 @@ async function fixture(
       )
     )
       return send(403, { message: "Review unavailable in this fixture" });
+    if (request.method() === "GET" && /\/operations\/(timeline|config-consumers|route-diagnosis)$/.test(path))
+      return send(403, { message: "Evidence unavailable in this fixture" });
     throw Error("Unexpected fixture route " + path + " on " + new URL(page.url()).hash);
   });
   return { page, calls, vms, disks, nodes };
@@ -15971,3 +15973,6 @@ test("custom-resources handles partial discovery, 500 instances and identity cha
   await page.waitForTimeout(250);
   assert.equal(reads.length, count);
 });
+
+import { intelligenceTests } from "./application-intelligence.browser.mjs";
+intelligenceTests({ fixture, base: () => base });

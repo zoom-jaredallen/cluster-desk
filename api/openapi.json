@@ -12946,6 +12946,461 @@
           }
         }
       }
+    },
+    "/api/v1/namespaces/{ns}/operations/timeline": {
+      "get": {
+        "operationId": "workloadTimeline",
+        "description": "Read the Deployment change timeline and current health for one verified UID. History gaps and timestamps do not establish causality.",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "Deployment"
+              ]
+            }
+          },
+          {
+            "name": "name",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "uid",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "window",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "15m",
+                "1h",
+                "24h"
+              ],
+              "default": "1h"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            }
+          },
+          {
+            "name": "continue",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Timeline observations and source coverage.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkloadTimeline"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid selection or page size."
+          },
+          "403": {
+            "description": "Timeline or selected Deployment is outside the caller scope."
+          },
+          "409": {
+            "description": "Deployment was replaced or evidence changed. Reload from the first page."
+          }
+        }
+      }
+    },
+    "/api/v1/namespaces/{ns}/operations/config-consumers": {
+      "get": {
+        "operationId": "configConsumers",
+        "description": "Read workload dependencies or consumers using configuration metadata only.",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "Secret",
+                "ConfigMap",
+                "Deployment"
+              ]
+            }
+          },
+          {
+            "name": "name",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "uid",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Read workload dependencies or consumers using configuration metadata only.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfigConsumerReport"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/namespaces/{ns}/operations/config-rollouts/review": {
+      "post": {
+        "operationId": "reviewConfigRollout",
+        "description": "Review a bounded set of Deployment restarts for a configuration revision.",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Review a bounded set of Deployment restarts for a configuration revision.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfigRollout"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfigRolloutReviewRequest"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/namespaces/{ns}/operations/config-rollouts/apply": {
+      "post": {
+        "operationId": "applyConfigRollout",
+        "description": "Submit a reviewed restart or resume its pending steps.",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Submit a reviewed restart or resume its pending steps.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfigRollout"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfigRolloutApplyRequest"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/namespaces/{ns}/operations/config-rollouts/{requestId}": {
+      "get": {
+        "operationId": "configRollout",
+        "description": "Read restart progress and verify rollout observations without another mutation.",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "requestId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Read restart progress and verify rollout observations without another mutation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfigRollout"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/namespaces/{ns}/operations/config-revisions": {
+      "get": {
+        "operationId": "configMapRevisions",
+        "description": "Compare opted-in non-sensitive ConfigMap revisions recorded during console edits.",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "uid",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Retained comparisons",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfigMapRevisionReport"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/namespaces/{ns}/operations/route-diagnosis": {
+      "get": {
+        "operationId": "routeDiagnosis",
+        "description": "Observe scoped paths from an Ingress, Service or Deployment. No active requests run during diagnosis.",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "Ingress",
+                "Service",
+                "Deployment"
+              ]
+            }
+          },
+          {
+            "name": "name",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "uid",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Per-route evidence with optional short-lived selections for approved client checks.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RouteDiagnosis"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/namespaces/{ns}/operations/route-checks": {
+      "post": {
+        "operationId": "checkRoute",
+        "description": "Run one bounded HTTP(S) test using an operator-configured observer and an actor-bound diagnosis selection.",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RouteCheckInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "A client observation for this route, independent of Kubernetes readiness.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RouteCheckResult"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "security": [
@@ -30663,6 +31118,895 @@
           "rows",
           "steps"
         ]
+      },
+      "TimelineReference": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "apiVersion",
+          "kind",
+          "namespace",
+          "name",
+          "uid",
+          "resourceVersion"
+        ],
+        "properties": {
+          "apiVersion": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "namespace": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "uid": {
+            "type": "string"
+          },
+          "resourceVersion": {
+            "type": "string"
+          }
+        }
+      },
+      "TimelineLink": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "view",
+          "target"
+        ],
+        "properties": {
+          "view": {
+            "type": "string",
+            "enum": [
+              "rollout",
+              "logs",
+              "network",
+              "configuration",
+              "gitops",
+              "certificate",
+              "storage",
+              "incidents"
+            ]
+          },
+          "target": {
+            "$ref": "#/components/schemas/TimelineReference"
+          },
+          "container": {
+            "type": "string"
+          }
+        }
+      },
+      "TimelineChange": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "field",
+          "before",
+          "after"
+        ],
+        "properties": {
+          "field": {
+            "type": "string"
+          },
+          "before": {
+            "type": "string"
+          },
+          "after": {
+            "type": "string"
+          }
+        }
+      },
+      "TimelineObservation": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "source",
+          "target",
+          "summary",
+          "observedAt",
+          "state",
+          "links"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "target": {
+            "$ref": "#/components/schemas/TimelineReference"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "occurredAt": {
+            "type": "string",
+            "description": "Known source occurrence time. Missing means the time could not be established."
+          },
+          "observedAt": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "change",
+              "healthy",
+              "failed",
+              "unknown"
+            ]
+          },
+          "changes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TimelineChange"
+            }
+          },
+          "links": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TimelineLink"
+            }
+          }
+        }
+      },
+      "TimelineCoverage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "source",
+          "state"
+        ],
+        "properties": {
+          "source": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "complete",
+              "partial",
+              "denied",
+              "unavailable",
+              "disabled"
+            ]
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
+      "WorkloadTimeline": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "target",
+          "observedAt",
+          "window",
+          "health",
+          "reason",
+          "sources",
+          "observations",
+          "links"
+        ],
+        "properties": {
+          "target": {
+            "$ref": "#/components/schemas/TimelineReference"
+          },
+          "observedAt": {
+            "type": "string"
+          },
+          "window": {
+            "type": "string",
+            "enum": [
+              "15m",
+              "1h",
+              "24h"
+            ]
+          },
+          "health": {
+            "type": "string",
+            "enum": [
+              "healthy",
+              "degraded",
+              "unknown",
+              "scaledDown"
+            ]
+          },
+          "reason": {
+            "type": "string"
+          },
+          "firstFailure": {
+            "$ref": "#/components/schemas/TimelineLink"
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TimelineCoverage"
+            }
+          },
+          "observations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TimelineObservation"
+            }
+          },
+          "links": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TimelineLink"
+            }
+          },
+          "continue": {
+            "type": "string",
+            "description": "Cursor bound to the caller, live target, time window and observed evidence."
+          }
+        }
+      },
+      "ConfigReference": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "Secret",
+              "ConfigMap"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "uid": {
+            "type": "string"
+          },
+          "resourceVersion": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "present",
+              "missing",
+              "unknown"
+            ]
+          },
+          "changedAt": {
+            "type": "string"
+          },
+          "ownerUID": {
+            "type": "string"
+          },
+          "ownerVersion": {
+            "type": "string"
+          },
+          "owner": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "name",
+          "state"
+        ]
+      },
+      "ConfigUse": {
+        "type": "object",
+        "properties": {
+          "configuration": {
+            "$ref": "#/components/schemas/ConfigReference"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "env",
+              "envFrom",
+              "volume",
+              "projected",
+              "subPath",
+              "imagePull"
+            ]
+          },
+          "container": {
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "optional": {
+            "type": "boolean"
+          },
+          "effect": {
+            "type": "string",
+            "enum": [
+              "restart",
+              "refresh",
+              "future",
+              "manual"
+            ]
+          }
+        },
+        "required": [
+          "configuration",
+          "source",
+          "optional",
+          "effect"
+        ]
+      },
+      "ConfigConsumer": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "uid": {
+            "type": "string"
+          },
+          "resourceVersion": {
+            "type": "string"
+          },
+          "uses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConfigUse"
+            }
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "restart",
+              "refresh",
+              "future",
+              "manual",
+              "updated",
+              "unknown"
+            ]
+          },
+          "eligible": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "startedAt": {
+            "type": "string"
+          },
+          "observedAt": {
+            "type": "string"
+          },
+          "readyReplicas": {
+            "type": "integer"
+          },
+          "replicas": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "kind",
+          "name",
+          "uid",
+          "resourceVersion",
+          "uses",
+          "state",
+          "eligible"
+        ]
+      },
+      "ConfigConsumerReport": {
+        "type": "object",
+        "properties": {
+          "reference": {
+            "$ref": "#/components/schemas/ConfigReference"
+          },
+          "references": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConfigReference"
+            }
+          },
+          "consumers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConfigConsumer"
+            }
+          },
+          "coverage": {
+            "type": "string",
+            "enum": [
+              "complete",
+              "partial"
+            ]
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "observedAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "references",
+          "consumers",
+          "coverage",
+          "warnings",
+          "observedAt"
+        ]
+      },
+      "ConfigRolloutTarget": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "uid": {
+            "type": "string"
+          },
+          "resourceVersion": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "uid",
+          "resourceVersion"
+        ]
+      },
+      "ConfigRolloutReviewRequest": {
+        "type": "object",
+        "properties": {
+          "reference": {
+            "$ref": "#/components/schemas/ConfigReference"
+          },
+          "targets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConfigRolloutTarget"
+            }
+          },
+          "requestId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "reference",
+          "targets",
+          "requestId"
+        ]
+      },
+      "ConfigRolloutApplyRequest": {
+        "type": "object",
+        "properties": {
+          "requestId": {
+            "type": "string"
+          },
+          "reviewId": {
+            "type": "string"
+          },
+          "confirm": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "requestId",
+          "reviewId",
+          "confirm"
+        ]
+      },
+      "ConfigRolloutStep": {
+        "type": "object",
+        "properties": {
+          "target": {
+            "$ref": "#/components/schemas/ConfigRolloutTarget"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "submitted",
+              "verified",
+              "blocked",
+              "unknown"
+            ]
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "target",
+          "state"
+        ]
+      },
+      "ConfigRollout": {
+        "type": "object",
+        "properties": {
+          "requestId": {
+            "type": "string"
+          },
+          "reference": {
+            "$ref": "#/components/schemas/ConfigReference"
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConfigRolloutStep"
+            }
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "review",
+              "partial",
+              "submitted",
+              "verified",
+              "blocked"
+            ]
+          },
+          "confirm": {
+            "type": "string"
+          },
+          "reviewId": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "requestId",
+          "reference",
+          "steps",
+          "state"
+        ]
+      },
+      "ConfigMapRevisionValue": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "before": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "after": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "key",
+          "before",
+          "after"
+        ]
+      },
+      "ConfigMapRevision": {
+        "type": "object",
+        "properties": {
+          "before": {
+            "type": "string"
+          },
+          "after": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string"
+          },
+          "changes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConfigMapRevisionValue"
+            }
+          }
+        },
+        "required": [
+          "before",
+          "after",
+          "at",
+          "changes"
+        ]
+      },
+      "ConfigMapRevisionReport": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "uid": {
+            "type": "string"
+          },
+          "revisions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConfigMapRevision"
+            }
+          }
+        },
+        "required": [
+          "name",
+          "uid",
+          "revisions"
+        ]
+      },
+      "RouteObject": {
+        "type": "object",
+        "required": [
+          "kind",
+          "namespace",
+          "name",
+          "uid",
+          "resourceVersion"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "namespace": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "uid": {
+            "type": "string"
+          },
+          "resourceVersion": {
+            "type": "string"
+          }
+        }
+      },
+      "RouteHop": {
+        "type": "object",
+        "required": [
+          "kind",
+          "state",
+          "evidence",
+          "detail"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "dns",
+              "tls",
+              "ingress",
+              "loadBalancer",
+              "service",
+              "endpoint",
+              "pod",
+              "policy"
+            ]
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "ready",
+              "failed",
+              "unknown",
+              "scaledDown",
+              "unsupported",
+              "observed"
+            ]
+          },
+          "evidence": {
+            "type": "string",
+            "enum": [
+              "observed",
+              "inferred",
+              "unknown"
+            ]
+          },
+          "detail": {
+            "type": "string"
+          },
+          "resource": {
+            "$ref": "#/components/schemas/RouteObject"
+          }
+        }
+      },
+      "RouteCheckOption": {
+        "type": "object",
+        "required": [
+          "id",
+          "label",
+          "location",
+          "selection"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "location": {
+            "type": "string",
+            "enum": [
+              "internal",
+              "external"
+            ]
+          },
+          "selection": {
+            "type": "string"
+          }
+        }
+      },
+      "RoutePath": {
+        "type": "object",
+        "required": [
+          "id",
+          "label",
+          "protocol",
+          "health",
+          "reason",
+          "hops",
+          "checks"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "host": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "port": {
+            "type": "integer"
+          },
+          "protocol": {
+            "type": "string"
+          },
+          "health": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "firstFailure": {
+            "type": "string"
+          },
+          "hops": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RouteHop"
+            }
+          },
+          "checks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RouteCheckOption"
+            }
+          }
+        }
+      },
+      "RouteDiagnosis": {
+        "type": "object",
+        "required": [
+          "root",
+          "observedAt",
+          "state",
+          "paths",
+          "warnings"
+        ],
+        "properties": {
+          "root": {
+            "$ref": "#/components/schemas/RouteObject"
+          },
+          "observedAt": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "complete",
+              "partial"
+            ]
+          },
+          "paths": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RoutePath"
+            }
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "RouteCheckInput": {
+        "type": "object",
+        "required": [
+          "selection",
+          "vantage"
+        ],
+        "properties": {
+          "selection": {
+            "type": "string"
+          },
+          "vantage": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "RouteCheckResult": {
+        "type": "object",
+        "required": [
+          "pathId",
+          "vantage",
+          "location",
+          "observedAt",
+          "elapsedMs",
+          "status",
+          "outcome"
+        ],
+        "properties": {
+          "pathId": {
+            "type": "string"
+          },
+          "vantage": {
+            "type": "string"
+          },
+          "location": {
+            "type": "string",
+            "enum": [
+              "internal",
+              "external"
+            ]
+          },
+          "observedAt": {
+            "type": "string"
+          },
+          "elapsedMs": {
+            "type": "integer"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "passed",
+              "failed",
+              "unknown"
+            ]
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "response",
+              "status",
+              "marker",
+              "dns",
+              "tls",
+              "timeout",
+              "connection",
+              "redirect",
+              "unavailable"
+            ]
+          },
+          "httpStatus": {
+            "type": "integer"
+          }
+        }
       }
     }
   }

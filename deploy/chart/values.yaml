@@ -24,6 +24,9 @@ quickstart:
         app.kubernetes.io/name: traefik
 # Optional existing Secret containing profiles.json and dedicated read tokens or CAs.
 imageRegistrySecret: ""
+# Optional operator-reviewed HTTP checks bound to exact Service and Ingress
+# identities and an approved address. See docs/route-diagnostics.md.
+routeProbes: []
 # Comma-separated namespaced resources, e.g. widgets.example.test:conditions
 # Configure narrow Kubernetes permissions independently. Empty disables discovery.
 customResources: ""
@@ -159,6 +162,10 @@ observability:
 # Cordon and uncordon only. Install restricted node patch admission before granting RBAC.
 operations:
   nodeMaintenance: false
+  # Configuration restarts also require persistent storage and separate patch permission.
+  configRollouts: false
+  # Retains bounded comparisons only for specifically annotated ConfigMaps.
+  configMapHistory: false
 
 # These settings grant no Kubernetes permissions. See examples/managed/storage-roles.yaml.
 storage:

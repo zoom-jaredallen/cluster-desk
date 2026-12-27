@@ -16,6 +16,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -32,6 +33,9 @@ import (
 )
 
 type Server struct {
+	configRestartLock           sync.Mutex
+	RouteProbes                 []RouteProbe
+	routeProbeIO                routeProbeIO
 	CustomResources             []kube.CustomResourceRule
 	NamespaceProfileDir         string
 	ImageRegistryDir            string
@@ -275,6 +279,9 @@ func (s *Server) Handler() http.Handler {
 	operations("GET /api/v1/namespaces/{ns}/workload-publishing/{name}", false, s.workloadPublishing)
 	s.registerPrivateTemplates(operations)
 	s.registerApplicationTrace(operations)
+	s.registerConfigConsumers(operations)
+	s.registerRouteDiagnosis(operations)
+	s.registerWorkloadTimeline(operations, s.timelineConfigRestartHistory)
 	s.registerIncidentInbox(operations)
 	s.registerAlertDelivery(operations)
 	s.registerLimits(operations)

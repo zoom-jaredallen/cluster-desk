@@ -1,0 +1,350 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+const target = { namespace: "lab", kind: "Deployment", name: "fieldnotes", uid: "app", resourceVersion: "42" };
+const reference = {
+  kind: "Secret",
+  name: "db-access",
+  state: "present",
+  changedAt: "2026-12-26T14:32:00Z",
+  uid: "secret",
+  resourceVersion: "18",
+};
+const observedAt = "2026-12-26T14:35:00Z";
+const button = (p, name) => p.getByRole("button", { name, exact: true });
+const tab = (p, name) => p.getByRole("tab", { name, exact: true });
+const consumers = ["web", "fieldnotes", "worker", "archive", "scheduler"].map((name, i) => ({
+  kind: i === 4 ? "CronJob" : "Deployment",
+  name,
+  uid: i === 1 ? "app" : name,
+  resourceVersion: "42",
+  state: ["updated", "restart", "restart", "manual", "future"][i],
+  eligible: i === 1 || i === 2,
+  startedAt: "2026-12-26T14:09:00Z",
+  replicas: i === 3 ? 0 : 2,
+  readyReplicas: i === 0 ? 2 : 0,
+  uses: [
+    {
+      configuration: reference,
+      source: i === 2 ? "subPath" : "envFrom",
+      optional: false,
+      effect: i === 4 ? "future" : "restart",
+    },
+  ],
+}));
+const paths = ["api", "web"].map((id, i) => ({
+  id,
+  label: id + ".example.test",
+  protocol: "HTTPS",
+  health: i ? "ready" : "failed",
+  reason: i ? "Endpoints ready" : "Port 8081 has no matching container",
+  firstFailure: i ? undefined : "service",
+  hops: [
+    {
+      kind: "service",
+      state: i ? "ready" : "failed",
+      evidence: "observed",
+      detail: i ? "2 endpoints" : "Port mismatch",
+    },
+  ],
+  checks: ["internal", "external"].map((location) => ({
+    location,
+    label: location,
+    id: location,
+    selection: id + "-approved",
+  })),
+}));
+export function intelligenceTests({ fixture, base }) {
+  async function open(t, width = 1440, theme = "light") {
+    const { page: p } = await fixture(t);
+    const state = { p, posts: [], attempt: 0, windows: [], uid: "app", partial: false };
+    await p.setViewportSize({ width, height: 900 });
+    await p.emulateMedia({ colorScheme: theme });
+    const respond = (url, json) => p.route("**/" + url, (r) => r.fulfill({ json }));
+    await respond("workloads/deployments/fieldnotes", {
+      ...target,
+      containers: [{ name: "api", image: "web:1.8" }],
+      actions: ["scale"],
+      replicas: 2,
+      revisions: [],
+    });
+    await respond("api/v1/session", {
+      authenticated: true,
+      mode: "managed",
+      role: "administrator",
+      username: "owner",
+      allNamespaceAdmin: true,
+      writable: true,
+    });
+    await respond("api/v1/capabilities*", { modules: ["workloads", "gitops"] });
+    await respond("modules/workloads*", {
+      module: "workloads",
+      warnings: [],
+      items: [{ ...target, fields: {}, status: "Failed", detail: "" }],
+    });
+    await p.route("**/lab/operations/**", (r) => {
+      const req = r.request(),
+        url = new URL(req.url()),
+        q = url.searchParams,
+        action = url.pathname.split("/").pop();
+      const body = req.postDataJSON();
+      if (body) state.posts.push(body);
+      const send = (json) => r.fulfill({ json });
+      if (action === "timeline") {
+        state.windows.push(q.get("window"));
+        return send({
+          target: { ...target, uid: state.uid },
+          health: "degraded",
+          observedAt,
+          reason: "Both API Pods failed readiness.",
+          sources: [{ source: "Activity", state: "denied" }],
+          window: q.get("window"),
+          links: [{ view: "rollout", target }],
+          firstFailure: { view: "logs", target: { ...target, name: "api-one", kind: "Pod", uid: "pod-one" } },
+          observations: ["Readiness failed", "Image changed", "Secret changed in Cluster Desk"].map(
+            (summary, i) => ({
+              id: String(i),
+              source: i === 2 ? "Configuration" : "Deployment",
+              summary,
+              target: i === 2 ? reference : target,
+              observedAt,
+              state: i ? "change" : "failed",
+              occurredAt: observedAt,
+              links: i === 2 ? [{ view: "configuration", target: reference }] : [],
+              changes: i === 1 ? [{ field: "image", before: "web:1.7", after: "web:1.8" }] : [],
+            }),
+          ),
+        });
+      }
+      if (action === "config-consumers")
+        return send({
+          references: state.multi ? [{ ...reference, uid: "first", name: "another" }, reference] : [reference],
+          reference:
+            q.get("kind") === "Secret" ? { ...reference, uid: q.get("uid"), name: q.get("name") } : undefined,
+          coverage: state.partial ? "partial" : "complete",
+          warnings: [],
+          observedAt,
+          consumers: q.get("kind") === "Secret" ? consumers : [],
+        });
+      if (action === state.receipt?.requestId) return send(state.receipt);
+      if (action === "review" || action === "apply") {
+        if (action === "review") state.targets = body.targets;
+        else state.attempt++;
+        return send(
+          (state.receipt = {
+            reference,
+            requestId: body.requestId,
+            reviewId: action === "review" ? "review-key" : undefined,
+            confirm: state.targets.length > 1 ? "lab" : state.targets[0].name,
+            state: action === "review" ? "review" : state.attempt === 1 ? "partial" : "verified",
+            steps: state.targets.map((target, i) => ({
+              target,
+              state: action === "review" ? "pending" : i === 0 || state.attempt > 1 ? "verified" : "pending",
+            })),
+          }),
+        );
+      }
+      if (action === "route-diagnosis")
+        return send({ root: target, observedAt, state: "complete", warnings: [], paths });
+      if (action === "route-checks")
+        return send({
+          pathId: "api",
+          location: body.vantage,
+          vantage: body.vantage,
+          observedAt,
+          elapsedMs: 15,
+          status: body.vantage === "external" ? "failed" : "passed",
+          outcome: body.vantage === "external" ? "tls" : "response",
+        });
+      return r.fallback();
+    });
+    await respond("workload-publishing/fieldnotes?uid=app", {
+      target,
+      services: [],
+      ports: [],
+      ingresses: [],
+      warnings: [],
+    });
+    await p.goto(base() + "/#/workloads?namespace=lab&kind=Deployment");
+    await button(p, "fieldnotes").click();
+    await tab(p, "Health").waitFor();
+    return state;
+  }
+  async function capture(p, name) {
+    await p.mouse.move(1, 1);
+    assert.equal(await p.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+    if (process.env.DESK_SCREENSHOTS)
+      await p.screenshot({ path: process.env.DESK_SCREENSHOTS + "/app-" + name + ".png", fullPage: true });
+  }
+  for (const [width, theme] of [
+    [320, "light"],
+    [390, "dark"],
+    [1440, "light"],
+    [2560, "dark"],
+    [5120, "light"],
+  ])
+    test("M5-F11 health, timeline, identity " + width, async (t) => {
+      const s = await open(t, width, theme),
+        p = s.p;
+      await p.getByText("Both API Pods failed readiness.").waitFor();
+      await p.locator(".ai-reference").getByText("db-access", { exact: true }).waitFor();
+      await capture(p, "health-" + width);
+      assert.match(
+        await p.getByRole("link", { name: "Read Pod logs" }).first().getAttribute("href"),
+        /uid=pod-one/,
+      );
+      await p.getByLabel("Timeline window").selectOption("24h");
+      await p.getByRole("button", { name: /Image changed/ }).click();
+      await p.getByText("web:1.7").waitFor();
+      await p.keyboard.press("Escape");
+      await tab(p, "Timeline").click();
+      await p
+        .getByText(/Activity.*denied/)
+        .first()
+        .waitFor();
+      s.uid = "replacement";
+      await button(p, "Refresh health").click();
+      await p
+        .getByText(/identity changed/i)
+        .first()
+        .waitFor();
+      assert.equal(s.windows.at(-1), "24h");
+      assert.equal(s.posts.length, 0);
+    });
+  test("M5-F11-A Alerts to Deployment to UID-bound logs and back", async (t) => {
+    const { p } = await open(t);
+    await p.route("**/operations/incidents*", (r) =>
+      r.fulfill({
+        json: {
+          observedAt,
+          providerCoverage: "snapshot",
+          items: [
+            {
+              fingerprint: "failure",
+              source: "Workloads",
+              rule: "readiness",
+              severity: "warning",
+              state: "active",
+              lastObservedAt: observedAt,
+              affected: target,
+              reason: "Readiness failure",
+              nextAction: "Inspect workload",
+              recoveryLink: "",
+            },
+          ],
+          sources: [{ source: "Workloads", state: "available" }],
+        },
+      }),
+    );
+    await p.route("**/operations/alerts/delivery*", (r) =>
+      r.fulfill({ json: { state: "restricted", items: [], canSilence: false, truncated: false } }),
+    );
+    await p.route("**/logbook/targets?*", (r) => {
+      const q = new URL(r.request().url()).searchParams;
+      assert.deepEqual([q.get("namespace"), q.get("pod"), q.get("uid")], ["lab", "api-one", "pod-one"]);
+      return r.fulfill({ json: { state: "stale", archive: "unavailable", pods: [] } });
+    });
+    await p.goto(base() + "/#/alerts?namespace=lab");
+    await p.getByRole("link", { name: "Application health" }).first().click();
+    await p.getByRole("link", { name: "Read Pod logs" }).click();
+    await p.getByText("The linked Pod was replaced or removed.").waitFor();
+    await p.goBack();
+    await tab(p, "Health").waitFor();
+    await p.goBack();
+    await p.getByText("Readiness failure", { exact: true }).first().waitFor();
+    assert.equal(new URL(p.url()).hash, "#/alerts?namespace=lab");
+  });
+  test("M5-F18 review, cancel and resume only the remaining consumers", async (t) => {
+    const s = await open(t, 390, "dark"),
+      p = s.p;
+    await tab(p, "Configuration").click();
+    await p
+      .getByText(/Future Jobs/)
+      .first()
+      .waitFor();
+    await p
+      .getByText(/subPath/)
+      .first()
+      .waitFor();
+    await p.getByLabel("Restart fieldnotes", { exact: true }).check();
+    await p.getByLabel("Restart worker", { exact: true }).check();
+    await capture(p, "config");
+    await button(p, "Review restart").click();
+    await button(p, "Cancel restart").click();
+    assert.equal(s.attempt, 0);
+    await button(p, "Review restart").click();
+    await p.getByLabel("Confirm configuration name").fill("lab");
+    await button(p, "Restart selected").click();
+    await button(p, "Retry remaining").click();
+    await p.getByText(/All selected.*verified/).waitFor();
+    assert.equal(s.posts.at(-1).requestId, s.posts.at(-2).requestId);
+    assert.deepEqual(
+      s.targets.map((x) => x.name),
+      ["fieldnotes", "worker"],
+    );
+  });
+  test("M5-F18-B follow a confirmed edit to the second reference and show partial visibility", async (t) => {
+    const s = await open(t),
+      p = s.p;
+    s.multi = true;
+    s.partial = true;
+    await p.getByRole("button", { name: /Secret changed in Cluster Desk/ }).click();
+    await button(p, "Review consumers · db-access").click();
+    await p.getByText(/Partial visibility/).waitFor();
+    assert.equal(await p.getByLabel("Configuration reference").inputValue(), "Secret/db-access");
+    await p.getByText(/Changed in Cluster Desk ·/).waitFor();
+    assert.ok(await p.getByText(/Latest Pod start/).count());
+  });
+  test("M5-F18-C reopen a partial receipt and request a fresh review for pending targets only", async (t) => {
+    const s = await open(t),
+      p = s.p;
+    await tab(p, "Configuration").click();
+    await p.getByLabel("Restart fieldnotes", { exact: true }).check();
+    await p.getByLabel("Restart worker", { exact: true }).check();
+    await button(p, "Review restart").click();
+    await p.getByLabel("Confirm configuration name").fill("lab");
+    await button(p, "Restart selected").click();
+    await button(p, "Retry remaining").waitFor();
+    const requestId = s.receipt.requestId;
+    await p.reload();
+    await tab(p, "Configuration").click();
+    await p.getByText("Find a restart receipt").click();
+    await p.getByLabel("Request ID", { exact: true }).fill(requestId);
+    await button(p, "Read receipt").click();
+    await button(p, "Review remaining").click();
+    await p.getByLabel("Confirm configuration name").fill("worker");
+    assert.deepEqual(
+      s.targets.map((t) => t.name),
+      ["worker"],
+    );
+    assert.notEqual(s.receipt.requestId, requestId);
+    await button(p, "Restart selected").click();
+    await p.getByText(/All selected.*verified/).waitFor();
+  });
+  test("M5-F12 inspect siblings and separate the two check locations", async (t) => {
+    const s = await open(t),
+      p = s.p;
+    await tab(p, "Network").click();
+    await p.getByText(/Port mismatch/).waitFor();
+    await p.getByLabel("Request path").selectOption("web");
+    await p
+      .getByText(/2 endpoints/)
+      .first()
+      .waitFor();
+    await p.getByLabel("Request path").selectOption("api");
+    await capture(p, "route");
+    assert.equal(s.posts.length, 0);
+    await button(p, "Test internal").click();
+    await p.getByText(/Passed.*15 ms/).waitFor();
+    await button(p, "Test Ingress").click();
+    await p.getByText(/Failed.*TLS/).waitFor();
+    await p.getByText(/Passed.*15 ms/).waitFor();
+    await p.getByText(/Test from outside the cluster/).waitFor();
+    assert.deepEqual(
+      s.posts.map((x) => x.selection),
+      ["api-approved", "api-approved"],
+    );
+    await button(p, "Refresh paths").click();
+    await button(p, "Test internal").waitFor();
+    assert.equal(s.posts.length, 2);
+  });
+}

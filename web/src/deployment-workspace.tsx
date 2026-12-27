@@ -1,9 +1,9 @@
 import {
-  ArrowLeft, Boxes, Container, FileCode2, GitBranch, GitPullRequest, Globe, History,
+  Activity, FileSliders, ArrowLeft, Boxes, Container, FileCode2, GitBranch, GitPullRequest, Globe, History,
   RefreshCw, SlidersHorizontal,
 } from "lucide-react";
-import { useLayoutEffect, useRef, useState } from "react";
-import type { ModuleItem, RolloutDetail } from "./api/generated";
+import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
+import type { ModuleItem, RolloutDetail, TimelineReference } from "./api/generated";
 import { Drawer, Pair, Status } from "./components";
 import { Headroom, HorizontalScaling, useScaling } from "./horizontal-scaling";
 import { operationsLink } from "./resource-route";
@@ -13,9 +13,15 @@ import { Comparison, Decision, DeliveryRecord, Source, useProposal } from "./wor
 import { WorkloadPublishing } from "./workload-publishing";
 import "./deployment-workspace.css";
 
-const icons = { Image: Container, Pods: Boxes, Scaling: SlidersHorizontal, Network: Globe, Delivery: GitPullRequest };
+import { WorkloadHistory } from "./workload-timeline";
+import { Consumers } from "./config-consumers";
+import { RouteDiagnosis } from "./route-diagnosis";
+
+const icons = { Health: Activity, Network: Globe, Configuration: FileSliders, Timeline: History,
+  Image: Container, Pods: Boxes, Scaling: SlidersHorizontal, Delivery: GitPullRequest };
 export type DeploymentSection = keyof typeof icons;
 type Props = {
+  actions?: ReactNode;
   initial: DeploymentSection;
   item: ModuleItem & { uid: string };
   writable: boolean;
@@ -23,8 +29,10 @@ type Props = {
   close: () => void;
 };
 
-export default function DeploymentWorkspace({ item, initial, writable, canPropose, close }: Props) {
+export default function DeploymentWorkspace({ item, actions, initial, writable, canPropose, close }: Props) {
   const { name, namespace, uid } = item;
+  const [observedHealth, onHealth]=useState("Unverified");
+  const [focus, focusOn] = useState<TimelineReference>();
   const [section, setSection] = useState(initial);
   const [git, setGit] = useState(initial === "Image");
   const [drawer, setDrawer] = useState<"Git source and digests" | "Image field">();
@@ -35,7 +43,7 @@ export default function DeploymentWorkspace({ item, initial, writable, canPropos
   const scaling = useScaling(item, section === "Scaling" || section === "Image");
   const { data: policy } = scaling;
   const rollout = useData<RolloutDetail>(
-    section === "Network" || section === "Scaling" ? "" :
+    !["Image","Pods","Delivery"].includes(section) ? "" :
       "/api/v1/operations/rollouts/" + [namespace, "Deployment", name].map(encodeURIComponent).join("/"),
     revision, undefined, 30_000,
   );
@@ -53,7 +61,8 @@ export default function DeploymentWorkspace({ item, initial, writable, canPropos
     title.current?.focus({ preventScroll: true });
     window.scrollTo(0, 0);
   }, []);
-  function go(tab: DeploymentSection) {
+  function go(tab: DeploymentSection, target?: TimelineReference) {
+    focusOn(target);
     if (tab === "Image" || tab === "Delivery") setGit(true);
     setSection(tab);
     document.getElementById("deployment-" + tab)?.focus();
@@ -104,20 +113,21 @@ export default function DeploymentWorkspace({ item, initial, writable, canPropos
     </>}
   </section>;
   return <article className="deployment-workspace" aria-labelledby="resource-title">
-    <div><button className="deployment-link" disabled={busy && !!proposal.review} onClick={close}><ArrowLeft size={15} /> Back to Deployment</button></div>
+    <div><button className="deployment-link" disabled={busy && !!proposal.review} onClick={close}><ArrowLeft size={15} /> Deployment details</button></div>
     <div className="deployment-line">
       <div className="deployment-identity">
         <Boxes size={46} aria-hidden="true" />
         <div>
           <div className="deployment-line">
             <h1 ref={title} tabIndex={-1} id="resource-title">{name}</h1>
-            {workload && <Status value={workload.health} />}
+            {workload ? <Status value={workload.health} /> : <Status value={section==="Health"||section==="Timeline"?observedHealth:item.status} />}
           </div>
           <p>Deployment · {namespace}{record?.container && " · " + record.container}</p>
         </div>
       </div>
       <div className="deployment-tools" role="group" aria-label="Deployment actions">
         {canPropose && <div>
+          {section === "Health" && <IconButton name="Propose change in Git" icon={<GitPullRequest />} onClick={() => go("Image")} />}
           <IconButton name="View Git source" icon={<GitBranch />} onClick={() => {
             setGit(true);
             setDrawer("Git source and digests");
@@ -129,8 +139,8 @@ export default function DeploymentWorkspace({ item, initial, writable, canPropos
         </div>}
         <div>
           <IconButton name="Inspect Pods" icon={<Boxes />} onClick={() => go("Pods")} />
-          <IconButton name="View scaling policy" icon={<SlidersHorizontal />} onClick={() => go("Scaling")} />
-          <IconButton name="View network" icon={<Globe />} onClick={() => go("Network")} />
+          <IconButton name={section==="Health"?"Autoscaling":"View scaling policy"} icon={<SlidersHorizontal />} onClick={() => go("Scaling")} />
+          <IconButton name={section==="Health"?"Network":"View network"} icon={<Globe />} onClick={() => go("Network")} />
           {canPropose && <IconButton name="Delivery record" icon={<History />} onClick={() => go("Delivery")} />}
         </div>
       </div>
@@ -166,7 +176,17 @@ export default function DeploymentWorkspace({ item, initial, writable, canPropos
         </div>
       </div>}
       {section === "Scaling" && <HorizontalScaling item={item} scaling={scaling} writable={writable} close={close} />}
-      {section === "Network" && <WorkloadPublishing namespace={namespace} name={name} uid={uid} writable={writable} />}
+      {(section === "Health" || section === "Timeline" || section === "Configuration") &&
+        <div className={section==="Health"?"ai-dashboard":"ai-full"}>
+          {section !== "Configuration" && <WorkloadHistory {...{namespace,name,uid,go,onHealth}} full={section==="Timeline"}/>}
+          {section !== "Timeline" && <Consumers key={focus?.uid || uid} {...{namespace,name,uid,writable}} kind="Deployment"
+            focus={focus} compact={section==="Health"} onExpand={()=>go("Configuration")} network={()=>go("Network")}/>}
+        </div>}
+      {section === "Health" && actions}
+      {section === "Network" && <>
+        <RouteDiagnosis {...{namespace,name,uid,focus}}/>
+        <div id="publishing" tabIndex={-1}><WorkloadPublishing namespace={namespace} name={name} uid={uid} writable={writable} /></div>
+      </>}
       {section === "Pods" && <div className="deployment-columns">{health}{source}</div>}
       {section === "Delivery" && <>
         {busy && <p role="status">Checking delivery…</p>}

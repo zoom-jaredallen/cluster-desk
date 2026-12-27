@@ -4460,3 +4460,214 @@ export type NamespaceSetupResult = {
   rows: Array<NamespaceSetupRow>;
   steps: Array<NamespaceSetupStep>;
 };
+
+export type TimelineReference = {
+  apiVersion: string;
+  kind: string;
+  namespace: string;
+  name: string;
+  uid: string;
+  resourceVersion: string;
+};
+
+export type TimelineLink = {
+  view: "rollout" | "logs" | "network" | "configuration" | "gitops" | "certificate" | "storage" | "incidents";
+  target: TimelineReference;
+  container?: string;
+};
+
+export type TimelineChange = {
+  field: string;
+  before: string;
+  after: string;
+};
+
+export type TimelineObservation = {
+  id: string;
+  source: string;
+  target: TimelineReference;
+  summary: string;
+  occurredAt?: string;
+  observedAt: string;
+  state: "change" | "healthy" | "failed" | "unknown";
+  changes?: Array<TimelineChange>;
+  links: Array<TimelineLink>;
+};
+
+export type TimelineCoverage = {
+  source: string;
+  state: "complete" | "partial" | "denied" | "unavailable" | "disabled";
+  reason?: string;
+};
+
+export type WorkloadTimeline = {
+  target: TimelineReference;
+  observedAt: string;
+  window: "15m" | "1h" | "24h";
+  health: "healthy" | "degraded" | "unknown" | "scaledDown";
+  reason: string;
+  firstFailure?: TimelineLink;
+  sources: Array<TimelineCoverage>;
+  observations: Array<TimelineObservation>;
+  links: Array<TimelineLink>;
+  continue?: string;
+};
+
+export type ConfigReference = {
+  kind: "Secret" | "ConfigMap";
+  name: string;
+  uid?: string;
+  resourceVersion?: string;
+  state: "present" | "missing" | "unknown";
+  changedAt?: string;
+  ownerUID?: string;
+  ownerVersion?: string;
+  owner?: string;
+};
+
+export type ConfigUse = {
+  configuration: ConfigReference;
+  source: "env" | "envFrom" | "volume" | "projected" | "subPath" | "imagePull";
+  container?: string;
+  key?: string;
+  optional: boolean;
+  effect: "restart" | "refresh" | "future" | "manual";
+};
+
+export type ConfigConsumer = {
+  kind: string;
+  name: string;
+  uid: string;
+  resourceVersion: string;
+  uses: Array<ConfigUse>;
+  state: "restart" | "refresh" | "future" | "manual" | "updated" | "unknown";
+  eligible: boolean;
+  reason?: string;
+  startedAt?: string;
+  observedAt?: string;
+  readyReplicas?: number;
+  replicas?: number;
+};
+
+export type ConfigConsumerReport = {
+  reference?: ConfigReference;
+  references: Array<ConfigReference>;
+  consumers: Array<ConfigConsumer>;
+  coverage: "complete" | "partial";
+  warnings: Array<string>;
+  observedAt: string;
+};
+
+export type ConfigRolloutTarget = {
+  name: string;
+  uid: string;
+  resourceVersion: string;
+};
+
+export type ConfigRolloutReviewRequest = {
+  reference: ConfigReference;
+  targets: Array<ConfigRolloutTarget>;
+  requestId: string;
+};
+
+export type ConfigRolloutApplyRequest = {
+  requestId: string;
+  reviewId: string;
+  confirm: string;
+};
+
+export type ConfigRolloutStep = {
+  target: ConfigRolloutTarget;
+  state: "pending" | "submitted" | "verified" | "blocked" | "unknown";
+  message?: string;
+};
+
+export type ConfigRollout = {
+  requestId: string;
+  reference: ConfigReference;
+  steps: Array<ConfigRolloutStep>;
+  state: "review" | "partial" | "submitted" | "verified" | "blocked";
+  confirm?: string;
+  reviewId?: string;
+  expiresAt?: string;
+};
+
+export type ConfigMapRevisionValue = {
+  key: string;
+  before: string | null;
+  after: string | null;
+};
+
+export type ConfigMapRevision = {
+  before: string;
+  after: string;
+  at: string;
+  changes: Array<ConfigMapRevisionValue>;
+};
+
+export type ConfigMapRevisionReport = {
+  name: string;
+  uid: string;
+  revisions: Array<ConfigMapRevision>;
+};
+
+export type RouteObject = {
+  kind: string;
+  namespace: string;
+  name: string;
+  uid: string;
+  resourceVersion: string;
+};
+
+export type RouteHop = {
+  kind: "dns" | "tls" | "ingress" | "loadBalancer" | "service" | "endpoint" | "pod" | "policy";
+  state: "ready" | "failed" | "unknown" | "scaledDown" | "unsupported" | "observed";
+  evidence: "observed" | "inferred" | "unknown";
+  detail: string;
+  resource?: RouteObject;
+};
+
+export type RouteCheckOption = {
+  id: string;
+  label: string;
+  location: "internal" | "external";
+  selection: string;
+};
+
+export type RoutePath = {
+  id: string;
+  label: string;
+  host?: string;
+  path?: string;
+  port?: number;
+  protocol: string;
+  health: string;
+  reason: string;
+  firstFailure?: string;
+  hops: Array<RouteHop>;
+  checks: Array<RouteCheckOption>;
+};
+
+export type RouteDiagnosis = {
+  root: RouteObject;
+  observedAt: string;
+  state: "complete" | "partial";
+  paths: Array<RoutePath>;
+  warnings: Array<string>;
+};
+
+export type RouteCheckInput = {
+  selection: string;
+  vantage: string;
+};
+
+export type RouteCheckResult = {
+  pathId: string;
+  vantage: string;
+  location: "internal" | "external";
+  observedAt: string;
+  elapsedMs: number;
+  status: "passed" | "failed" | "unknown";
+  outcome: "response" | "status" | "marker" | "dns" | "tls" | "timeout" | "connection" | "redirect" | "unavailable";
+  httpStatus?: number;
+};

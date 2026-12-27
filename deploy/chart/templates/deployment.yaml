@@ -192,6 +192,10 @@ spec:
             - {name: CLUSTERDESK_UPDATE_OWNER, value: {{ $updates.owner | quote }}}
             - {name: CLUSTERDESK_UPDATE_IMAGE, value: {{ .Values.image.digest | quote }}}
             {{- end }}
+            {{- with .Values.routeProbes }}
+            - name: CLUSTERDESK_ROUTE_PROBES
+              value: {{ . | toJson | quote }}
+            {{- end }}
             {{- with $market.launchRoutes }}
             - name: CLUSTERDESK_APPLICATION_ROUTES
               value: {{ . | toJson | quote }}
@@ -266,6 +270,12 @@ spec:
             {{- fail "Alert silences require an Alertmanager origin" }}
             {{- end }}
             - {name: CLUSTERDESK_ALERT_SILENCES, value: "true"}
+            {{- end }}
+            {{- if .Values.operations.configRollouts }}
+            - {name: CLUSTERDESK_CONFIG_ROLLOUTS, value: "true"}
+            {{- end }}
+            {{- if .Values.operations.configMapHistory }}
+            - {name: CLUSTERDESK_CONFIGMAP_HISTORY, value: "true"}
             {{- end }}
             {{- if .Values.operations.nodeMaintenance }}
             - {name: CLUSTERDESK_NODE_MAINTENANCE, value: "true"}
