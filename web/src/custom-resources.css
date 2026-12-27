@@ -18,9 +18,7 @@
 .cr-picker label, .cr-side, .cr-facts { display: grid; gap: .7rem; min-width: 0; }
 .cr-picker input, .custom-resources select { min-width: 0; max-width: 100%; }
 .cr-picker { align-items: end; }
-.cr-toolbar > button { margin-left: auto; }
-.cr-toolbar > a { margin-left: auto; }
-.cr-toolbar > a + button { margin-left: 0; }
+.cr-actions { margin-left: auto; display: flex; gap: .65rem; align-items: center; max-width: 100%; }
 .cr-toolbar > label { max-width: 100%; }
 .cr-toolbar > label select { max-width: min(22rem, 100%); }
 .cr-toolbar > span:not(.status), .cr-facts p, .cr-instances h2 small, .cr-coverage { color: var(--muted); }

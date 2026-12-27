@@ -116,18 +116,23 @@ func (c *Clients) CustomResourcePage(ctx context.Context, d CustomResourceDefini
 		var list struct {
 			meta.TypeMeta `json:",inline"`
 			meta.ListMeta `json:"metadata"`
-			Items         []customObject `json:"items"`
+			Items         *[]customObject `json:"items"`
 		}
+		// Preserve the distinction between an omitted field (unchanged nil
+		// slice), an explicit null (nil pointer) and an empty array.
+		list.Items = &rows
 		if strict.UnmarshalCaseSensitivePreserveInts(raw, &list) != nil {
 			return page, invalid
 		}
 		if list.Kind != kind+suffix || list.APIVersion != apiVersion {
 			return page, wrongType
 		}
-		if list.Items == nil || len(list.Items) > limit || list.Continue != "" && (list.Continue == cursor || len(list.Continue) > 4096) {
+		if list.Items == nil && !d.Conditions && list.ResourceVersion != "" && cursor == "" && list.Continue == "" && (list.RemainingItemCount == nil || *list.RemainingItemCount == 0) {
+			return page, nil
+		}
+		if rows == nil || len(rows) > limit || list.Continue != "" && (list.Continue == cursor || len(list.Continue) > 4096) {
 			return page, invalid
 		}
-		rows = list.Items
 		page.Continue, page.Remaining = list.Continue, list.RemainingItemCount
 	} else {
 		var row customObject

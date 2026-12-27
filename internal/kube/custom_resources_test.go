@@ -55,3 +55,29 @@ func TestCustomResourcesCancellation(t *testing.T) {
 		t.Fatal("discovery outlived request")
 	}
 }
+
+func TestCustomResourcesEmptyMetadataList(t *testing.T) {
+	// kube-apiserver builds the partial metadata array by appending each
+	// projected item. With no objects it can serialize a nil slice as null.
+	for _, tc := range []struct {
+		metadata, items string
+		ok              bool
+	}{
+		{`{"resourceVersion":"9"}`, `,"items":null`, true},
+		{`{"resourceVersion":"9"}`, `,"items":[]`, true},
+		{`{"resourceVersion":"9"}`, "", false},
+		{`{}`, `,"items":null`, false},
+		{`{"resourceVersion":"9","continue":"more"}`, `,"items":null`, false},
+	} {
+		up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"kind":"PartialObjectMetadataList","apiVersion":"meta.k8s.io/v1","metadata":` + tc.metadata + tc.items + `}`))
+		}))
+		d := CustomResourceDefinition{CustomResourceRule: CustomResourceRule{Group: "garden.test", Resource: "widgets"}, Kind: "Widget", Versions: []string{"v1"}}
+		got, err := NewClients(up.URL, up.Client()).CustomResourcePage(t.Context(), d, "lab", "v1", "", "", 50)
+		up.Close()
+		if (err == nil) != tc.ok || len(got.Items) != 0 {
+			t.Errorf("metadata=%s items=%q, got %v", tc.metadata, tc.items, err)
+		}
+	}
+}

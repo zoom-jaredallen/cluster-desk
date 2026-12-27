@@ -207,6 +207,7 @@ export function CustomResources({ namespace, revision, embedded }: Props) {
   const [retry, setRetry] = useState(0);
   const [params, setParams] = useState(readQuery);
   const [draft, setDraft] = useState("");
+  const [cleared, setCleared] = useState(false);
   const refresh = () => setRetry((n) => n + 1);
   const directory = useData<CustomResourceTypes>(namespace
     ? "/api/v1/operations/custom-resource-types?" + new URLSearchParams({ namespace }) : "", revision + retry);
@@ -237,6 +238,13 @@ export function CustomResources({ namespace, revision, embedded }: Props) {
     history.replaceState(history.state, "", location.hash.split("?")[0] + "?" + q);
     setParams(q);
   }
+  useEffect(() => {
+    if (type && changed && !directory.busy) {
+      setCleared(true);
+      choose(type, version, undefined, true);
+    }
+  }, [type, changed, directory.busy]);
+
   if (!namespace) return <form className="panel cr-picker" onSubmit={(event) => {
     event.preventDefault();
     if (draft && validNamespace(draft)) location.hash = "#/custom-resources?" + new URLSearchParams({ namespace: draft });
@@ -259,9 +267,11 @@ export function CustomResources({ namespace, revision, embedded }: Props) {
         }}>
         {types.map((d) => <option key={d.typeId} value={definitionKey(d)}>{d.kind} · {d.group}</option>)}
       </select></label>}
-      {type?.viewer && <Viewer name={type.viewer} namespace={namespace} />}
-      <button className="icon-button" aria-label="Refresh discovery" title="Refresh discovery"
-        disabled={directory.busy} onClick={refresh}><RefreshCw size={16} /></button>
+      <div className="cr-actions">
+        {type?.viewer && <Viewer name={type.viewer} namespace={namespace} />}
+        <button className="icon-button" aria-label="Refresh discovery" title="Refresh discovery"
+          disabled={directory.busy} onClick={refresh}><RefreshCw size={16} /></button>
+      </div>
     </div>
     {directory.busy && <p role="status">Checking approved APIs…</p>}
     {directory.error && <p role="alert">{directory.error}</p>}
@@ -270,9 +280,9 @@ export function CustomResources({ namespace, revision, embedded }: Props) {
       {directory.data.warnings.map((warning) => <p key={warning}>{warning}</p>)}
       <p>Check the approved API list and the permissions to get and list instances.</p>
     </div>}
-    {type && changed && <div className="cr-notice" role="alert">The previous definition or version is no longer available. Selection cleared.
-      <button onClick={() => choose(type, version)}>Dismiss</button></div>}
-    {type && <Instances key={[namespace, type.typeId, version, revision, retry].join("/")}
+    {type && cleared && <div className="cr-notice" role="alert">The previous definition or version is no longer available. Selection cleared.
+      <button onClick={() => setCleared(false)}>Dismiss</button></div>}
+    {type && <Instances key={[namespace, type.typeId, version, directory.sampled?.getTime()].join("/")}
       namespace={namespace} type={type} version={version} item={item} refresh={refresh}
       warnings={directory.data?.warnings ?? []} select={(v, row, reset) => choose(type, v, row, reset)} />}
   </section>;
