@@ -422,6 +422,37 @@ export function deploymentWorkspaceTests({ fixture, base }) {
     const route = requests.at(-1);
     assert.deepEqual([route.host, route.path, route.port, route.serviceUID], ["books.example.test", "/books", 8080, "svc"]);
     assert.deepEqual([route.deploymentName, route.deploymentUID, route.serviceVersion], ["fieldnotes","original","7"]);
+    await page.getByLabel("Confirm Ingress name").fill(route.name);
+    await click(page, "Create ingress");
+    await page.getByText("Ingress accepted. Verify the host and route.").waitFor();
+    assert.deepEqual(requests.at(-1), { ...route, token: "review", expires: requests.at(-1).expires, confirmName: route.name });
+  });
+
+  test("workload-publishing preserves the private Service after a rejected TLS route at 200% zoom equivalent", async t => {
+    const { page, requests } = await network(t, 640);
+    await page.setViewportSize({ width: 640, height: 450 });
+    let checks = 0;
+    await page.route("**/namespaces/lab/ingresses", r => {
+      const body = r.request().postDataJSON();
+      assert.equal(body.secret, "web-tls");
+      assert.equal(body.className, "traefik");
+      assert.equal(body.pathType, "Exact");
+      assert.equal(body.serviceUID, "svc");
+      checks++;
+      return r.fulfill({ status: 409, json: {message: "The Service changed. Select it again."} });
+    });
+    await click(page, "Add Ingress");
+    await page.getByLabel("Hostname", {exact:true}).fill("books.example.test");
+    await page.getByRole("combobox", {name:"Path type"}).selectOption("Exact");
+    await page.getByRole("combobox", {name:"TLS", exact:true}).selectOption("secret");
+    await page.getByLabel("TLS Secret name").fill("web-tls");
+    await checkLayout(page, "workload-publishing-zoom");
+    await click(page, "Review creation");
+    await page.getByText("The Service changed. Select it again.").waitFor();
+    await click(page, "Cancel");
+    await page.getByText("3 of 3 ready", {exact:true}).waitFor();
+    assert.equal(checks, 1);
+    assert.deepEqual(requests, []);
   });
 
   test("workload-publishing keeps source-managed Deployments inspectable at 320px", async t => {

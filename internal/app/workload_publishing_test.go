@@ -5,7 +5,9 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"clusterdesk.local/clusterdesk/api/client"
@@ -86,4 +88,67 @@ func TestWorkloadPublishing(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestWorkloadPublishingBudget(t *testing.T) {
+	var reads atomic.Int32
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		reads.Add(1)
+		if r.Method != http.MethodGet {
+			t.Errorf("unexpected write %s", r.Method)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/apis/apps/v1/namespaces/lab/deployments/web":
+			fmt.Fprint(w, `{"metadata":{"namespace":"lab","name":"web","uid":"one","resourceVersion":"2"},"spec":{"selector":{"matchLabels":{"app":"web"}},"template":{"metadata":{"labels":{"app":"web"}}}}}`)
+		case "/api/v1/namespaces/lab/services":
+			start := 0
+			q := r.URL.Query()
+			if q.Get("continue") != "" {
+				start, _ = strconv.Atoi(q.Get("continue"))
+			}
+			if q.Get("limit") != "100" || start%100 != 0 || start >= 500 {
+				t.Error("unexpected page")
+				w.WriteHeader(400)
+				return
+			}
+			next := ""
+			if start < 400 {
+				next = strconv.Itoa(start + 100)
+			}
+			rows := make([]string, 100)
+			for i := range rows {
+				rows[i] = fmt.Sprintf(`{"metadata":{"namespace":"lab","uid":"id-%d","name":"service-%d","resourceVersion":"3"},"spec":{"selector":{"app":"web"},"type":"ClusterIP","ports":[{"port":80,"targetPort":8080,"protocol":"TCP"}]}}`, start+i, start+i)
+			}
+			fmt.Fprintf(w, `{"metadata":{"continue":%q},"items":[%s]}`, next, strings.Join(rows, ","))
+		case "/apis/discovery.k8s.io/v1/namespaces/lab/endpointslices":
+			filter := r.URL.Query().Get("labelSelector")
+			if !strings.Contains(filter, "service-99") || strings.Contains(filter, "service-100") {
+				t.Error("EndpointSlice lookup escaped the visible Service set")
+			}
+			fmt.Fprint(w, `{"items":[]}`)
+		case "/apis/networking.k8s.io/v1/namespaces/lab/ingresses":
+			fmt.Fprint(w, `{"items":[]}`)
+		default:
+			t.Errorf("unexpected read %s", r.URL.Path)
+			w.WriteHeader(404)
+		}
+	}))
+	defer up.Close()
+	s := Server{Mode: "cluster", Cluster: &kube.Connection{Base: up.URL, Transport: http.DefaultTransport}}
+	r := httptest.NewRequest("GET", "/?uid=one", nil)
+	r.SetPathValue("ns", "lab")
+	r.SetPathValue("name", "web")
+	w := httptest.NewRecorder()
+	if err := s.workloadPublishing(w, r, up.Client()); err != nil {
+		t.Fatal(err)
+	}
+	var got client.WorkloadPublishing
+	if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if reads.Load() != 8 || w.Body.Len() > 512*1024 || len(got.Services) != 100 || len(got.Warnings) != 1 || !strings.Contains(got.Warnings[0], "100") {
+		t.Fatalf("reads=%d bytes=%d services=%d warnings=%v", reads.Load(), w.Body.Len(), len(got.Services), got.Warnings)
+	}
+	t.Logf("500 matching Services, %d reads, %d bytes", reads.Load(), w.Body.Len())
 }
