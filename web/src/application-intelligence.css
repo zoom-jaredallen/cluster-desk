@@ -1,4 +1,4 @@
-.deployment-tabs {
+.deployment-workspace .deployment-tabs {
   flex-wrap: wrap;
   gap: 2px clamp(10px, 1.3vw, 24px);
 }
@@ -12,7 +12,7 @@
 .ai-full {
   grid-template-columns: minmax(0, 1fr);
 }
-.ai-summary {
+.deployment-workspace .ai-summary {
   grid-column: 1/-1;
   justify-content: start;
   align-items: center;
@@ -241,7 +241,7 @@
     display: inline;
     margin-left: 8px;
   }
-  .ai-summary {
+  .deployment-workspace .ai-summary {
     padding: 12px;
   }
   .ai-summary > div {
@@ -254,19 +254,31 @@
 .deployment-workspace .work-form .pair > span:first-child {
   max-width: none;
 }
+@container deployment (max-width: 338px) {
+  /* The Delivery tab stays available. Preserve full-size touch targets. */
+  .deployment-workspace .deployment-tools button.deployment-delivery-shortcut {
+    display: none;
+  }
+  .deployment-workspace .deployment-tools > div {
+    gap: 0;
+  }
+  .deployment-workspace .work-form .pair {
+    grid-template-columns: minmax(6rem, 40%) minmax(0, 1fr);
+  }
+}
 @container deployment (max-width: 590px) {
-  .deployment-tabs {
+  .deployment-workspace .deployment-tabs {
     display: grid;
     grid-template-columns: repeat(2, minmax(max-content, 1fr)) minmax(max-content, 1.45fr) minmax(max-content, 1fr);
     gap: 0 6px;
   }
-  .deployment-tabs button {
+  .deployment-workspace .deployment-tabs button {
     justify-content: center;
   }
-  .deployment-tabs button svg {
+  .deployment-workspace .deployment-tabs button svg {
     display: none;
   }
-  .ai-summary {
+  .deployment-workspace .ai-summary {
     display: grid;
     grid-template-columns: 20px minmax(0, 1fr);
     gap: 6px 10px;

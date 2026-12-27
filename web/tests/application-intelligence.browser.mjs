@@ -221,6 +221,15 @@ export function intelligenceTests({ fixture, base }) {
       await p.getByText("Both API Pods failed readiness.").waitFor();
       await p.locator(".ai-reference").getByText("db-access", { exact: true }).waitFor();
       await capture(p, "health-" + width);
+      if (width < 500) {
+        const rows = await p.locator(".deployment-tabs [role=tab]").evaluateAll((buttons) => {
+          const counts = new Map();
+          for (const el of buttons) counts.set(el.offsetTop, (counts.get(el.offsetTop) || 0) + 1);
+          return [...counts.values()];
+        });
+        assert.deepEqual(rows, [4, 4]);
+        assert.equal(await p.locator(".deployment-tools").evaluate((el) => el.offsetHeight < 65), true);
+      }
       assert.match(
         await p.getByRole("link", { name: "Read Pod logs" }).first().getAttribute("href"),
         /uid=pod-one/,

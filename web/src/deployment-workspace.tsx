@@ -142,7 +142,7 @@ export default function DeploymentWorkspace({ item, actions, initial, writable, 
           <IconButton name="Inspect Pods" icon={<Boxes />} onClick={() => go("Pods")} />
           <IconButton name={section==="Health"?"Autoscaling":"View scaling policy"} icon={<SlidersHorizontal />} onClick={() => go("Scaling")} />
           <IconButton name={section==="Health"?"Network":"View network"} icon={<Globe />} onClick={() => go("Network")} />
-          {canPropose && <IconButton name="Delivery record" icon={<History />} onClick={() => go("Delivery")} />}
+          {canPropose && <IconButton className="deployment-delivery-shortcut" name="Delivery record" icon={<History />} onClick={() => go("Delivery")} />}
         </div>
       </div>
     </div>
