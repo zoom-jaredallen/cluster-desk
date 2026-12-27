@@ -102,7 +102,8 @@
 .np-record .pair strong { min-width: 0; }
 .np-steps { margin: 0; }
 .np-steps > div { display: flex; gap: 15px; justify-content: space-between; border-bottom: 1px solid var(--line); padding-block: 12px; }
-.np-steps dd { text-align: right; }
+.np-steps dt { flex: none; }
+.np-steps dd { min-width: 0; text-align: right; }
 .np-steps dd strong { display: block; text-transform: capitalize; }
 @container profiles (max-width: 940px) {
   .np-sheet tbody th svg, .np-used meter { display: none; }

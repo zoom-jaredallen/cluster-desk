@@ -43,7 +43,7 @@ export function namespaceProfileTests({ test, assert, fixture, access, base, che
       const body = request.postDataJSON();
       const { namespace, uid, profileId, version } = body;
       const steps = ["Namespace", "ResourceQuota", ...(profileId === "quota-only" ? [] : ["LimitRange"])]
-        .map(kind => ({ kind, message: "", state: kind === "Namespace" && uid ? "verified" : "pending" }));
+        .map(kind => ({ kind, message: kind === "ResourceQuota" ? "The configured policy matches the reviewed values." : "", state: kind === "Namespace" && uid ? "verified" : "pending" }));
       const rows = policies.slice(0, profileId === "quota-only" ? 4 : 6)
         .map(row => ({ ...row, proposed: body.overrides?.[row.key] ?? row.proposed }));
       const response = { namespace, uid, profileId, version, steps, rows, requestId, token, expires,
@@ -133,6 +133,14 @@ export function namespaceProfileTests({ test, assert, fixture, access, base, che
     assert.equal(state.writes[0].uid, undefined);
     await button(page, "Apply to relay-dev").press("Enter");
     await page.getByText("Setup verified", { exact: true }).waitFor();
+    await page.setViewportSize({ width: 320, height: 720 });
+    const label = page.locator(".np-steps dt").filter({ hasText: "ResourceQuota" });
+    assert.ok(await label.evaluate(el => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      return range.getClientRects().length === 1;
+    }), "ResourceQuota stays on one line");
+    await layout(page, "namespace-receipt-320");
     assert.equal(state.writes.length, 2);
     assert.equal(state.writes[1].uid, "created");
     assert.equal(state.writes[1].profileId, "quota-only");

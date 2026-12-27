@@ -15935,13 +15935,16 @@ test("custom-resources handles partial discovery, 500 instances and identity cha
   await target.waitFor();
   assert.equal(reads.length, 6);
   await target.press("Enter");
-  await page.getByText("Ready · False").waitFor();
+  const inspector = page.getByRole("region", { name: "Instance details" });
+  await inspector.getByText("Not ready", { exact: true }).waitFor();
+  assert.equal(await inspector.getByText("Ready · False").count(), 0, "Readiness appears once");
+  await inspector.getByText(/Last transition/).waitFor();
   if (process.env.DESK_SCREENSHOTS) await page.screenshot({path: process.env.DESK_SCREENSHOTS + "/resources.png"});
   await page.keyboard.press("Escape");
   await page.waitForFunction(() => document.activeElement?.textContent === "relay-499");
   await page.setViewportSize({ width: 390, height: 844 });
   await target.click();
-  await page.getByText("Ready · False").waitFor();
+  await inspector.getByText("Not ready", { exact: true }).waitFor();
   await checkViewport(page);
   await row("Back to instances").click();
   replaced = true;

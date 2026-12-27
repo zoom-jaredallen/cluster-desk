@@ -46,20 +46,21 @@ function Definition({ type }: { type: CustomResourceType }) {
 }
 
 function InstanceFacts({ item, type }: { item: CustomResourceInstance; type: CustomResourceType }) {
+  const primary = item.conditions.find(condition => condition.type === "Ready") ?? item.conditions[0];
+  const ordered = primary ? [primary, ...item.conditions.filter(c => c !== primary)] : [];
   return <>
-    <Status value={conditionLabel(item)} />
-    {item.conditions.length === 0 && <p>Readiness is unknown. Only metadata is available.</p>}
+    {ordered.length === 0 && <p>Readiness is unknown. Only metadata is available.</p>}
+    {ordered.map(condition => <div key={condition.type}>
+      <Status value={condition === primary ? conditionLabel(item) : condition.type + " · " + condition.status} />
+      {condition.transitionTime && <p>Last transition · <time dateTime={condition.transitionTime}
+        title={condition.transitionTime}>{age(condition.transitionTime)} ago</time></p>}
+    </div>)}
     <dl>
       <dt>API group</dt><dd>{type.group}</dd>
       <dt>Version</dt><dd>{item.version}</dd>
       <dt>Age</dt><dd><time dateTime={item.createdAt} title={item.createdAt}>{age(item.createdAt)}</time></dd>
       <dt>UID</dt><dd><code>{item.uid}</code></dd>
     </dl>
-    {item.conditions.map((condition) => <div key={condition.type}>
-      <strong>{condition.type} · {condition.status}</strong>
-      {condition.transitionTime && <p>Last transition · <time dateTime={condition.transitionTime}
-        title={condition.transitionTime}>{age(condition.transitionTime)} ago</time></p>}
-    </div>)}
   </>;
 }
 
