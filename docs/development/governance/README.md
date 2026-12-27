@@ -2,7 +2,34 @@
 
 [Compare the three designs](index.html) · [Platform administration plan](../../superpowers/plans/2026-12-26-platform-administration.md) · [Interface standards](../../../DESIGN.md#design-review)
 
-**Owner decision pending.** Recommend [A · Namespace detail](namespace.html) for the everyday workspace. Borrow B’s inspector for browsing instances on desktop and C’s progress steps for creating a namespace. Keep creation and inspection independent. The combination is a recommendation. The three links open the separate studies.
+**Owner decision pending.** [Open D · Namespace changes](impact.html). This is the revised recommendation. The original designs remain available for comparison.
+
+## Design D · What changes in this namespace?
+
+Try changing the proposed load balancer limit from 0 to 1. The warning clears and the review count drops from six to five. Set storage to 18 GiB. With 6 GiB in use the result is 12 GiB of remaining quota. This arithmetic says nothing about the free space on a node.
+
+Choose **Review**, then **Apply to sandbox**. The default simulation drops a response. Check the saved quota and move between **Limits** and **Activity**. Verify only the missing defaults need another attempt. Open **Resources** and select relay-003. A partial discovery warning stays beside the affected evidence. Use **New namespace** to try creation separately.
+
+### What the second critique changed
+
+Two independent Impeccable assessments of `e9180d9` and a follow-up inspection of D informed this revision. Design reviewer `designcut` scored A and B 28/40 and C 29/40 on the ten usability heuristics. Browser reviewer `verifycut` examined the controls, supported states and detector output independently. Scores are reviewer judgments. The first critique below covered an earlier iteration.
+
+| Study | What got in the way | Decision for D |
+| --- | --- | --- |
+| A | The operator had to find the same row twice and subtract usage from proposed limits. A verified result repeated identical columns. | Put use, current, proposed and remaining quota together. Show one set of enforced limits after verification. |
+| B | A warning about an unrelated API dominated the selected Widget. Readiness appeared twice. | Lead with the selected condition and last transition. Keep the list on desktop and preserve the selection on return. |
+| C | The four-step display implied separate decisions for quota and defaults. It even suggested writes for a protected target. | Confirm creation independently and show the exact namespace on the policy action. Show recovery only when needed. Keep protected targets read-only and Flux targets export-only. |
+| D | A short phone hid the confirmation. During recovery the Limits tab reopened Activity. | Remove the repeated toolbar from confirmation. Show last confirmed values during uncertainty, verified quota after checking, and a separate replacement state. |
+
+### Revised mockup verification
+
+Tested code `19f3360`. The browser command below now runs 12 Chrome journeys across A–D and 1,109 layout checks including both themes. No failed requests or console errors in the offline suite. D adds checks for recalculated limits, cancellation, a dropped response, the missing-defaults state and replacement identity. The headless review at 390 × 844 showed the final action in view. A shorter 320 × 720 viewport can require scrolling. No physical device, screen reader, browser zoom or live Kubernetes tests. The prototypes use local fixtures. Production acceptance and owner selection remain open.
+
+Impeccable used the existing governance surface brief. No extra ignores. The final changed-source scan found 21 type-size advisories and one radius advisory, with no primary findings. The rendered detector flagged the existing desktop sidebar selection marker. No visible overlay or persistent server. The review server was stopped. Keynote Critique was unavailable.
+
+## Original studies
+
+The first review recommended [A · Namespace detail](namespace.html) for the everyday workspace. Borrow B’s inspector for browsing instances on desktop and C’s progress steps for creating a namespace. Keep creation and inspection independent. The links below open the original studies.
 
 ## What to try
 

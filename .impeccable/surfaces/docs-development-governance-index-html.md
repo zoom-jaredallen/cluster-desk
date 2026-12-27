@@ -2,7 +2,7 @@
 version: 1
 slug: "docs-development-governance-index-html"
 primary_target: "docs/development/governance/index.html"
-related_targets: ["docs/development/governance/namespace.html","docs/development/governance/inspector.html","docs/development/governance/setup.html"]
+related_targets: ["docs/development/governance/namespace.html","docs/development/governance/inspector.html","docs/development/governance/setup.html","docs/development/governance/impact.html"]
 ---
 
 Operate · A solo administrator creates a namespace in daylight on a desktop and checks an unfamiliar operator on a dark phone. Preserve existing namespace, policy and signed viewer access. Fixtures and success criteria are in docs/development/governance/README.md.
@@ -15,7 +15,7 @@ OWN-WORLD: Reuse the console theme, KubeVirt identity, grouped toolbar and small
 
 STORY: Compare Development v3 against actual use, review creation separately, verify a lost response and resume only defaults. Inspect a Widget despite partial discovery.
 
-FIRST VIEWPORT: A pairs a policy comparison with use. B keeps a selected Widget beside its inventory. C starts with a namespace name, policy preview and ordered checks.
+FIRST VIEWPORT: A pairs a policy comparison with use. B keeps a selected Widget beside its inventory. C starts with a namespace name, policy preview and ordered checks. D puts the projected effect on the same line as the proposed limit and separates inspection from recovery.
 
 FORM: seed: none (pinned) “three interactive design alternatives based on the KubeVirt and Longhorn interfaces”.
 
