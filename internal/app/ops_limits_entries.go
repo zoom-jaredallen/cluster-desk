@@ -18,6 +18,9 @@ import (
 var policyQuantitySyntax = regexp.MustCompile(`^([0-9]+(?:\.[0-9]+)?|\.[0-9]+)(m|Ki|[MGTPE]i?|k|[eE][+-]?[0-9]{1,2})?$`)
 
 func policyQuotaUnit(name string) string {
+	if class, ok := strings.CutSuffix(name, setupClassSuffix); ok && storageValidName(class) && len(validation.IsQualifiedName(name)) == 0 {
+		return "bytes"
+	}
 	switch name {
 	case "cpu", "requests.cpu", "limits.cpu":
 		return "cpu"

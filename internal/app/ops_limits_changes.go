@@ -327,7 +327,7 @@ func editPolicyQuota(current *core.ResourceQuota, edits []policyEdit) (*core.Res
 	for _, e := range edits {
 		want.Spec.Hard[core.ResourceName(e.Resource)] = e.quantity
 		if current != nil && current.Spec.Hard != nil {
-			patch.add("add", "/spec/hard/"+e.Resource, e.quantity.String())
+			patch.add("add", "/spec/hard/"+strings.ReplaceAll(e.Resource, "/", "~1"), e.quantity.String())
 		}
 	}
 	return want, patch, nil
