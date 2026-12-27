@@ -12282,6 +12282,290 @@
           }
         }
       }
+    },
+    "/api/v1/namespaces/{ns}/workload-proposals/review": {
+      "post": {
+        "operationId": "reviewWorkloadProposal",
+        "description": "Inspect a Flux-managed Deployment or review a single field change against a pinned source.",
+        "parameters": [
+          {
+            "name": "ns",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Inspect a Flux-managed Deployment or review a single field change against a pinned source.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkloadProposal"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkloadProposalRequest"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/namespaces/{ns}/workload-proposals/apply": {
+      "post": {
+        "operationId": "applyWorkloadProposal",
+        "description": "Confirm the reviewed source change and open a draft pull request.",
+        "parameters": [
+          {
+            "name": "ns",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Confirm the reviewed source change and open a draft pull request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkloadProposal"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkloadProposalRequest"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/namespaces/{ns}/workload-proposals/{requestId}": {
+      "get": {
+        "operationId": "getWorkloadProposal",
+        "description": "Read separate GitHub, Flux, rollout and endpoint observations for a proposal.",
+        "parameters": [
+          {
+            "name": "ns",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "in": "path"
+          },
+          {
+            "name": "requestId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Read separate GitHub, Flux, rollout and endpoint observations for a proposal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkloadProposal"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/namespaces/{ns}/autoscalers": {
+      "get": {
+        "operationId": "getAutoscalers",
+        "description": "Inspect horizontal scaling and metric coverage for a Deployment.",
+        "parameters": [
+          {
+            "name": "ns",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "in": "path"
+          },
+          {
+            "name": "deployment",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Inspect horizontal scaling and metric coverage for a Deployment.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HorizontalReport"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/namespaces/{ns}/autoscalers/review": {
+      "post": {
+        "operationId": "reviewAutoscaler",
+        "description": "Validate a CPU policy or removal and review admission.",
+        "parameters": [
+          {
+            "name": "ns",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Validate a CPU policy or removal and review admission.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HorizontalReport"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HorizontalChange"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/namespaces/{ns}/autoscalers/apply": {
+      "post": {
+        "operationId": "applyAutoscaler",
+        "description": "Confirm a reviewed change to an independent autoscaler.",
+        "parameters": [
+          {
+            "name": "ns",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Confirm a reviewed change to an independent autoscaler.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HorizontalReport"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HorizontalChange"
+              }
+            }
+          }
+        }
+      }
     }
   },
   "security": [
@@ -29249,6 +29533,326 @@
             "type": "string"
           }
         }
+      },
+      "WorkloadProposalRequest": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "uid": {
+            "type": "string"
+          },
+          "container": {
+            "type": "string"
+          },
+          "image": {
+            "type": "string"
+          },
+          "reverseOf": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "reviewId": {
+            "type": "string"
+          },
+          "replicas": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
+      "WorkloadProposal": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "namespace": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "uid": {
+            "type": "string"
+          },
+          "container": {
+            "type": "string"
+          },
+          "before": {
+            "type": "string"
+          },
+          "after": {
+            "type": "string"
+          },
+          "field": {
+            "type": "string"
+          },
+          "repository": {
+            "type": "string"
+          },
+          "branch": {
+            "type": "string"
+          },
+          "file": {
+            "type": "string"
+          },
+          "sourceUrl": {
+            "type": "string"
+          },
+          "base": {
+            "type": "string"
+          },
+          "kustomization": {
+            "type": "string"
+          },
+          "gitRepository": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "reviewId": {
+            "type": "string"
+          },
+          "draftBranch": {
+            "type": "string"
+          },
+          "pullUrl": {
+            "type": "string"
+          },
+          "checks": {
+            "type": "string"
+          },
+          "merge": {
+            "type": "string"
+          },
+          "mergeCommit": {
+            "type": "string"
+          },
+          "appliedRevision": {
+            "type": "string"
+          },
+          "reconciliation": {
+            "type": "string"
+          },
+          "rollout": {
+            "type": "string"
+          },
+          "endpoints": {
+            "type": "string"
+          },
+          "ready": {
+            "type": "integer"
+          },
+          "desired": {
+            "type": "integer"
+          },
+          "canReverse": {
+            "type": "boolean"
+          },
+          "replicasAllowed": {
+            "type": "boolean"
+          },
+          "containers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "name",
+          "namespace",
+          "state",
+          "reason"
+        ]
+      },
+      "HorizontalPolicyRef": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "uid": {
+            "type": "string"
+          },
+          "resourceVersion": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "HorizontalPodAutoscaler"
+            ]
+          }
+        },
+        "required": [
+          "kind",
+          "name",
+          "uid",
+          "resourceVersion"
+        ]
+      },
+      "HorizontalChange": {
+        "type": "object",
+        "properties": {
+          "reviewToken": {
+            "type": "string"
+          },
+          "minReplicas": {
+            "type": "integer"
+          },
+          "maxReplicas": {
+            "type": "integer"
+          },
+          "targetCPU": {
+            "type": "integer"
+          },
+          "target": {
+            "$ref": "#/components/schemas/CapacityTarget"
+          },
+          "policy": {
+            "$ref": "#/components/schemas/HorizontalPolicyRef"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "create",
+              "edit",
+              "remove"
+            ]
+          }
+        },
+        "required": [
+          "action",
+          "target"
+        ]
+      },
+      "HorizontalPolicy": {
+        "type": "object",
+        "properties": {
+          "lastScaleTime": {
+            "type": "string"
+          },
+          "minReplicas": {
+            "type": "integer"
+          },
+          "maxReplicas": {
+            "type": "integer"
+          },
+          "targetCPU": {
+            "type": "integer"
+          },
+          "currentCPU": {
+            "type": "integer"
+          },
+          "currentReplicas": {
+            "type": "integer"
+          },
+          "desiredReplicas": {
+            "type": "integer"
+          },
+          "metrics": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "conditions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "identity": {
+            "$ref": "#/components/schemas/HorizontalPolicyRef"
+          }
+        },
+        "required": [
+          "identity",
+          "minReplicas",
+          "maxReplicas",
+          "currentReplicas",
+          "desiredReplicas",
+          "metrics",
+          "conditions",
+          "events"
+        ]
+      },
+      "HorizontalReport": {
+        "type": "object",
+        "properties": {
+          "metricsState": {
+            "type": "string"
+          },
+          "eventsState": {
+            "type": "string"
+          },
+          "observedAt": {
+            "type": "string"
+          },
+          "reviewToken": {
+            "type": "string"
+          },
+          "sourceURL": {
+            "type": "string"
+          },
+          "replicas": {
+            "type": "integer"
+          },
+          "estimatedReplicas": {
+            "type": "integer"
+          },
+          "actions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "target": {
+            "$ref": "#/components/schemas/CapacityTarget"
+          },
+          "policies": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HorizontalPolicy"
+            }
+          },
+          "previous": {
+            "$ref": "#/components/schemas/HorizontalPolicy"
+          }
+        },
+        "required": [
+          "target",
+          "replicas",
+          "policies",
+          "metricsState",
+          "eventsState",
+          "actions",
+          "warnings",
+          "observedAt"
+        ]
       }
     }
   }

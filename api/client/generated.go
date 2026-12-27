@@ -4253,3 +4253,95 @@ type PrivateTemplateResult struct {
 	ReviewId  string            `json:"reviewId,omitempty"`
 	ExpiresAt string            `json:"expiresAt,omitempty"`
 }
+
+type WorkloadProposalRequest struct {
+	Name      string `json:"name"`
+	UID       string `json:"uid,omitempty"`
+	Container string `json:"container,omitempty"`
+	Image     string `json:"image,omitempty"`
+	ReverseOf string `json:"reverseOf,omitempty"`
+	RequestId string `json:"requestId,omitempty"`
+	ReviewId  string `json:"reviewId,omitempty"`
+	Replicas  *int   `json:"replicas,omitempty"`
+}
+
+type WorkloadProposal struct {
+	Name            string   `json:"name"`
+	Namespace       string   `json:"namespace"`
+	State           string   `json:"state"`
+	Reason          string   `json:"reason"`
+	UID             string   `json:"uid,omitempty"`
+	Container       string   `json:"container,omitempty"`
+	Before          string   `json:"before,omitempty"`
+	After           string   `json:"after,omitempty"`
+	Field           string   `json:"field,omitempty"`
+	Repository      string   `json:"repository,omitempty"`
+	Branch          string   `json:"branch,omitempty"`
+	File            string   `json:"file,omitempty"`
+	SourceUrl       string   `json:"sourceUrl,omitempty"`
+	Base            string   `json:"base,omitempty"`
+	Kustomization   string   `json:"kustomization,omitempty"`
+	GitRepository   string   `json:"gitRepository,omitempty"`
+	RequestId       string   `json:"requestId,omitempty"`
+	ReviewId        string   `json:"reviewId,omitempty"`
+	DraftBranch     string   `json:"draftBranch,omitempty"`
+	PullUrl         string   `json:"pullUrl,omitempty"`
+	Checks          string   `json:"checks,omitempty"`
+	Merge           string   `json:"merge,omitempty"`
+	MergeCommit     string   `json:"mergeCommit,omitempty"`
+	AppliedRevision string   `json:"appliedRevision,omitempty"`
+	Reconciliation  string   `json:"reconciliation,omitempty"`
+	Rollout         string   `json:"rollout,omitempty"`
+	Endpoints       string   `json:"endpoints,omitempty"`
+	Ready           *int     `json:"ready,omitempty"`
+	Desired         *int     `json:"desired,omitempty"`
+	CanReverse      *bool    `json:"canReverse,omitempty"`
+	ReplicasAllowed *bool    `json:"replicasAllowed,omitempty"`
+	Containers      []string `json:"containers,omitempty"`
+}
+
+type HorizontalPolicyRef struct {
+	Name            string `json:"name"`
+	UID             string `json:"uid"`
+	ResourceVersion string `json:"resourceVersion"`
+	Kind            string `json:"kind"`
+}
+
+type HorizontalChange struct {
+	ReviewToken string               `json:"reviewToken,omitempty"`
+	MinReplicas *int                 `json:"minReplicas,omitempty"`
+	MaxReplicas *int                 `json:"maxReplicas,omitempty"`
+	TargetCPU   *int                 `json:"targetCPU,omitempty"`
+	Target      CapacityTarget       `json:"target"`
+	Policy      *HorizontalPolicyRef `json:"policy,omitempty"`
+	Action      string               `json:"action"`
+}
+
+type HorizontalPolicy struct {
+	LastScaleTime   string              `json:"lastScaleTime,omitempty"`
+	MinReplicas     int                 `json:"minReplicas"`
+	MaxReplicas     int                 `json:"maxReplicas"`
+	TargetCPU       *int                `json:"targetCPU,omitempty"`
+	CurrentCPU      *int                `json:"currentCPU,omitempty"`
+	CurrentReplicas int                 `json:"currentReplicas"`
+	DesiredReplicas int                 `json:"desiredReplicas"`
+	Metrics         []string            `json:"metrics"`
+	Conditions      []string            `json:"conditions"`
+	Events          []string            `json:"events"`
+	Identity        HorizontalPolicyRef `json:"identity"`
+}
+
+type HorizontalReport struct {
+	MetricsState      string             `json:"metricsState"`
+	EventsState       string             `json:"eventsState"`
+	ObservedAt        string             `json:"observedAt"`
+	ReviewToken       string             `json:"reviewToken,omitempty"`
+	SourceURL         string             `json:"sourceURL,omitempty"`
+	Replicas          int                `json:"replicas"`
+	EstimatedReplicas *int               `json:"estimatedReplicas,omitempty"`
+	Actions           []string           `json:"actions"`
+	Warnings          []string           `json:"warnings"`
+	Target            CapacityTarget     `json:"target"`
+	Policies          []HorizontalPolicy `json:"policies"`
+	Previous          *HorizontalPolicy  `json:"previous,omitempty"`
+}

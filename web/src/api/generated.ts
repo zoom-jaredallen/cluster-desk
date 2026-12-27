@@ -4252,3 +4252,95 @@ export type PrivateTemplateResult = {
   reviewId?: string;
   expiresAt?: string;
 };
+
+export type WorkloadProposalRequest = {
+  name: string;
+  uid?: string;
+  container?: string;
+  image?: string;
+  reverseOf?: string;
+  requestId?: string;
+  reviewId?: string;
+  replicas?: number;
+};
+
+export type WorkloadProposal = {
+  name: string;
+  namespace: string;
+  state: string;
+  reason: string;
+  uid?: string;
+  container?: string;
+  before?: string;
+  after?: string;
+  field?: string;
+  repository?: string;
+  branch?: string;
+  file?: string;
+  sourceUrl?: string;
+  base?: string;
+  kustomization?: string;
+  gitRepository?: string;
+  requestId?: string;
+  reviewId?: string;
+  draftBranch?: string;
+  pullUrl?: string;
+  checks?: string;
+  merge?: string;
+  mergeCommit?: string;
+  appliedRevision?: string;
+  reconciliation?: string;
+  rollout?: string;
+  endpoints?: string;
+  ready?: number;
+  desired?: number;
+  canReverse?: boolean;
+  replicasAllowed?: boolean;
+  containers?: Array<string>;
+};
+
+export type HorizontalPolicyRef = {
+  name: string;
+  uid: string;
+  resourceVersion: string;
+  kind: "HorizontalPodAutoscaler";
+};
+
+export type HorizontalChange = {
+  reviewToken?: string;
+  minReplicas?: number;
+  maxReplicas?: number;
+  targetCPU?: number;
+  target: CapacityTarget;
+  policy?: HorizontalPolicyRef;
+  action: "create" | "edit" | "remove";
+};
+
+export type HorizontalPolicy = {
+  lastScaleTime?: string;
+  minReplicas: number;
+  maxReplicas: number;
+  targetCPU?: number;
+  currentCPU?: number;
+  currentReplicas: number;
+  desiredReplicas: number;
+  metrics: Array<string>;
+  conditions: Array<string>;
+  events: Array<string>;
+  identity: HorizontalPolicyRef;
+};
+
+export type HorizontalReport = {
+  metricsState: string;
+  eventsState: string;
+  observedAt: string;
+  reviewToken?: string;
+  sourceURL?: string;
+  replicas: number;
+  estimatedReplicas?: number;
+  actions: Array<string>;
+  warnings: Array<string>;
+  target: CapacityTarget;
+  policies: Array<HorizontalPolicy>;
+  previous?: HorizontalPolicy;
+};
