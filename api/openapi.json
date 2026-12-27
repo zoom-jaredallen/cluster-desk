@@ -19860,11 +19860,7 @@
           "port"
         ],
         "additionalProperties": false,
-        "dependentRequired": {
-          "deploymentName": ["deploymentUID", "serviceUID", "serviceVersion"],
-          "deploymentUID": ["deploymentName", "serviceUID", "serviceVersion"],
-          "serviceVersion": ["deploymentName", "deploymentUID", "serviceUID"]
-        },
+        "description": "For a route from Workloads, supply deploymentName, deploymentUID, serviceUID and serviceVersion together. Independent Service routes may supply serviceUID alone.",
         "properties": {
           "serviceUID": {
             "type": "string",

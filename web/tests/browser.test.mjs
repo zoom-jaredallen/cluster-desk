@@ -15882,4 +15882,4 @@ test("private-templates file mode rejects unsafe imports while preserving the dr
 });
 
 import { deploymentWorkspaceTests } from "./deployment-workspace.mjs";
-deploymentWorkspaceTests({ fixture, access, base: () => base });
+deploymentWorkspaceTests({ fixture, base: () => base });
