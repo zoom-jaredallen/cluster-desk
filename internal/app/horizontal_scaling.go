@@ -42,6 +42,8 @@ func (e horizontalScalingEvidence) owner() (*auto.HorizontalPodAutoscaler, error
 	return horizontalOwner(e.namespace, e.target.Kind, e.target.Name, e.policies)
 }
 
+var horizontalMultiple = kube.E(409, "Multiple autoscalers target this workload. Resolve competing policies first.")
+
 func horizontalOwner(namespace, kind, name string, policies diagnosticList[auto.HorizontalPodAutoscaler]) (*auto.HorizontalPodAutoscaler, error) {
 	switch policies.state {
 	case "available":
@@ -60,6 +62,7 @@ func horizontalOwner(namespace, kind, name string, policies diagnosticList[auto.
 		return nil, kube.E(409, "The autoscaler inventory could not be verified.")
 	}
 	var owner *auto.HorizontalPodAutoscaler
+	var multiple bool
 	for i := range policies.items {
 		h := &policies.items[i]
 		ref := h.Spec.ScaleTargetRef
@@ -80,9 +83,12 @@ func horizontalOwner(namespace, kind, name string, policies diagnosticList[auto.
 			continue
 		}
 		if owner != nil {
-			return nil, kube.E(409, "Multiple autoscalers target this workload. Resolve competing policies first.")
+			multiple = true
 		}
 		owner = h
+	}
+	if multiple {
+		return nil, horizontalMultiple
 	}
 	return owner, nil
 }
@@ -117,6 +123,11 @@ func (e horizontalScalingEvidence) checkCPUPolicy(reviewed *client.CapacityTarge
 		if proposed == nil {
 			return kube.E(400, "Choose a CPU policy to create.")
 		}
+		for _, h := range e.policies.items {
+			if h.Name == e.target.Name && current == nil {
+				return kube.E(409, "An unrelated autoscaler already uses this Deployment name. Review it at the source.")
+			}
+		}
 		if current != nil {
 			return kube.E(409, "An autoscaler already targets this Deployment. Review the current policy.")
 		}
@@ -129,6 +140,9 @@ func (e horizontalScalingEvidence) checkCPUPolicy(reviewed *client.CapacityTarge
 		}
 		if current.Spec.ScaleTargetRef.Kind != "Deployment" {
 			return kube.E(409, "This autoscaler uses a noncanonical Deployment reference. Review it at the source.")
+		}
+		if len(current.Finalizers) > 0 {
+			return kube.E(409, "This autoscaler has finalizers. Review its controller before making a change.")
 		}
 		if !simpleCPUScaling(&current.Spec) {
 			return kube.E(409, "Only a single CPU utilization policy with default behavior can be changed here.")
