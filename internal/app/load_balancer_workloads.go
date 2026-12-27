@@ -193,7 +193,7 @@ func (a *lbInventory) workloadBinding(b lbBinding, release string) lbBinding {
 		if !applicationHelmOwner(w.ObjectMeta, release) {
 			return fail("The Helm release owner changed.")
 		}
-	} else if externallyManaged(w.ObjectMeta) || len(w.OwnerReferences) > 0 {
+	} else if externallyManaged(w.ObjectMeta) || k3sManaged(w.ObjectMeta) || len(w.OwnerReferences) > 0 {
 		return fail("Workload is being deleted or is managed at its source.")
 	}
 	if w.selector == nil || len(w.selector.MatchLabels) == 0 || len(w.selector.MatchExpressions) != 0 {

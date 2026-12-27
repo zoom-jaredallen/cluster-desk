@@ -51,7 +51,13 @@ func TestAutomationClient(t *testing.T) {
 	if _, e := c.ApplyAutoscaler(ctx, "garden", policy); e != nil {
 		t.Fatal(e)
 	}
-	want := []string{"POST /api/v1/namespaces/garden/workload-proposals/review", "POST /api/v1/namespaces/garden/workload-proposals/apply", "GET /api/v1/namespaces/garden/workload-proposals/a-b_C", "GET /api/v1/namespaces/garden/autoscalers?deployment=example", "POST /api/v1/namespaces/garden/autoscalers/review", "POST /api/v1/namespaces/garden/autoscalers/apply"}
+	if _, err := c.WorkloadPublishing(ctx, "garden", "example", ""); err == nil {
+		t.Fatal("missing deployment UID")
+	}
+	if _, err := c.WorkloadPublishing(ctx, "garden", "example", "uid&key"); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"POST /api/v1/namespaces/garden/workload-proposals/review", "POST /api/v1/namespaces/garden/workload-proposals/apply", "GET /api/v1/namespaces/garden/workload-proposals/a-b_C", "GET /api/v1/namespaces/garden/autoscalers?deployment=example", "POST /api/v1/namespaces/garden/autoscalers/review", "POST /api/v1/namespaces/garden/autoscalers/apply", "GET /api/v1/namespaces/garden/workload-publishing/example?uid=uid%26key"}
 	if fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Fatalf("paths %v", got)
 	}

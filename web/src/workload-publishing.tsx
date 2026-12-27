@@ -88,7 +88,8 @@ function PublishingView({ namespace, name, uid, writable }: Props) {
         <div className="pub-flow">
           <div><span><Network size={16}/>{choice}</span><strong>{external}</strong></div>
           <ArrowRight size={16} aria-hidden="true"/>
-          <div><span><Server size={16}/>Service</span><strong>{service.name}.{namespace}</strong></div>
+          <div><span><Server size={16}/>Service</span><strong>{service.name}.{namespace}</strong>
+            {choice !== "ClusterIP" && <span>ClusterIP · {internal}</span>}</div>
           <ArrowRight size={16} aria-hidden="true"/>
           <div><span><Boxes size={16}/>Endpoints</span><strong>{service.known ? service.ready + " of " + service.total + " ready" : "Readiness unknown"}</strong></div>
         </div>
@@ -113,9 +114,15 @@ function PublishingView({ namespace, name, uid, writable }: Props) {
     {writable && editor?.kind === "service" && <ServiceEditor namespace={namespace}
       selection={"Deployment/"+name} initial={editor.initial} remove={!!editor.remove}
       publishing={editor.initial ? undefined : {target:data.target,name:defaultName,exposure:choice,port:data.ports[0]}}
-      close={close} done={(_,serviceName)=>done(serviceName ? "Service change accepted. Check its address and endpoints." : "Withdrawal accepted. Check for remaining routes.")}/>}
+      close={close} done={(_, serviceName, exposure) => {
+        if (exposure && Object.hasOwn(options, exposure)) select(exposure as Exposure);
+        done(serviceName ? "Service change accepted. Check its address and endpoints." : "Withdrawal accepted. Check for remaining routes.");
+      }}/>}
     {writable && editor?.kind === "route" && <IngressEditor namespace={namespace} service={editor.service.name}
-      certificate="" initial={editor.initial} backend={{uid:editor.service.uid,port:editor.port,publishing:true}}
+      certificate="" initial={editor.initial} backend={{
+        uid: editor.service.uid, port: editor.port,
+        publishing: { deploymentName: name, deploymentUID: uid, serviceVersion: editor.service.version },
+      }}
       close={close} done={()=>done(editor.initial?"Ingress withdrawal accepted.":"Ingress accepted. Verify the host and route.")}/>}
   </section>;
 }

@@ -43,7 +43,7 @@ func (s *Server) workloadPublishing(w http.ResponseWriter, r *http.Request, h *h
 		Services: []client.LBService{}, Ports: []client.LBPort{}, Ingresses: []client.IngressSummary{}, Warnings: []string{},
 	}
 	sel := dep.Spec.Selector
-	if externallyManaged(dep.ObjectMeta) || len(dep.OwnerReferences) > 0 {
+	if externallyManaged(dep.ObjectMeta) || k3sManaged(dep.ObjectMeta) || len(dep.OwnerReferences) > 0 {
 		out.Target.Reason = "This Deployment is managed elsewhere. Change networking at its source."
 	} else if sel == nil || len(sel.MatchLabels) == 0 || len(sel.MatchExpressions) > 0 {
 		out.Target.Reason = "Publishing requires a simple Deployment label selector."

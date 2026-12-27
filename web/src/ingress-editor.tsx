@@ -27,7 +27,7 @@ export function IngressEditor({
 }: {
   namespace: string;
   initial?: IngressSummary;
-  backend?: { uid: string; port: number; publishing?: boolean };
+  backend?: { uid: string; port: number; publishing?: { deploymentName: string; deploymentUID: string; serviceVersion: string } };
   application?: { host: string; uid: string; port: number };
   service: string;
   certificate: string;
@@ -125,6 +125,7 @@ export function IngressEditor({
               className,
               releaseUID: application?.uid,
               serviceUID: backend?.uid,
+              ...backend?.publishing,
               host,
               path,
               pathType,

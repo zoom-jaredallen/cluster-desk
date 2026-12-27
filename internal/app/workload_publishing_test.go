@@ -18,7 +18,7 @@ func TestWorkloadPublishing(t *testing.T) {
 		denied, external bool
 		want             int
 	}{
-		{"verified", "one", false, false, 200}, {"replaced", "old", false, false, 409}, {"partial", "one", true, false, 200}, {"managed", "one", false, true, 200},
+		{"verified", "one", false, false, 200}, {"replaced", "old", false, false, 409}, {"partial", "one", true, false, 200}, {"managed", "one", false, true, 200}, {"addon", "one", false, true, 200},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var reads int
@@ -31,7 +31,9 @@ func TestWorkloadPublishing(t *testing.T) {
 				switch r.URL.Path {
 				case "/apis/apps/v1/namespaces/lab/deployments/web":
 					tags := ""
-					if tc.external {
+					if tc.name == "addon" {
+						tags = `,"annotations":{"objectset.rio.cattle.io/id":"k3s"}`
+					} else if tc.external {
 						tags = `,"labels":{"kustomize.toolkit.fluxcd.io/name":"apps","kustomize.toolkit.fluxcd.io/namespace":"system"}`
 					}
 					fmt.Fprintf(w, `{"metadata":{"namespace":"lab","name":"web","uid":"one","resourceVersion":"2"%s},"spec":{"selector":{"matchLabels":{"app":"web"}},"template":{"metadata":{"labels":{"app":"web","tier":"api"}},"spec":{"containers":[{"name":"api","env":[{"name":"TOKEN","value":"planted-private"}],"ports":[{"containerPort":8080,"protocol":"TCP"}]}]}}}}`, tags)

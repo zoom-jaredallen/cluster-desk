@@ -15880,3 +15880,6 @@ test("private-templates file mode rejects unsafe imports while preserving the dr
   assert.deepEqual(changes, []);
   assert.deepEqual(deployments, []);
 });
+
+import { deploymentWorkspaceTests } from "./deployment-workspace.mjs";
+deploymentWorkspaceTests({ fixture, access, base: () => base });

@@ -275,4 +275,83 @@ export function deploymentWorkspaceTests({ fixture, access, base }) {
     assert.equal(await button(page, "Edit autoscaler").count(), 0);
     assert.equal(writes, 1);
   });
+  async function network(t, width, reason = "") {
+    const { page } = await open(t, width);
+    const port = { name: "http", protocol: "TCP", port: 8080, target: "8080" };
+    const ingress = { name: "front", uid: "route", className: "traefik", managed: false,
+      rules: [{ host: "demo.example.test", path: "/", service: "web", port: 8080, pathType: "Prefix" }], tls: [] };
+    const requests = [];
+    const root = "**/namespaces/lab/";
+    await page.route(root + "workload-publishing/fieldnotes?uid=original", r => r.fulfill({ json: {
+      target: { kind: item.kind, name: item.name, uid: item.uid, version: "5", reason }, ports: [port],
+      services: [{ namespace: "lab", name: "web", uid: "svc", version: "7", type: "ClusterIP",
+        clusterIP: "10.0.0.1", ready: 3, total: 3, known: true, warnings: [], ports: [port], addresses: [] }],
+      ingresses: [ingress], warnings: [],
+    }}));
+    await page.route(root + "ingress-options", r => r.fulfill({ json: {
+      classes: [{ name: "traefik", default: true, controller: "traefik.io/ingress-controller" }],
+      services: [{ name: "web", ports: [port] }], warnings: [], certificateEnabled: true,
+    }}));
+    for (const path of ["load-balancers", "ingresses"]) await page.route(root + path, r => {
+      const body = r.request().postDataJSON();
+      requests.push(body);
+      return r.fulfill({ json: { token: "review", expires: Math.floor(Date.now()/1000)+300,
+        ingress: { ...ingress, name: body.name, rules: [body] }, applied: !!body.token,
+        manifest: "kind: Service", warnings: [] } });
+    });
+    await click(page, "Network");
+    await page.getByText("3 of 3 ready", { exact: true }).waitFor();
+    await page.getByText("demo.example.test/").waitFor();
+    assert.equal(await button(page, "Withdraw Ingress").count(), 0);
+    return { page, requests };
+  }
+
+  for (const width of [1440, 390]) test("workload-publishing reviews ports and binds an Ingress at " + width, async t => {
+    const { page, requests } = await network(t, width);
+    await page.mouse.move(1, 1);
+    await checkLayout(page, "workload-publishing-" + width);
+    await page.getByRole("button", { name: /LoadBalancer/ }).click();
+    await click(page, "Create Service");
+    assert.equal(await page.getByLabel("Exposure").inputValue(), "LoadBalancer");
+    await click(page, "Cancel");
+    await page.getByRole("button", { name: /NodePort/ }).click();
+    await click(page, "Create Service");
+    assert.equal(await page.getByLabel("Backend target").count(), 0);
+    await click(page, "Add port");
+    const second = page.getByRole("group", { name: "Port 2" });
+    await second.getByLabel("Name").fill("dns");
+    await second.getByLabel("Protocol").selectOption("UDP");
+    await second.getByLabel("Service port").fill("53");
+    await second.getByLabel("Target port").fill("5353");
+    await click(page, "Review publication");
+    await click(page, "Back");
+    await page.getByLabel("Service port").first().fill("80");
+    await click(page, "Review publication");
+    await page.getByLabel("Confirm Service name").fill("fieldnotes-node");
+    await click(page, "Apply publication");
+    await page.getByText(/Service change accepted/).waitFor();
+    assert.equal(requests.length, 3);
+    assert.equal(requests[2].target.uid, "original");
+    assert.equal(requests[2].type, "NodePort");
+    assert.equal(requests[2].token, "review");
+    assert.deepEqual(requests[2].ports.map(p => [p.protocol, p.port, p.target]), [["TCP",80,"8080"],["UDP",53,"5353"]]);
+    await page.getByRole("button", { name: /ClusterIP/ }).click();
+    await click(page, "Add Ingress");
+    await page.getByLabel("Hostname", { exact: true }).fill("books.example.test");
+    await page.getByLabel("Path", { exact: true }).fill("/books");
+    await page.getByRole("combobox", { name: "TLS", exact: true }).selectOption("http");
+    await click(page, "Review creation");
+    await page.getByLabel("Confirm Ingress name").waitFor();
+    const route = requests.at(-1);
+    assert.deepEqual([route.host, route.path, route.port, route.serviceUID], ["books.example.test", "/books", 8080, "svc"]);
+    assert.deepEqual([route.deploymentName, route.deploymentUID, route.serviceVersion], ["fieldnotes","original","7"]);
+  });
+
+  test("workload-publishing keeps source-managed Deployments inspectable at 320px", async t => {
+    const { page, requests } = await network(t, 320, "Change networking at its source.");
+    await page.getByText("Change networking at its source.").waitFor();
+    await checkLayout(page, "workload-publishing-restricted");
+    for (const name of ["Add Ingress","Create Service","Edit Service"]) assert.equal(await button(page,name).count(),0);
+    assert.deepEqual(requests, []);
+  });
 }

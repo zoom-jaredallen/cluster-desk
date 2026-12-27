@@ -51,7 +51,7 @@ export function ServiceEditor({
   };
   policyNotice?: ReactNode;
   close: () => void;
-  done: (ns: string, name: string) => void;
+  done: (ns: string, name: string, exposure?: string) => void;
 }) {
   const [ns, setNS] = useState(namespace),
     [name, setName] = useState(
@@ -142,7 +142,7 @@ export function ServiceEditor({
           failure: (_, message) => Error(message || "Service request failed"),
         },
       );
-      if (review) done(ns, remove ? "" : name);
+      if (review) done(ns, remove ? "" : name, review.body.type);
       else setReview({ body, result });
     } catch (e) {
       fail(e instanceof Error ? e.message : "Service request failed");
