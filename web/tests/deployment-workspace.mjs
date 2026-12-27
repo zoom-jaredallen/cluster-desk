@@ -33,13 +33,20 @@ async function checkLayout(page, name) {
   }
 }
 
-export function deploymentWorkspaceTests({ fixture, access, base }) {
-  async function open(t, width, { locked = false } = {}) {
+export function deploymentWorkspaceTests({ fixture, base }) {
+  const owner = { mode: "managed", role: "administrator", username: "owner", allNamespaceAdmin: true, writable: true };
+  const scoped = { mode: "managed", role: "administrator", username: "scoped", writeNamespaces: ["lab"],
+    writable: true, fluxReconcile: true };
+  async function permissions(page, session, modules) {
+    await page.route("**/api/v1/session", r => r.fulfill({ json: { authenticated: true, ...session } }));
+    await page.route("**/api/v1/capabilities*", r => r.fulfill({ json: { modules } }));
+  }
+  async function open(t, width, { locked = false, session = owner, modules = ["workloads", "gitops"] } = {}) {
     const { page } = await fixture(t);
-    await access(page, "administrator");
+    await permissions(page, session, modules);
     await page.setViewportSize({ width, height: 900 });
     await page.emulateMedia({ colorScheme: width < 500 ? "dark" : "light" });
-    const state = { failed: false, reads: 0 };
+    const state = { failed: false, reads: 0, desired: 3 };
     await page.route("**/api/v1/modules/workloads*", r =>
       r.fulfill({ json: { module: "workloads", warnings: [], items: [item] } }));
     await page.route("**/workloads/deployments/fieldnotes", r =>
@@ -48,7 +55,8 @@ export function deploymentWorkspaceTests({ fixture, access, base }) {
         replicas: 3, revisions: [], reason: locked ? "An autoscaler owns these replicas." : "",
       } }));
     await page.route("**/operations/rollouts/lab/Deployment/fieldnotes", r => r.fulfill({ json: {
-      workload: { ...item, health: state.failed ? "Failed" : "Ready", ready: state.failed ? 1 : 3, desired: 3 },
+      workload: { ...item, health: state.failed ? "Failed" : state.desired ? "Ready" : "Scaled down",
+        ready: state.failed ? 1 : state.desired, desired: state.desired },
       podState: "available", pods: state.failed
         ? [{ name: "fieldnotes-one", uid: "pod", signal: "Readiness failed", phase: "Running", restarts: 3 }]
         : [],
@@ -59,10 +67,79 @@ export function deploymentWorkspaceTests({ fixture, access, base }) {
     });
     await page.goto(base() + "/#/workloads?namespace=lab&kind=Deployment");
     await click(page, item.name);
-    await button(page, "Propose change in Git").waitFor();
+    await button(page, "Autoscaling").waitFor();
     assert.equal(state.reads, 0);
     return { page, state };
   }
+
+  for (const [persona, session, modules] of [
+    ["namespace administrator", scoped, ["workloads", "gitops"]],
+    ["cluster token", { mode: "cluster", writable: true }, ["workloads", "gitops"]],
+    ["disabled GitOps", owner, ["workloads"]],
+    ["read-only local session", { mode: "local", writable: false }, ["workloads", "gitops"]],
+  ]) test("workload-proposal hides Git controls and preserves other Deployment tools for " + persona, async t => {
+    const { page } = await open(t, 390, { session, modules });
+    assert.equal(await button(page, "Propose change in Git").count(), 0);
+    await button(page, "Network").waitFor();
+    await click(page, "Autoscaling");
+    await page.getByRole("heading", { name: "Autoscaling" }).waitFor();
+    assert.equal(await page.getByRole("tab", { name: "Image" }).count(), 0);
+    assert.equal(await page.getByRole("tab", { name: "Delivery" }).count(), 0);
+    for (const name of ["View Git source", "Inspect image field", "Delivery record"])
+      assert.equal(await button(page, name).count(), 0);
+    await page.getByRole("tab", { name: "Network" }).waitFor();
+    if (session.writable) await button(page, "Create autoscaler").waitFor();
+    else assert.equal(await button(page, "Create autoscaler").count(), 0);
+  });
+
+  for (const [persona, session, modules, allowed] of [
+    ["Git administrator without manual reconcile", owner, ["workloads", "gitops"], true],
+    ["namespace administrator with manual reconcile", scoped, ["workloads", "gitops"], false],
+    ["disabled Workloads", { ...owner, fluxReconcile: true }, ["gitops"], false],
+  ]) test("workload-proposal checks the GitOps link for " + persona, async t => {
+    const { page } = await fixture(t);
+    await permissions(page, session, modules);
+    await page.route("**/namespaces/lab/delivery/Kustomization/garden*", r => r.fulfill({ json: {
+      item: { name: "garden", namespace: "lab", kind: "Kustomization", health: "ready", generation: 2 },
+      dependencies: [], requestState: "none", reconcileAllowed: true, targetNamespace: "garden",
+    } }));
+    await page.goto(base() + "/#/gitops?namespace=lab&scope=lab&kind=Kustomization&name=garden");
+    await page.getByRole("heading", { name: "garden", exact: true }).waitFor();
+    const link = page.getByRole("link", { name: "Select a Deployment for a Git proposal" });
+    assert.equal(await link.count(), allowed ? 1 : 0);
+    if (allowed) assert.equal(await link.getAttribute("href"), "#/workloads?namespace=garden&kind=Deployment");
+    assert.equal(await button(page, "Review reconcile").count(), session.fluxReconcile ? 1 : 0);
+  });
+
+  test("workload-proposal keeps a local zero replica change and observed scale-down explicit", async t => {
+    const { page, state } = await open(t, 390, { session: { mode: "local", writable: true } });
+    const review = { ...source, field: "replicas", before: "3", after: "0", state: "reviewed",
+      requestId: "scalezero", reviewId: "zero" };
+    await page.route("**/namespaces/lab/workload-proposals/**", r => {
+      const body = r.request().postDataJSON();
+      if (!body) return r.fulfill({ json: { ...review, state: "ready", merge: "merged",
+        reconciliation: "applied", rollout: "scaled down", desired: 0, ready: 0, endpoints: "not-applicable",
+        reason: "Flux applied the change and the Deployment scaled down to zero replicas." } });
+      if (body.replicas === undefined) return r.fulfill({ json: { ...source, replicasAllowed: true } });
+      assert.equal(body.replicas, 0);
+      return r.fulfill({ json: body.reviewId ? { ...review, state: "draft" } : review });
+    });
+    await click(page, "Propose change in Git");
+    await page.getByRole("combobox", { name: "Change", exact: true }).selectOption("replicas");
+    await page.getByLabel("Proposed replicas").fill("0");
+    await click(page, "Review change");
+    await page.getByText("This stops all replicas.").waitFor();
+    await click(page, "Create draft PR");
+    await button(page, "Refresh delivery").waitFor();
+    state.desired = 0;
+    await click(page, "Refresh delivery");
+    await page.getByText("Rollout verified").waitFor();
+    await page.getByText(/scaled down to zero replicas/).waitFor();
+    await page.getByText("0 of 0 Pods ready").waitFor();
+    await page.getByText("0", { exact: true }).waitFor();
+    await page.getByText("Scaled down", { exact: true }).first().waitFor();
+    await checkLayout(page, "workload-proposal-zero");
+  });
 
   for (const width of [1440, 390]) test("workload-proposal compares, tracks, and reviews a failed rollout at " + width, async t => {
     const { page, state } = await open(t, width);

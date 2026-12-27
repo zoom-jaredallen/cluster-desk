@@ -556,6 +556,10 @@ function Console({ loginState, revision, setRev }: {
   }
   const allowed = session.data?.writeNamespaces;
   const admin = canAdminister(session.data);
+  // Git proposals require both modules and a cluster-wide Git administrator.
+  // Manual Flux reconciliation and scoped Deployment writes have separate grants.
+  const canPropose = deliveryEnabled && operationsEnabled && admin &&
+    !!session.data?.writable && (session.data.mode === "local" || !!session.data.allNamespaceAdmin);
   const writable = canWrite(session.data, namespace) && !moduleMissing,
     canUpload =
       writable &&
@@ -1244,6 +1248,7 @@ function Console({ loginState, revision, setRev }: {
                   <Suspense fallback={<p role="status">Loading workspace…</p>}>
                     {page === "gitops" ? (
                       <Delivery
+                        canPropose={canPropose}
                         namespace={namespace}
                         revision={revision}
                         writable={
@@ -1591,6 +1596,7 @@ function Console({ loginState, revision, setRev }: {
                           namespace,
                           networkQuery.get("target"),
                           networkQuery.get("itemKind"),
+                          page === "workloads" && canPropose,
                           detail,
                           networkQuery.get("uid"),
                           session.data?.role,
@@ -1599,6 +1605,7 @@ function Console({ loginState, revision, setRev }: {
                           writable,
                         ])}
                         selection={activeItem}
+                        canPropose={canPropose}
                         page={page}
                         namespace={namespace}
                         s={s}

@@ -13,7 +13,7 @@ import { RowTable, useRows } from "./resource-table";
 import { useData } from "./use-data";
 import "./delivery.css";
 
-type Props = { namespace: string; revision: number; writable: boolean };
+type Props = { namespace: string; revision: number; writable: boolean; canPropose: boolean };
 const kinds: DeliveryItem["kind"][] = [
   "Kustomization",
   "HelmRelease",
@@ -398,7 +398,7 @@ function HelmObservation({
   );
 }
 
-function Overview({ detail, writable }: { detail: DeliveryDetail; writable: boolean }) {
+function Overview({ detail, canPropose }: { detail: DeliveryDetail; canPropose: boolean }) {
   const { item } = detail;
   const isDeployment =
     item.kind === "Kustomization" || item.kind === "HelmRelease";
@@ -506,7 +506,7 @@ function Overview({ detail, writable }: { detail: DeliveryDetail; writable: bool
       {isDeployment && !detail.remote && (
         <nav className="delivery-related" aria-label="Related workspaces">
           <a href={driftLink(item)}>Inspect drift</a>
-          {writable && item.kind === "Kustomization" && (
+          {canPropose && item.kind === "Kustomization" && (
             <a href={"#/workloads?" + new URLSearchParams({ namespace: workloadNamespace, kind: "Deployment" })}>
               Select a Deployment for a Git proposal
             </a>
@@ -526,6 +526,7 @@ function Detail({
   selection,
   revision,
   writable,
+  canPropose,
 }: Props & { selection: DeliveryReference }) {
   const [refreshes, refresh] = useState(0);
   const [review, setReview] = useState<DeliveryItem>();
@@ -566,7 +567,7 @@ function Detail({
         </p>
       ) : (
         <div className="delivery-detail" aria-busy={result.busy}>
-          <Overview detail={detail} writable={writable} />
+          <Overview detail={detail} canPropose={canPropose} />
           <Reconciliation detail={detail} />
           {detail.helm && <HelmObservation helm={detail.helm} />}
           {review && writable && (

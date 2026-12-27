@@ -74,6 +74,7 @@ type Props = {
   allowed?: string[];
   admin: boolean;
   writable: boolean;
+  canPropose: boolean;
   operationsEnabled: boolean;
   routingEnabled: boolean;
   storageEnabled: boolean;
@@ -94,6 +95,7 @@ export function ResourceWorkspace({
   allowed,
   admin,
   writable,
+  canPropose,
   operationsEnabled,
   routingEnabled,
   storageEnabled,
@@ -117,7 +119,7 @@ export function ResourceWorkspace({
   if (deployment && section) return (
     <Suspense fallback={<p role="status">Opening Deployment…</p>}>
       <DeploymentWorkspace item={deployment} initial={section} writable={admin && writable}
-        close={() => open(undefined)} />
+        canPropose={canPropose && writable} close={() => open(undefined)} />
     </Suspense>
   );
   const d = e.item;
@@ -183,7 +185,7 @@ export function ResourceWorkspace({
         </div>
         <div className="page-actions">
           {deployment && <>
-            {admin && writable && <button onClick={() => open("Image")}>
+            {canPropose && writable && <button onClick={() => open("Image")}>
               <GitPullRequest size={16} aria-hidden="true" /> Propose change in Git
             </button>}
             <button onClick={() => open("Scaling")}>

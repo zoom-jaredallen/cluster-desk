@@ -19,17 +19,18 @@ type Props = {
   initial: DeploymentSection;
   item: ModuleItem & { uid: string };
   writable: boolean;
+  canPropose: boolean;
   close: () => void;
 };
 
-export default function DeploymentWorkspace({ item, initial, writable, close }: Props) {
+export default function DeploymentWorkspace({ item, initial, writable, canPropose, close }: Props) {
   const { name, namespace, uid } = item;
   const [section, setSection] = useState(initial);
   const [git, setGit] = useState(initial === "Image");
   const [drawer, setDrawer] = useState<"Git source and digests" | "Image field">();
   const [revision, refresh] = useState(0);
   const title = useRef<HTMLHeadingElement>(null);
-  const proposal = useProposal(item, git);
+  const proposal = useProposal(item, canPropose && git);
   const { record, tracking, busy } = proposal;
   const scaling = useScaling(item, section === "Scaling" || section === "Image");
   const { data: policy } = scaling;
@@ -43,7 +44,7 @@ export default function DeploymentWorkspace({ item, initial, writable, close }: 
   const ready = workload?.ready ?? (proposal.stale ? undefined : record?.ready);
   const desired = workload?.desired ?? (proposal.stale ? undefined : record?.desired);
   const readiness = ready != null && desired != null ? ready + " of " + desired + " Pods ready" : "Readiness unknown";
-  const tabs = (Object.keys(icons) as DeploymentSection[]).filter(t => writable || (t !== "Image" && t !== "Delivery"));
+  const tabs = (Object.keys(icons) as DeploymentSection[]).filter(t => canPropose || (t !== "Image" && t !== "Delivery"));
   const failed = workload?.health === "Failed" || record?.rollout === "failed";
   const deliveryTitle = proposal.stale ? "Delivery unverified" : failed ? "Rollout blocked" :
     record?.state === "ready" ? "Rollout verified" : "Proposal · " + record?.state;
@@ -116,7 +117,7 @@ export default function DeploymentWorkspace({ item, initial, writable, close }: 
         </div>
       </div>
       <div className="deployment-tools" role="group" aria-label="Deployment actions">
-        {writable && <div>
+        {canPropose && <div>
           <IconButton name="View Git source" icon={<GitBranch />} onClick={() => {
             setGit(true);
             setDrawer("Git source and digests");
@@ -130,7 +131,7 @@ export default function DeploymentWorkspace({ item, initial, writable, close }: 
           <IconButton name="Inspect Pods" icon={<Boxes />} onClick={() => go("Pods")} />
           <IconButton name="View scaling policy" icon={<SlidersHorizontal />} onClick={() => go("Scaling")} />
           <IconButton name="View network" icon={<Globe />} onClick={() => go("Network")} />
-          {writable && <IconButton name="Delivery record" icon={<History />} onClick={() => go("Delivery")} />}
+          {canPropose && <IconButton name="Delivery record" icon={<History />} onClick={() => go("Delivery")} />}
         </div>
       </div>
     </div>
