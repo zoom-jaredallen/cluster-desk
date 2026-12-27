@@ -80,7 +80,11 @@ func (s *namespaceSetups) handle(w http.ResponseWriter, r *http.Request, h *http
 		if err := q.apply(confirm.Token); err != nil {
 			return err
 		}
-	} else if r.Method != http.MethodGet && (q.out.State == "create" || q.out.State == "review") {
+	} else if r.Method == http.MethodGet {
+		if err := q.finishReadback(); err != nil {
+			return err
+		}
+	} else if q.out.State == "create" || q.out.State == "review" {
 		if err := q.admit(); err != nil {
 			q.out.State, q.out.Message = "blocked", "Kubernetes did not approve the dry run. Check admission rules and permissions."
 			if q.rec.Created != 0 && storageReadState(err, false) == "denied" {
@@ -257,16 +261,21 @@ func (q *setupSession) resolve() error {
 	if err != nil {
 		return err
 	}
-	dyn, err := q.clients.Dynamic()
-	if err != nil {
-		return err
-	}
-	guard := q.server.namespaceGuard(ctx, dyn)
-	if !guard.verified {
+	fluxNS, fluxPolicy, verified := q.fluxOwners(api)
+	if !verified {
 		q.stop(policyQuota, "blocked", "Flux inventory is unavailable. Verify ownership before continuing.")
 		return nil
 	}
-	external := externalNamespace(&u.Unstructured{Object: raw}) || guard.flux[ns]
+	owner := namespaceSummary(&u.Unstructured{Object: raw}, false, false, fluxNS).Owner
+	external := owner == "External"
+	if !external && owner != "Cluster Desk" {
+		status := "blocked"
+		if q.rec.Created != 0 {
+			status = "drift"
+		}
+		q.stop(policyQuota, status, "Cluster Desk ownership is unverified. Review the namespace owner separately before applying policies.")
+		return nil
+	}
 	if !q.classes() {
 		return nil
 	}
@@ -277,16 +286,17 @@ func (q *setupSession) resolve() error {
 	}
 	maps.Copy(q.versions, inv.versions)
 	q.populate(inv)
-	if external {
-		if q.rec.Created != 0 {
-			q.stop(policyQuota, "drift", "Namespace ownership changed. Inspect the external source before continuing.")
-			return nil
-		}
-		if err := q.export(); err != nil {
-			return err
-		}
-		q.registry(true)
-		return nil
+
+	if fluxPolicy {
+		inv.conflicts[policyQuota] = "Flux manages a target policy. Review the existing policy at its source."
+	}
+	// Export creates complete manifests. Never suggest replacing an existing
+	// policy, even if owned here, because it can contain unrelated controls.
+	if external && inv.quota != nil {
+		inv.conflicts[policyQuota] = "A quota already has the proposed name. Review its rules and scopes at the external source."
+	}
+	if external && inv.limits != nil {
+		inv.conflicts[policyRange] = "A LimitRange already has the proposed name. Review its existing controls at the external source."
 	}
 	if len(inv.conflicts) > 0 {
 		state := "blocked"
@@ -298,6 +308,17 @@ func (q *setupSession) resolve() error {
 				q.stop(kind, state, message)
 			}
 		}
+		return nil
+	}
+	if external {
+		if q.rec.Created != 0 {
+			q.stop(policyQuota, "drift", "Namespace ownership changed. Inspect the external source before continuing.")
+			return nil
+		}
+		if err := q.export(); err != nil {
+			return err
+		}
+		q.registry(true)
 		return nil
 	}
 	q.ops, err = q.operations(api, inv)

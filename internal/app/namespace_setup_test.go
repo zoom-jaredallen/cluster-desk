@@ -29,6 +29,8 @@ type setupLab struct {
 	limits                                *core.LimitRange
 	deny, dropQuota, failLimits, hasClass bool
 	writes                                []string
+	policyAttempts                        int
+	flux                                  string
 }
 
 func newSetupLab(t *testing.T) *setupLab {
@@ -72,7 +74,28 @@ func (l *setupLab) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	const root = "/api/v1/namespaces/lab"
 	const rq = root + "/resourcequotas"
 	const lr = root + "/limitranges"
+	if r.Method != "GET" && (strings.HasPrefix(r.URL.Path, rq) || strings.HasPrefix(r.URL.Path, lr)) {
+		l.policyAttempts++
+	}
 	switch r.Method + " " + r.URL.Path {
+	case "GET /apis/kustomize.toolkit.fluxcd.io":
+		switch l.flux {
+		case "":
+			reject(404)
+		case "undiscoverable":
+			reject(403)
+		default:
+			fmt.Fprint(w, `{"kind":"APIGroup","apiVersion":"v1","name":"kustomize.toolkit.fluxcd.io","versions":[{"groupVersion":"kustomize.toolkit.fluxcd.io/v1","version":"v1"}]}`)
+		}
+	case "GET /apis/kustomize.toolkit.fluxcd.io/v1/kustomizations":
+		switch l.flux {
+		case "denied":
+			reject(403)
+		case "disappeared":
+			reject(404)
+		default:
+			fmt.Fprintf(w, `{"apiVersion":"kustomize.toolkit.fluxcd.io/v1","kind":"KustomizationList","items":[{"apiVersion":"kustomize.toolkit.fluxcd.io/v1","kind":"Kustomization","metadata":{"name":"git","namespace":"flux","uid":"ks","resourceVersion":"1"},"status":{"inventory":{"entries":[{"id":%q,"v":"v1"}]}}}]}`, l.flux)
+		}
 	case "GET " + root:
 		if l.ns == nil {
 			reject(404)
@@ -251,7 +274,7 @@ func TestNamespaceProfilesRecoveryAndRollback(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	lab.server.Desk = &Desk{db: db}
+	lab.server.Desk = &Desk{db: db, path: path}
 	mux = setupRoutes(lab.server)
 	observed := setupRead(t, mux, in.RequestId, nil, "incomplete")
 	if observed.Steps[1].State != "verified" || observed.Steps[2].State != "pending" || observed.Rows[0].Remaining != "1350m" {
@@ -328,7 +351,7 @@ func TestNamespaceProfilesPermissionsAndExport(t *testing.T) {
 
 func TestNamespaceProfilesStorageRegistryAndRevision(t *testing.T) {
 	lab := newSetupLab(t)
-	lab.ns = &core.Namespace{ObjectMeta: meta.ObjectMeta{Name: "lab", UID: "lab-1", ResourceVersion: "1"}, Status: core.NamespaceStatus{Phase: core.NamespaceActive}}
+	lab.ns = setupOwnedNamespace()
 	mux := setupRoutes(lab.server)
 	in := setupRequest()
 	in.UID = "lab-1"
@@ -365,7 +388,7 @@ func TestNamespaceProfilesStaleAndRevokedAccess(t *testing.T) {
 	lab := newSetupLab(t)
 	lab.server.Mode = "managed"
 	lab.server.Managed = &Managed{namespaces: []string{"lab"}}
-	lab.ns = &core.Namespace{ObjectMeta: meta.ObjectMeta{Name: "lab", UID: "lab-1", ResourceVersion: "1"}, Status: core.NamespaceStatus{Phase: core.NamespaceActive}}
+	lab.ns = setupOwnedNamespace()
 	mux := setupRoutes(lab.server)
 	in := setupRequest()
 	setupCall(t, mux, "namespace-setups/review", in, 403, nil)
@@ -389,4 +412,145 @@ func TestNamespaceProfilesStaleAndRevokedAccess(t *testing.T) {
 	}
 	lab.server.Managed.namespaces = nil
 	setupCall(t, mux, "namespace-setups/"+verified.RequestId, nil, 403, nil)
+}
+
+func setupOwnedNamespace() *core.Namespace {
+	return &core.Namespace{ObjectMeta: meta.ObjectMeta{Name: "lab", UID: "lab-1", ResourceVersion: "1", Labels: map[string]string{ownerKey: "true"}, Annotations: map[string]string{namespaceCreator: "owner"}}, Status: core.NamespaceStatus{Phase: core.NamespaceActive}}
+}
+
+func TestNamespaceProfilesOwnershipEvidence(t *testing.T) {
+	for _, tc := range []struct {
+		name, flux, want string
+		unclaimed        bool
+	}{
+		{"unclaimed", "", "blocked", true},
+		{"flux without tracking labels", "_lab__Namespace", "export", true},
+		{"flux with stale console ownership", "_lab__Namespace", "export", false},
+		{"flux policy", "lab_cluster-desk-profile__ResourceQuota", "blocked", false},
+		{"discovery denied", "undiscoverable", "blocked", false},
+		{"inventory denied", "denied", "blocked", false},
+		{"inventory missing after discovery", "disappeared", "blocked", false},
+		{"absent optional controller", "", "review", false},
+		{"other namespace", "_staging__Namespace", "review", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			lab := newSetupLab(t)
+			lab.ns = setupOwnedNamespace()
+			if tc.unclaimed {
+				lab.ns.Labels = nil
+				lab.ns.Annotations = nil
+			}
+			lab.flux = tc.flux
+			in := setupRequest()
+			in.UID = "lab-1"
+			got := setupRead(t, setupRoutes(lab.server), "review", in, tc.want)
+			if (got.Manifest != "") != (tc.want == "export") || tc.want != "review" && (got.Token != "" || lab.policyAttempts != 0) {
+				t.Fatal(got, lab.policyAttempts)
+			}
+		})
+	}
+}
+
+func TestNamespaceProfilesExportConflicts(t *testing.T) {
+	lab := newSetupLab(t)
+	lab.ns = setupOwnedNamespace()
+	mux := setupRoutes(lab.server)
+	in := setupRequest()
+	in.UID = "lab-1"
+	setupChange(t, mux, in, "verified")
+	lab.ns.Labels["kustomize.toolkit.fluxcd.io/name"] = "external"
+	lab.quota.Spec.Hard["pods"] = resource.MustParse("6")
+	lab.quota.Spec.Scopes = []core.ResourceQuotaScope{core.ResourceQuotaScopeTerminating}
+	lab.limits.Spec.Limits = append(lab.limits.Spec.Limits, core.LimitRangeItem{Type: core.LimitTypePod, Max: core.ResourceList{"memory": resource.MustParse("2Gi")}})
+	prior := lab.policyAttempts
+	for _, fixture := range []string{"scoped", "other keys", "other limits", "sibling"} {
+		switch fixture {
+		case "other keys":
+			lab.quota.Spec.Scopes = nil
+		case "other limits":
+			lab.quota = nil
+		case "sibling":
+			lab.limits = nil
+			lab.other = &core.ResourceQuota{ObjectMeta: meta.ObjectMeta{Name: "sibling", Namespace: "lab", UID: "other", ResourceVersion: "2"}, Spec: core.ResourceQuotaSpec{Hard: core.ResourceList{"requests.cpu": resource.MustParse("1")}}}
+		}
+		got := setupRead(t, mux, "review", in, "blocked")
+		if got.Manifest != "" || got.Token != "" || lab.policyAttempts != prior {
+			t.Fatal(fixture, got)
+		}
+	}
+}
+
+func TestNamespaceProfilesLastWriteRecovery(t *testing.T) {
+	lab := newSetupLab(t)
+	lab.ns = setupOwnedNamespace()
+	mux := setupRoutes(lab.server)
+	in := setupRequest()
+	in.UID = "lab-1"
+	in.ProfileId = "quota-only"
+	setupChange(t, mux, in, "verified")
+	lab.dropQuota = true
+	in.Overrides = map[string]string{"requests.storage": "12Gi"}
+	unknown := setupChange(t, mux, in, "unconfirmed")
+	path := lab.server.Desk.path
+	lab.server.Desk.Close()
+	db, err := state.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	lab.server.Desk = &Desk{db: db, path: path}
+	mux = setupRoutes(lab.server)
+	// Simulate a second read that took its snapshot before the first one
+	// completed. It must not overwrite a subsequent rollback.
+	var pending setupReceipt
+	deskOK(t, db.View(func(tx state.Tx) error {
+		return json.Unmarshal(tx.Get(state.Meta, setupPrefix+unknown.RequestId), &pending)
+	}))
+	observed := setupRead(t, mux, unknown.RequestId, nil, "verified")
+	if !observed.CanRollback || len(lab.writes) != 2 {
+		t.Fatal(observed, lab.writes)
+	}
+	var saved setupReceipt
+	deskOK(t, db.View(func(tx state.Tx) error {
+		return json.Unmarshal(tx.Get(state.Meta, setupPrefix+unknown.RequestId), &saved)
+	}))
+	if !saved.Complete || saved.Verified[policyQuota].UID != "q-1" {
+		t.Fatal(saved)
+	}
+	in.Rollback = policyBool(true)
+	in.RequestId = unknown.RequestId
+	setupChange(t, mux, in, "restored")
+	stale := setupSession{namespaceSetups: &namespaceSetups{db: db}, rec: pending, in: pending.Intent, out: observed, ops: []setupOperation{{kind: policyQuota, before: saved.Verified[policyQuota]}}}
+	if err := stale.finishReadback(); err != storageStaleReview {
+		t.Fatalf("stale recovery replaced a newer journal entry: %v", err)
+	}
+	setupRead(t, mux, in.RequestId, nil, "restored")
+	if q := lab.quota.Spec.Hard["requests.storage"]; q.Cmp(resource.MustParse("20Gi")) != 0 {
+		t.Fatal(q)
+	}
+}
+
+func TestNamespaceProfilesRollbackRequiresSameSetup(t *testing.T) {
+	lab := newSetupLab(t)
+	lab.ns = setupOwnedNamespace()
+	mux := setupRoutes(lab.server)
+	in := setupRequest()
+	in.UID = "lab-1"
+	in.ProfileId = "quota-only"
+	setupChange(t, mux, in, "verified")
+	in.Overrides = map[string]string{"requests.cpu": "3"}
+	first := setupChange(t, mux, in, "verified")
+	lab.quota.ResourceVersion = "8"
+	if !setupRead(t, mux, first.RequestId, nil, "verified").CanRollback {
+		t.Fatal("status-only change blocked rollback")
+	}
+	// Another setup can restore the same values after an intervening edit.
+	lab.quota.Annotations[setupAnnotation] = "newer-setup"
+	lab.quota.ResourceVersion = "10"
+	in.RequestId = first.RequestId
+	in.Rollback = policyBool(true)
+	got := setupRead(t, mux, "review", in, "drift")
+	if got.Token != "" || got.CanRollback {
+		t.Fatal(got)
+	}
 }

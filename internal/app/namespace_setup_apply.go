@@ -13,7 +13,7 @@ func (q *setupSession) expected(op setupOperation) bool {
 	if done, ok := q.rec.Verified[op.kind]; ok {
 		// ResourceQuota.status updates advance the resourceVersion. Keep the
 		// confirmed UID and full spec immutable, even across controller updates.
-		return op.before.UID == done.UID && op.before.Spec == done.Spec
+		return op.before.UID == done.UID && op.before.Spec == done.Spec && op.before.Marker == done.Marker
 	}
 	before, ok := q.rec.Before[op.kind]
 	if !ok {
@@ -24,7 +24,7 @@ func (q *setupSession) expected(op setupOperation) bool {
 	}
 	// A write may have committed before the API connection or process died.
 	// A matching spec alone does not prove that this request wrote it.
-	return op.marker == q.marker() && !op.pending && op.before.Spec == q.rec.Target[op.kind] &&
+	return op.before.Marker == setupDigest(q.marker()) && !op.pending && op.before.Spec == q.rec.Target[op.kind] &&
 		(before.UID == "" || before.UID == op.before.UID)
 }
 
@@ -131,7 +131,7 @@ func (q *setupSession) apply(token string) error {
 			}
 			return nil
 		}
-		q.rec.Verified[op.kind] = setupSnapshot{string(got.GetUID()), got.GetResourceVersion(), op.desired}
+		q.rec.Verified[op.kind] = setupSnapshot{UID: string(got.GetUID()), Revision: got.GetResourceVersion(), Spec: op.desired, Marker: setupDigest(q.marker())}
 		if err := q.save(&q.rec); err != nil {
 			return err
 		}

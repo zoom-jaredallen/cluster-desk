@@ -18,7 +18,6 @@ import (
 type setupOperation struct {
 	kind    string
 	before  setupSnapshot
-	marker  string
 	desired string
 	pending bool
 	run     func(bool) (meta.Object, error)
@@ -185,8 +184,7 @@ func setupPolicy[V any, T interface {
 		want.SetNamespace(ns)
 		want.SetLabels(map[string]string{policyManagedLabel: "true"})
 	} else {
-		op.before = setupSnapshot{string(current.GetUID()), current.GetResourceVersion(), setupDigest(spec(current))}
-		op.marker = current.GetAnnotations()[setupAnnotation]
+		op.before = setupSnapshot{UID: string(current.GetUID()), Revision: current.GetResourceVersion(), Spec: setupDigest(spec(current)), Marker: setupDigest(current.GetAnnotations()[setupAnnotation])}
 		op.pending = !equality.Semantic.DeepEqual(spec(current), spec(want))
 	}
 	annotations := maps.Clone(want.GetAnnotations())

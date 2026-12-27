@@ -1,6 +1,7 @@
 package app
 
 import (
+	"bytes"
 	"encoding/hex"
 	"encoding/json"
 	"maps"
@@ -33,7 +34,7 @@ type setupReceipt struct {
 }
 
 type setupSnapshot struct {
-	UID, Revision, Spec string
+	UID, Revision, Spec, Marker string
 }
 
 func setupDigest(v any) string {
@@ -107,4 +108,34 @@ func (rec setupReceipt) matches(in client.NamespaceSetupRequest) bool {
 
 func (rec setupReceipt) canRollback() bool {
 	return rec.Complete && !rec.Restoring && len(rec.Previous) > 0
+}
+
+// Reconcile a committed final write whose response was lost. The live check
+// has already verified the target, full spec, UID and setup annotation.
+// An apply may have progressed during those reads. Only replace the exact
+// journal entry originally read, never resurrect an evicted entry.
+func (q *setupSession) finishReadback() error {
+	if q.rec.Complete || q.rec.Before == nil || q.out.State != "verified" && q.out.State != "restored" {
+		return nil
+	}
+	old, err := json.Marshal(q.rec)
+	if err != nil {
+		return err
+	}
+	for _, op := range q.ops {
+		q.rec.Verified[op.kind] = op.before
+	}
+	q.rec.Complete = true
+	key := setupPrefix + q.in.RequestId
+	err = q.db.Update(func(tx state.Tx) error {
+		if !bytes.Equal(tx.Get(state.Meta, key), old) {
+			return storageStaleReview
+		}
+		return putRecord(tx, state.Meta, key, q.rec)
+	})
+	if err != nil {
+		return storeError(err)
+	}
+	q.out.CanRollback = q.rec.canRollback()
+	return nil
 }
