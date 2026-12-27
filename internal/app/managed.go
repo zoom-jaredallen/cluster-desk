@@ -153,6 +153,12 @@ func (s *Server) permitWrite(r *http.Request, pattern string) bool {
 	if pattern == catalogGitRoute {
 		return s.canCatalogGit(r)
 	}
+	if strings.HasPrefix(pattern, "POST /api/v1/namespaces/{ns}/workload-proposals/") {
+		return s.gitAdmin(r)
+	}
+	if strings.HasPrefix(pattern, "POST /api/v1/namespaces/{ns}/autoscalers/") {
+		return s.writable(r) && (s.Mode != "managed" || s.principal(r).role == "administrator" && s.managesNamespace(r, r.PathValue("ns")))
+	}
 	if pattern == "POST /api/v1/git/connection" || pattern == "POST /api/v1/namespaces/{ns}/vms/{name}/git-change" {
 		return s.gitAdmin(r)
 	}

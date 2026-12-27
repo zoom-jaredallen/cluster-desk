@@ -240,6 +240,9 @@ func (s *Server) audit(w *activityWriter, r *http.Request, pattern string) {
 	if pattern == "POST /api/v1/desk/workspaces" && w.action != "" {
 		pattern += "/" + w.action
 	}
+	if strings.Contains(pattern, "/autoscalers/") && slices.Contains([]string{"create", "edit", "remove"}, w.operation) {
+		pattern += "/" + w.operation
+	}
 	if strings.Contains(pattern, "/image-deployments/") && slices.Contains([]string{"create", "resume", "withdraw", "delete"}, w.action) {
 		pattern += "/" + w.action
 	}
