@@ -29,6 +29,8 @@ const click = (page, name) => button(page, name).click();
 async function checkLayout(page, name) {
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), name);
   if (process.env.DESK_SCREENSHOTS) {
+    await page.mouse.move(1, 1);
+    await page.locator(".vm-tooltip").first().waitFor({ state: "hidden" });
     await page.screenshot({ path: process.env.DESK_SCREENSHOTS + "/" + name + ".png", fullPage: true });
   }
 }
@@ -385,7 +387,6 @@ export function deploymentWorkspaceTests({ fixture, base }) {
 
   for (const width of [1440, 390]) test("workload-publishing reviews ports and binds an Ingress at " + width, async t => {
     const { page, requests } = await network(t, width);
-    await page.mouse.move(1, 1);
     await checkLayout(page, "workload-publishing-" + width);
     await page.getByRole("button", { name: /LoadBalancer/ }).click();
     await click(page, "Create Service");
