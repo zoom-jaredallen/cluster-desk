@@ -2,7 +2,9 @@
 
 > **For agentic workers** — Use `superpowers:subagent-driven-development` or `superpowers:executing-plans` to implement the plan task by task. Track progress with the checkboxes.
 
-[Roadmap and shared requirements](2026-12-26-cluster-desk-roadmap.md) · Proposed against `9707cf7` · All acceptance tests pending
+[Roadmap and shared requirements](2026-12-26-cluster-desk-roadmap.md) · Proposed against `9707cf7` · Production acceptance tests pending
+
+**Design review** — [Compare the three offline prototypes](../../development/governance/index.html) and read the [findings and recommendation](../../development/governance/README.md). No production direction has been selected.
 
 **Goal** — Inspect a previously unsupported operator and prepare a consistent namespace without granting unrestricted API access or replacing existing policies.
 

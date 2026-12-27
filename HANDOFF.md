@@ -18,7 +18,7 @@ documented results. Verify live state before testing or deploying.
 
 1. Follow the [four-milestone plan](docs/superpowers/plans/2026-12-26-cluster-desk-roadmap.md).
    The owner chose revised A for the Deployment workspace, including Git proposals, CPU autoscaling and networking. See [Pi5 qualification](docs/candidate-qualification.md#milestone-3-on-pi5).
-   The standalone Pi has no Flux controllers or Git integration. Keep drafts disabled unless a repository, credential and explicit workload root are approved. External GitHub and live Flux qualification still needs a disposable repository and a reviewer. Milestone 4 is next on the roadmap.
+   The standalone Pi has no Flux controllers or Git integration. Keep drafts disabled unless a repository, credential and explicit workload root are approved. External GitHub and live Flux qualification still needs a disposable repository and a reviewer. Milestone 4 has [three offline design alternatives](docs/development/governance/README.md) for the custom resource explorer and namespace profiles. Record the owner’s choice before implementing the production interaction.
 2. Before wider deployment, qualify a build containing the fixes from
    `9707cf7`. The five [regression tests](internal/app/security_regression_test.go)
    for clone sources, installer restore, Ingress evidence, pending VM tasks
