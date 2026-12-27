@@ -138,6 +138,12 @@ func (s *Server) workloads(w http.ResponseWriter, r *http.Request, c *http.Clien
 		}
 	}
 	if r.Method == http.MethodGet {
+		if index := slices.Index(review.Actions, "scale"); index >= 0 {
+			if err := q.manualScaleAllowed(current); err != nil {
+				review.Actions = slices.Delete(review.Actions, index, index+1)
+				review.Reason = err.Error()
+			}
+		}
 		output(w, 200, review)
 		return nil
 	}
@@ -402,6 +408,9 @@ func (q workloadRequest) change(o *u.Unstructured, in client.WorkloadChange) (*u
 	case "scale":
 		if !validReplicas(in.Replicas) {
 			return nil, kube.E(400, "Choose 0–1000 replicas.")
+		}
+		if err := q.manualScaleAllowed(o); err != nil {
+			return nil, err
 		}
 		add("/spec/replicas", *in.Replicas)
 	case "pause", "resume", "suspend":

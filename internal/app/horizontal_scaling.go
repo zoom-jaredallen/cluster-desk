@@ -1,6 +1,9 @@
 package app
 
 import (
+	"context"
+	"strings"
+
 	"clusterdesk.local/clusterdesk/api/client"
 	"clusterdesk.local/clusterdesk/internal/kube"
 	apps "k8s.io/api/apps/v1"
@@ -36,7 +39,11 @@ func (e horizontalScalingEvidence) owner() (*auto.HorizontalPodAutoscaler, error
 	if !kube.Label(e.namespace) || e.deployment == nil || !horizontalIdentity(e.deployment, e.namespace, "Deployment", e.target) {
 		return nil, kube.E(409, "The Deployment identity or revision changed. Refresh and review again.")
 	}
-	switch e.policies.state {
+	return horizontalOwner(e.namespace, e.target.Kind, e.target.Name, e.policies)
+}
+
+func horizontalOwner(namespace, kind, name string, policies diagnosticList[auto.HorizontalPodAutoscaler]) (*auto.HorizontalPodAutoscaler, error) {
+	switch policies.state {
 	case "available":
 	case "denied":
 		return nil, kube.E(403, "Autoscaler access denied. Scaling ownership is unknown.")
@@ -49,18 +56,18 @@ func (e horizontalScalingEvidence) owner() (*auto.HorizontalPodAutoscaler, error
 	default:
 		return nil, kube.E(503, "Autoscaler inventory is unavailable. Retry the read before changing replicas.")
 	}
-	if e.policies.items == nil || len(e.policies.items) > diagnosticPages*diagnosticPageSize {
+	if policies.items == nil || len(policies.items) > diagnosticPages*diagnosticPageSize {
 		return nil, kube.E(409, "The autoscaler inventory could not be verified.")
 	}
 	var owner *auto.HorizontalPodAutoscaler
-	for i := range e.policies.items {
-		h := &e.policies.items[i]
+	for i := range policies.items {
+		h := &policies.items[i]
 		ref := h.Spec.ScaleTargetRef
-		if !diagnosticIdentity(h, e.namespace, "") || ref.Kind == "" || ref.Name == "" {
+		if !diagnosticIdentity(h, namespace, "") || ref.Kind == "" || ref.Name == "" {
 			return nil, kube.E(409, "The autoscaler inventory contains an unverified target or identity.")
 		}
 		// client-go discovery registers both the canonical and lowercase Kind.
-		if ref.Name != e.target.Name || (ref.Kind != "Deployment" && ref.Kind != "deployment") {
+		if ref.Name != name || (ref.Kind != kind && ref.Kind != strings.ToLower(kind)) {
 			continue
 		}
 		if ref.APIVersion != apps.SchemeGroupVersion.String() {
@@ -68,12 +75,12 @@ func (e horizontalScalingEvidence) owner() (*auto.HorizontalPodAutoscaler, error
 			// Ambiguous or legacy built-in references must block a change.
 			gv, err := schema.ParseGroupVersion(ref.APIVersion)
 			if err != nil || gv.Version == "" || gv.Group == "" || gv.Group == apps.GroupName || gv.Group == "extensions" {
-				return nil, kube.E(409, "Cannot resolve an autoscaler target version. Check the Deployment reference.")
+				return nil, kube.E(409, "Cannot resolve an autoscaler target version. Check the workload reference.")
 			}
 			continue
 		}
 		if owner != nil {
-			return nil, kube.E(409, "Multiple autoscalers target this Deployment. Resolve competing policies first.")
+			return nil, kube.E(409, "Multiple autoscalers target this workload. Resolve competing policies first.")
 		}
 		owner = h
 	}
@@ -83,7 +90,10 @@ func (e horizontalScalingEvidence) owner() (*auto.HorizontalPodAutoscaler, error
 // The manual Scale and Git proposal paths separately enforce their own
 // source-of-truth checks. Both must defer to any existing autoscaler.
 func (e horizontalScalingEvidence) checkReplicaChange() error {
-	owner, err := e.owner()
+	return requireManualReplicas(e.owner())
+}
+
+func requireManualReplicas(owner *auto.HorizontalPodAutoscaler, err error) error {
 	if err != nil {
 		return err
 	}
@@ -194,4 +204,43 @@ func simpleCPUScaling(spec *auto.HorizontalPodAutoscalerSpec) bool {
 	}
 	target := m.Resource.Target
 	return target.Type == auto.UtilizationMetricType && target.AverageUtilization != nil && *target.AverageUtilization > 0 && target.AverageValue == nil && target.Value == nil
+}
+
+func checkHorizontalReplicaChange(ctx context.Context, clients *kube.Clients, deployment *apps.Deployment) error {
+	if deployment == nil {
+		return kube.E(409, "Verify the Deployment identity before changing replicas.")
+	}
+	evidence := horizontalScalingEvidence{
+		namespace: deployment.Namespace, target: horizontalTarget("Deployment", deployment), deployment: deployment,
+		policies: horizontalInventory(ctx, clients, deployment.Namespace),
+	}
+	return evidence.checkReplicaChange()
+}
+
+func horizontalTarget(kind string, obj meta.Object) client.CapacityTarget {
+	return client.CapacityTarget{Kind: kind, Name: obj.GetName(), UID: string(obj.GetUID()), ResourceVersion: obj.GetResourceVersion()}
+}
+
+func horizontalInventory(ctx context.Context, clients *kube.Clients, ns string) diagnosticList[auto.HorizontalPodAutoscaler] {
+	if err := clients.CheckList(ctx, kube.AutoscalerResource, "HorizontalPodAutoscaler"); err != nil {
+		return diagnosticList[auto.HorizontalPodAutoscaler]{state: storageReadState(err, false)}
+	}
+	return diagnosticRead(ctx, []string{ns}, meta.ListOptions{}, func(ns string, options meta.ListOptions) ([]auto.HorizontalPodAutoscaler, string, error) {
+		var page auto.HorizontalPodAutoscalerList
+		if err := clients.ListPage(ctx, kube.AutoscalerResource, ns, options.Continue, options.Limit, &page); err != nil {
+			return nil, "", err
+		}
+		if page.Kind != "HorizontalPodAutoscalerList" || page.APIVersion != auto.SchemeGroupVersion.String() {
+			return nil, "", kube.E(502, "Unexpected autoscaler inventory.")
+		}
+		return page.Items, page.Continue, nil
+	})
+}
+
+func (q workloadRequest) manualScaleAllowed(o meta.Object) error {
+	m := meta.ObjectMeta{Labels: o.GetLabels(), Annotations: o.GetAnnotations(), ManagedFields: o.GetManagedFields(), DeletionTimestamp: o.GetDeletionTimestamp()}
+	if externallyManaged(m) || k3sManaged(m) || len(o.GetOwnerReferences()) != 0 {
+		return kube.E(409, "This workload has an external owner. Change its replicas at the source.")
+	}
+	return requireManualReplicas(horizontalOwner(q.ns, q.typ.kind, q.name, horizontalInventory(q.ctx, q.clients, q.ns)))
 }

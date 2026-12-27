@@ -82,6 +82,10 @@ func (s *Server) pkiSourceAccess(r *http.Request) func(string) bool {
 	}
 }
 func pkiSource(ctx context.Context, c *kube.Clients, obj meta.Object, allowed func(string) bool) (owner, source, link, revision string) {
+	return fluxSourceForObject(ctx, c, obj, allowed, "cert-manager.io", pkiObjectKind(obj))
+}
+
+func fluxSourceForObject(ctx context.Context, c *kube.Clients, obj meta.Object, allowed func(string) bool, group, resourceKind string) (owner, source, link, revision string) {
 	owner = pkiOwner(obj)
 	if owner == "Direct" {
 		return
@@ -116,8 +120,8 @@ func pkiSource(ctx context.Context, c *kube.Clients, obj meta.Object, allowed fu
 	for _, entry := range entries {
 		m, _ := entry.(map[string]any)
 		id := field(m, "id")
-		prefix := obj.GetNamespace() + "_" + obj.GetName() + "_cert-manager.io_"
-		if id == prefix+pkiObjectKind(obj) {
+		prefix := obj.GetNamespace() + "_" + obj.GetName() + "_" + group + "_"
+		if id == prefix+resourceKind {
 			found = true
 			break
 		}

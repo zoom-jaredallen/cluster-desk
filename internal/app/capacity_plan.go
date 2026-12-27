@@ -79,26 +79,38 @@ func (s *Server) capacityPlan(w http.ResponseWriter, r *http.Request, h *http.Cl
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
 	defer cancel()
-	clients := kube.NewClients(s.Cluster.Base, h)
+	var draft *client.CapacityDraft
+	if r.Method == http.MethodPost {
+		draft = &client.CapacityDraft{}
+		if err := decodeLimit(w, r, draft, 16<<10); err != nil {
+			return err
+		}
+	}
+	out, err := s.capacitySnapshot(ctx, r, kube.NewClients(s.Cluster.Base, h), access, query, draft)
+	if err != nil {
+		return err
+	}
+	return diagnosticOutput(ctx, w, out)
+}
+
+func (s *Server) capacitySnapshot(ctx context.Context, r *http.Request, clients *kube.Clients, access diagnosticAccess, query capacityQuery, draft *client.CapacityDraft) (client.CapacityReport, error) {
+	ns := r.PathValue("ns")
+	var out client.CapacityReport
 	api, err := clients.CoreV1()
 	if err != nil {
-		return diagnosticReadError(err, "Could not open the capacity inventory.")
+		return out, diagnosticReadError(err, "Could not open the capacity inventory.")
 	}
-	out := client.CapacityReport{
+	out = client.CapacityReport{
 		Coverage: access.coverage, Outcome: "snapshot", MetricsState: "disabled",
 		QuotaState: "unchecked", DefaultsState: "unchecked", VolumeState: "unchecked",
 		Nodes: []client.CapacityNode{}, Architectures: []client.CapacityTotals{},
 		Findings: []client.OperationFinding{},
 	}
 	var plan *placementPlan
-	if r.Method == http.MethodPost {
-		var draft client.CapacityDraft
-		if err := decodeLimit(w, r, &draft, 16<<10); err != nil {
-			return err
-		}
-		plan, err = preparePlacement(ctx, clients, ns, draft, &out)
+	if draft != nil {
+		plan, err = preparePlacement(ctx, clients, ns, *draft, &out)
 		if err != nil {
-			return err
+			return out, err
 		}
 		query.metrics = draft.Metrics != nil && *draft.Metrics
 		query.limit = 100
@@ -119,13 +131,13 @@ func (s *Server) capacityPlan(w http.ResponseWriter, r *http.Request, h *http.Cl
 	}
 	reads.Wait()
 	if ctx.Err() != nil {
-		return ctx.Err()
+		return out, ctx.Err()
 	}
 	slices.SortFunc(nodes.items, func(a, b core.Node) int { return strings.Compare(a.Name, b.Name) })
 	out.NodesState, out.PodsState = nodes.state, pods.state
 	for i := range nodes.items {
 		if len(nodes.items[i].UID) > 128 || i > 0 && nodes.items[i-1].Name == nodes.items[i].Name {
-			return kube.E(502, "Unexpected node inventory identity.")
+			return out, kube.E(502, "Unexpected node inventory identity.")
 		}
 	}
 	if plan != nil && len(nodes.items) > query.limit {
@@ -144,7 +156,7 @@ func (s *Server) capacityPlan(w http.ResponseWriter, r *http.Request, h *http.Cl
 		if query.cursor != "" {
 			start, err = strconv.Atoi(strings.TrimPrefix(query.cursor, stamp))
 			if err != nil || !strings.HasPrefix(query.cursor, stamp) || start < 1 || start >= len(nodes.items) || start%query.limit != 0 {
-				return kube.E(409, "Capacity inventory or scope changed. Refresh to start again.")
+				return out, kube.E(409, "Capacity inventory or scope changed. Refresh to start again.")
 			}
 		}
 		if start+query.limit < len(nodes.items) {
@@ -217,9 +229,9 @@ func (s *Server) capacityPlan(w http.ResponseWriter, r *http.Request, h *http.Cl
 	// An unusually large set of extended resources can generate many
 	// distinct findings. Keep the response bounded even on such clusters.
 	if data, err := json.Marshal(out); err != nil || len(data) >= 512<<10 {
-		return kube.E(502, "The capacity report exceeds the display limit. Narrow the inventory or simplify the workload constraints.")
+		return out, kube.E(502, "The capacity report exceeds the display limit. Narrow the inventory or simplify the workload constraints.")
 	}
-	return diagnosticOutput(ctx, w, out)
+	return out, nil
 }
 
 type architectureUsage struct {

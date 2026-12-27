@@ -16,6 +16,7 @@ import (
 func TestWorkloadLifecycle(t *testing.T) {
 	var writes []string
 	owned, denied := false, false
+	policyState := "absent"
 	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		if r.Header.Get("Authorization") != "Bearer caller" {
@@ -23,6 +24,22 @@ func TestWorkloadLifecycle(t *testing.T) {
 		}
 		if strings.HasSuffix(r.URL.Path, "/selfsubjectaccessreviews") {
 			fmt.Fprintf(w, `{"status":{"allowed":%t}}`, !denied)
+			return
+		}
+		if r.URL.Path == "/apis/autoscaling/v2" {
+			fmt.Fprint(w, `{"groupVersion":"autoscaling/v2","resources":[{"name":"horizontalpodautoscalers","kind":"HorizontalPodAutoscaler","namespaced":true,"verbs":["list"]}]}`)
+			return
+		}
+		if r.URL.Path == "/apis/autoscaling/v2/namespaces/lab/horizontalpodautoscalers" {
+			items := ""
+			switch policyState {
+			case "denied":
+				w.WriteHeader(403)
+				return
+			case "present":
+				items = `{"metadata":{"name":"demo","namespace":"lab","uid":"hpa","resourceVersion":"26"},"spec":{"scaleTargetRef":{"apiVersion":"apps/v1","kind":"Deployment","name":"demo"}}}`
+			}
+			fmt.Fprintf(w, `{"apiVersion":"autoscaling/v2","kind":"HorizontalPodAutoscalerList","items":[%s]}`, items)
 			return
 		}
 		if strings.HasSuffix(r.URL.Path, "/replicasets") {
@@ -56,6 +73,11 @@ func TestWorkloadLifecycle(t *testing.T) {
 		r.Header.Set("X-ClusterDesk-Request", "1")
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, r)
+		if method == "GET" && path == "deployments/demo" && policyState != "absent" {
+			if strings.Contains(w.Body.String(), `"scale"`) || !strings.Contains(w.Body.String(), `"image"`) || !strings.Contains(strings.ToLower(w.Body.String()), "autoscaler") {
+				t.Fatalf("scale availability wrong: %s", w.Body.String())
+			}
+		}
 		if w.Code != code || strings.Contains(w.Body.String(), "never-return") {
 			t.Fatalf("%s %s: %d %s", method, path, w.Code, w.Body.String())
 		}
@@ -77,6 +99,13 @@ func TestWorkloadLifecycle(t *testing.T) {
 	denied = true
 	call("POST", path, scale, 403)
 	denied = false
+	policyState = "present"
+	call("POST", path, scale, 409)
+	call("GET", "deployments/demo", "", 200)
+	policyState = "denied"
+	call("POST", path, scale, 403)
+	call("GET", "deployments/demo", "", 200)
+	policyState = "absent"
 	call("POST", path, scale, 202)
 	call("POST", path, `{"uid":"original","resourceVersion":"17","confirmName":"demo","action":"delete"}`, 202)
 	if len(writes) != 3 || !strings.HasPrefix(writes[1], "PATCH") || !strings.Contains(writes[1], "/metadata/resourceVersion") || !strings.Contains(writes[1], "/spec/replicas") || !strings.Contains(writes[2], "preconditions") {
