@@ -36,7 +36,8 @@ func (q proposalSession) status(id string) (client.WorkloadProposal, error) {
 		out.State, out.Reconciliation, out.Reason = "superseded", "unknown", "Deployment or Flux identity changed. Inspect the current owner and source."
 		return out, nil
 	}
-	out.Rollout, out.Endpoints = q.health(live.dep, p.Container, live.image(p.Container))
+	scaleToZero := p.Field == "replicas" && p.After == "0"
+	out.Rollout, out.Endpoints = q.health(live.dep, p.Container, live.image(p.Container), scaleToZero)
 	if pull.State != "merged" {
 		return out, nil
 	}
@@ -65,7 +66,9 @@ func (q proposalSession) status(id string) (client.WorkloadProposal, error) {
 	}
 	out.Reconciliation = "applied"
 	out.Reason = "Flux applied the change. Check the rollout and Service endpoints."
-	if out.Rollout == "ready" && (out.Endpoints == "ready" || out.Endpoints == "not-applicable") {
+	if scaleToZero && out.Rollout == "scaled down" && out.Endpoints == "not-applicable" {
+		out.State, out.Reason = "ready", "Flux applied the change and the Deployment scaled down to zero replicas."
+	} else if out.Rollout == "ready" && (out.Endpoints == "ready" || out.Endpoints == "not-applicable") {
 		out.State, out.Reason = "ready", "Flux applied the change and the Deployment is ready."
 	} else if out.Rollout == "failed" {
 		out.Reason = "Flux applied the change, but the rollout failed. Inspect the Pods and review a recovery change."
@@ -81,10 +84,20 @@ func (q proposalSession) status(id string) (client.WorkloadProposal, error) {
 
 // Health is a separate observation from Git delivery. Verify exact controller
 // UIDs and the current template before counting ready Pods or endpoints.
-func (q proposalSession) health(dep *apps.Deployment, container, image string) (string, string) {
+func (q proposalSession) health(dep *apps.Deployment, container, image string, scaleToZero bool) (string, string) {
 	view := rolloutDeployment(dep)
 	state := strings.ToLower(view.Health)
-	if state != "ready" || view.Ready != view.Desired || view.ObservedGeneration != view.Generation {
+	// A zero target has no ready Pods to attest an image. Only an explicit
+	// replica change can finish on evidence that all revisions have drained.
+	var draining map[types.UID]bool
+	if scaleToZero && state == "scaled down" {
+		st := dep.Status
+		if view.ObservedGeneration != view.Generation || view.Ready != 0 || view.Updated != 0 || view.Available != 0 ||
+			st.UnavailableReplicas != 0 || st.TerminatingReplicas != nil && *st.TerminatingReplicas != 0 {
+			return "progressing", "unknown"
+		}
+		draining = map[types.UID]bool{}
+	} else if state != "ready" || view.Ready != view.Desired || view.ObservedGeneration != view.Generation {
 		if state == "ready" {
 			state = "progressing"
 		}
@@ -117,6 +130,13 @@ func (q proposalSession) health(dep *apps.Deployment, container, image string) (
 		if ambiguous {
 			return rolloutAmbiguous
 		}
+		if owned && draining != nil {
+			if !rolloutIdentity(rs, dep.Namespace, "") || draining[rs.UID] || rs.Status.Replicas != 0 ||
+				rs.Spec.Replicas != nil && *rs.Spec.Replicas != 0 {
+				return rolloutAmbiguous
+			}
+			draining[rs.UID] = true
+		}
 		if owned && rolloutSameTemplate(rs.Spec.Template, dep.Spec.Template) {
 			if current.uid != "" || !rolloutIdentity(rs, dep.Namespace, "") || rs.DeletionTimestamp != nil {
 				return rolloutAmbiguous
@@ -129,6 +149,7 @@ func (q proposalSession) health(dep *apps.Deployment, container, image string) (
 		return "unknown", "unknown"
 	}
 	pods := map[types.UID]string{}
+	remaining := false
 	err = rolloutList(q.ctx, &budget, opts, func(o meta.ListOptions) ([]core.Pod, string, error) {
 		l, err := api.Pods(dep.Namespace).List(q.ctx, o)
 		if err != nil {
@@ -136,6 +157,14 @@ func (q proposalSession) health(dep *apps.Deployment, container, image string) (
 		}
 		return l.Items, l.Continue, nil
 	}, func(p *core.Pod) error {
+		if draining != nil {
+			for _, ref := range p.OwnerReferences {
+				if draining[ref.UID] && p.Status.Phase != core.PodSucceeded && p.Status.Phase != core.PodFailed {
+					remaining = true
+				}
+			}
+			return nil
+		}
 		owned, ambiguous := current.owns(p)
 		if ambiguous {
 			return rolloutAmbiguous
@@ -165,8 +194,11 @@ func (q proposalSession) health(dep *apps.Deployment, container, image string) (
 	if err != nil {
 		return "unknown", "unknown"
 	}
-	if len(pods) != view.Desired {
+	if remaining || len(pods) != view.Desired {
 		return "progressing", "unknown"
+	}
+	if draining != nil {
+		return "scaled down", "not-applicable"
 	}
 	return "ready", q.endpoints(dep, pods)
 }

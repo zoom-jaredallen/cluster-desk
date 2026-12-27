@@ -37,6 +37,8 @@ func TestWorkloadProposalRestricted(t *testing.T) {
 }
 
 type proposalFixture struct {
+	deploymentStatus                                                          object
+	pods                                                                      []object
 	commit                                                                    func(branch, file string) string
 	podImage                                                                  string
 	incompleteHPA, ignore                                                     bool
@@ -100,6 +102,9 @@ func (f *proposalFixture) kubernetes(r *http.Request) (*http.Response, error) {
 		m := metadata("notes", "lab", f.uid)
 		m["labels"] = object{"kustomize.toolkit.fluxcd.io/name": "apps", "kustomize.toolkit.fluxcd.io/namespace": "flux"}
 		status := object{"observedGeneration": 1, "replicas": 1, "updatedReplicas": 1, "readyReplicas": 1, "availableReplicas": 1}
+		if f.deploymentStatus != nil {
+			status = f.deploymentStatus
+		}
 		if f.failed {
 			status["conditions"] = []object{{"type": "Progressing", "status": "False", "reason": "ProgressDeadlineExceeded"}}
 			status["readyReplicas"] = 0
@@ -136,8 +141,15 @@ func (f *proposalFixture) kubernetes(r *http.Request) (*http.Response, error) {
 		}
 		return proposalResponse(object{"apiVersion": "autoscaling/v2", "kind": "HorizontalPodAutoscalerList", "items": items})
 	case "/apis/apps/v1/namespaces/lab/replicasets":
-		return proposalResponse(object{"items": []object{{"metadata": owned("rs", "rs", "Deployment", "notes", f.uid), "spec": object{"template": template}}}})
+		sets := []object{{"metadata": owned("rs", "rs", "Deployment", "notes", f.uid), "spec": object{"template": template, "replicas": f.replicas}}}
+		if f.replicas == 0 {
+			sets = append(sets, object{"metadata": owned("old", "old", "Deployment", "notes", f.uid), "spec": object{"replicas": 0}})
+		}
+		return proposalResponse(object{"items": sets})
 	case "/api/v1/namespaces/lab/pods":
+		if f.pods != nil {
+			return proposalResponse(object{"items": f.pods})
+		}
 		if f.podImage != "" {
 			template["spec"] = object{"containers": []object{{"name": "web", "image": f.podImage}}}
 		}
@@ -433,4 +445,79 @@ func TestWorkloadProposalAdmittedImageAndUnknowns(t *testing.T) {
 		f.ignore = true
 		f.run("apply", in, 409)
 	})
+}
+
+func TestWorkloadProposalScaleToZero(t *testing.T) {
+	f := newProposalFixture(t)
+	in := client.WorkloadProposalRequest{Name: "notes", Replicas: new(0)}
+	review := f.run("review", in, 200)
+	in.RequestId, in.ReviewId = review.RequestId, review.ReviewId
+	f.run("apply", in, 202)
+	f.head, f.applied, f.document, f.replicas, f.pr = f.merge, f.merge, f.patch, 0, "MERGED"
+	pending := func() {
+		t.Helper()
+		out := f.run("status", in, 200)
+		if out.State != "merged" || out.Reconciliation != "applied" || out.Endpoints != "unknown" {
+			t.Fatalf("premature scale-down: %s, %s, %s", out.State, out.Rollout, out.Endpoints)
+		}
+	}
+	pending() // The old replica is still available.
+	f.deploymentStatus = object{"observedGeneration": 1}
+	pending() // The controller reports zero, but a Pod still exists.
+	f.pods = []object{{"metadata": object{"deletionTimestamp": "2026-12-27T01:00:00Z", "ownerReferences": []object{{"uid": "old", "name": "old", "kind": "ReplicaSet", "apiVersion": "apps/v1", "controller": true}}}}}
+	pending() // A terminating Pod from the previous revision still exists.
+	f.pods = []object{}
+	for _, field := range []string{"observedGeneration", "updatedReplicas", "readyReplicas", "availableReplicas", "unavailableReplicas", "terminatingReplicas"} {
+		f.deploymentStatus = object{"observedGeneration": 1}
+		f.deploymentStatus[field] = 2
+		pending()
+	}
+	f.deploymentStatus = object{"observedGeneration": 1}
+	f.denied = "services"
+	out := f.run("status", in, 200)
+	if out.State != "ready" || out.Rollout != "scaled down" || out.Endpoints != "not-applicable" || out.CanReverse == nil || !*out.CanReverse {
+		t.Fatalf("verified scale-down: %s, %s, %s", out.State, out.Rollout, out.Endpoints)
+	}
+	reverse := f.run("review", client.WorkloadProposalRequest{Name: "notes", ReverseOf: in.RequestId}, 200)
+	if reverse.State != "reviewed" || reverse.Before != "0" || reverse.After != "1" {
+		t.Fatal("could not review restoration of the original replica count")
+	}
+}
+
+func TestWorkloadProposalScaledDownImage(t *testing.T) {
+	f := newProposalFixture(t)
+	in := f.review(false)
+	f.run("apply", in, 202)
+	f.head, f.applied, f.document, f.image, f.pr = f.merge, f.merge, f.patch, f.next, "MERGED"
+	f.replicas, f.deploymentStatus, f.pods = 0, object{"observedGeneration": 1}, []object{}
+	if out := f.run("status", in, 200); out.State == "ready" || out.Rollout == "ready" {
+		t.Fatal("scaled-down Deployment cannot verify the admitted image")
+	}
+}
+
+func TestWorkloadProposalTaggedImageRecovery(t *testing.T) {
+	for _, pinned := range []bool{true, false} {
+		f := newProposalFixture(t)
+		f.old = "registry.example/garden/fieldnotes:1.7"
+		if pinned {
+			f.old += "@sha256:" + strings.Repeat("1", 64)
+		}
+		f.image, f.document = f.old, proposalYAML(f.old)
+		f.next = "registry.example/garden/fieldnotes:1.8@sha256:" + strings.Repeat("2", 64)
+		in := f.review(false)
+		f.run("apply", in, 202)
+		if f.patch != proposalYAML(f.next) {
+			t.Fatal("tagged reference changed")
+		}
+		f.head, f.applied, f.document, f.image, f.pr = f.merge, f.merge, f.patch, f.next, "MERGED"
+		out := f.run("status", in, 200)
+		if out.CanReverse == nil || *out.CanReverse != pinned {
+			t.Fatalf("unexpected recovery for pinned=%v", pinned)
+		}
+		reverse := f.run("review", client.WorkloadProposalRequest{Name: "notes", ReverseOf: in.RequestId}, 200)
+		if pinned && (reverse.State != "reviewed" || reverse.After != f.old || reverse.Before != f.next) ||
+			!pinned && (reverse.State != "excluded" || reverse.RequestId != "") {
+			t.Fatalf("unsafe recovery review for pinned=%v", pinned)
+		}
+	}
 }

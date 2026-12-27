@@ -37,7 +37,7 @@ func workloadReference(image string, requireDigest bool) bool {
 		return false
 	}
 	if colon := strings.LastIndexByte(repo, ':'); colon > strings.LastIndexByte(repo, '/') {
-		if requireDigest || !workloadTag.MatchString(repo[colon+1:]) {
+		if !workloadTag.MatchString(repo[colon+1:]) {
 			return false
 		}
 		repo = repo[:colon]
