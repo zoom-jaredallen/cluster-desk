@@ -2,6 +2,7 @@ package app
 
 import (
 	"bufio"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"log"
@@ -189,6 +190,7 @@ type activityWriter struct {
 	action           string
 	exportDetail     string
 	storageOperation string
+	setupOutcome     string
 	operation        string
 }
 
@@ -218,6 +220,32 @@ func created(w http.ResponseWriter, name string) {
 	}
 }
 
+// A setup can finish partially with HTTP 200. Keep the HTTP request ID
+// intact and correlate the bounded outcome with the server-issued receipt.
+func (w *activityWriter) recordSetup(out client.NamespaceSetupResult) {
+	switch out.State {
+	case "verified", "created", "incomplete", "unconfirmed", "restored", "drift", "blocked":
+	default:
+		return
+	}
+	result := out.State
+	if out.State == "created" {
+		result += "/Namespace"
+	} else {
+		for _, step := range out.Steps {
+			if slices.Contains([]string{"Namespace", policyQuota, policyRange, "Registry"}, step.Kind) &&
+				slices.Contains([]string{"blocked", "drift", "unconfirmed"}, step.State) {
+				result += "/" + step.Kind
+				break
+			}
+		}
+	}
+	if _, err := hex.DecodeString(out.RequestId); err == nil && len(out.RequestId) == 32 {
+		result += " " + out.RequestId
+	}
+	w.setupOutcome = result
+}
+
 func (s *Server) audit(w *activityWriter, r *http.Request, pattern string) {
 	code := w.status
 	if code == 0 {
@@ -233,6 +261,9 @@ func (s *Server) audit(w *activityWriter, r *http.Request, pattern string) {
 	silence := strings.HasPrefix(pattern, "POST "+alertBase+"/silences/")
 	if silence || strings.HasPrefix(pattern, "POST /api/v1/namespace-setups/") || pattern == "POST /api/v1/pki/issuer-credentials" || pattern == "POST /api/v1/security-groups" && w.action == "rollout" {
 		ns = w.scope
+	}
+	if pattern == "POST /api/v1/namespace-setups/apply" && w.setupOutcome != "" {
+		pattern += "/" + w.setupOutcome
 	}
 	if (pattern == "POST /api/v1/desk/appearance/review" || pattern == "PUT /api/v1/desk/appearance") && w.action != "" {
 		pattern += " " + w.action

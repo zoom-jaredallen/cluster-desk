@@ -73,12 +73,20 @@ func (s *namespaceSetups) handle(w http.ResponseWriter, r *http.Request, h *http
 	if err := q.resolve(); err != nil {
 		return err
 	}
+	// Receipts contain the only copy of previously owned values. Never issue
+	// a writable confirmation when restart would destroy the recovery record.
+	if (q.out.State == "create" || q.out.State == "review") && (s.server.Desk == nil || s.server.Desk.path == "") {
+		q.out.State, q.out.Message = "blocked", "Configure a persistent Cluster Desk database to save setup receipts before applying a profile."
+	}
 	if apply {
 		if q.out.State != "create" && q.out.State != "review" || !hmac.Equal([]byte(confirm.Token), []byte(q.token())) {
 			return storageStaleReview
 		}
 		if err := q.apply(confirm.Token); err != nil {
 			return err
+		}
+		if writer, ok := w.(*activityWriter); ok {
+			writer.recordSetup(q.out)
 		}
 	} else if r.Method == http.MethodGet {
 		if err := q.finishReadback(); err != nil {
