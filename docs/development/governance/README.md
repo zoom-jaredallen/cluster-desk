@@ -2,7 +2,7 @@
 
 [Compare the three designs](index.html) · [Platform administration plan](../../superpowers/plans/2026-12-26-platform-administration.md) · [Interface standards](../../../DESIGN.md#design-review)
 
-**Owner decision pending.** [Open D · Namespace changes](impact.html). This is the revised recommendation. The original designs remain available for comparison.
+**Design D approved.** [Open D · Namespace changes](impact.html) or read the [operator guide](../../platform-administration.md). The original designs remain available for comparison.
 
 ## Design D · What changes in this namespace?
 

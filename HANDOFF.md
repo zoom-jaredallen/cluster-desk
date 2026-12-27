@@ -9,7 +9,7 @@ documented results. Verify live state before testing or deploying.
 
 | Scope | Last documented state |
 | --- | --- |
-| Development | Milestone 3 merged into `main` at `26da31e`. See the [acceptance record](docs/evidence/gitops-automation.md) and [Deployment workspace guide](docs/workloads.md#deployment-workspace). |
+| Development | Milestone 4 is on `codex/milestone-4-platform-administration`. See [acceptance evidence](docs/evidence/platform-administration.md) and the [operator guide](docs/platform-administration.md). Milestone 3 remains on `main`. |
 | Roadmap | [Milestone 1](docs/evidence/operational-intelligence.md) passed all nine acceptance cases for capacity, application traces and incident alerts. Full local verification ran on `9f48e18`. Affected suites and focused Chromium checks ran again on `f7ef736`. |
 | Published | [RC98](docs/validation.md#15-rc98-mixed-architecture-qualification) · `v1.5.0-rc.98` at `a009d18`. Verified GHCR index and artifacts. No separate GitHub Release. Later main commits are outside this tag. |
 | Deployed | Pi5 runs the [private Milestone 3 ARM64 build](docs/validation.md#milestone-3-on-pi5) at Helm revision 41. Kubelab was unchanged. Last recorded there was RC98 revision 193 via Flux commit `dbea8ef`. [Native AMD64 evidence](docs/candidate-qualification.md#15-rc98-mixed-architecture-qualification) came from an isolated deployment. |
@@ -18,7 +18,7 @@ documented results. Verify live state before testing or deploying.
 
 1. Follow the [four-milestone plan](docs/superpowers/plans/2026-12-26-cluster-desk-roadmap.md).
    The owner chose revised A for the Deployment workspace, including Git proposals, CPU autoscaling and networking. See [Pi5 qualification](docs/candidate-qualification.md#milestone-3-on-pi5).
-   The standalone Pi has no Flux controllers or Git integration. Keep drafts disabled unless a repository, credential and explicit workload root are approved. External GitHub and live Flux qualification still needs a disposable repository and a reviewer. Milestone 4 has a [revised interactive design D](docs/development/governance/impact.html) and [three original alternatives with critique](docs/development/governance/README.md) for the custom resource explorer and namespace profiles. Record the owner’s choice before implementing the production interaction.
+   The standalone Pi has no Flux controllers or Git integration. Keep drafts disabled unless a repository, credential and explicit workload root are approved. External GitHub and live Flux qualification still needs a disposable repository and a reviewer. The owner approved [Design D](docs/development/governance/impact.html) for Milestone 4. Before rollout, review the installation’s resource allowlist and profile source. Discovery defaults off. A persistent database is required for setup writes. Keep enablement and Kubernetes grants separate.
 2. Before wider deployment, qualify a build containing the fixes from
    `9707cf7`. The five [regression tests](internal/app/security_regression_test.go)
    for clone sources, installer restore, Ingress evidence, pending VM tasks

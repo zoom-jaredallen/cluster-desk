@@ -22,6 +22,8 @@ The application manages its own Flux releases. Other visible HelmReleases are re
 
 ## Namespaces
 
+Use [namespace profiles](platform-administration.md#prepare-a-namespace) to create a namespace and review quota and container defaults in separate steps. Existing creation and enrolment controls remain available.
+
 Open the [namespace directory and workspace](namespaces.md) to create any valid non-protected namespace, adopt an eligible namespace, review resource impact or prepare workload enrolment through Flux.
 
 ## Advanced container settings
