@@ -1,5 +1,7 @@
 # Cluster operations
 
+For a failing Deployment, start with [Health, Configuration and Network](application-intelligence.md).
+
 Use the Workloads module in a full console session. These views query Kubernetes on demand using the existing client-go transport. No additional controller is required.
 
 - Use [Capacity](capacity-planning.md) to estimate placement before creating, scaling or rolling out a workload.

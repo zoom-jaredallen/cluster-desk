@@ -8,7 +8,7 @@
 
 **Tech stack** — Pinned Go and client-go, OpenAPI 3.1, generated clients, TypeScript and React, Chromium and isolated K3s.
 
-**Spec** — [Project roadmap](../../development/roadmap.md#next-four-milestones) · [Product principles](../../../PRODUCT.md) · Planning base `fb97392`. All tests below are proposed.
+**Spec** — [Project roadmap](../../development/roadmap.md#next-four-milestones) · [Product principles](../../../PRODUCT.md) · Planning base `fb97392`. The [acceptance record](../../evidence/application-intelligence.md) distinguishes the implemented behavior, qualification environments and exclusions.
 
 **Design review** — [Compare A, B and C](../../development/application-intelligence/index.html) · [Secret rotation fixture, observation contract and browser results](../../development/application-intelligence/README.md). Owner approved A as the default with B and C integrated as Network and Configuration.
 
@@ -32,9 +32,9 @@ Select a Deployment from Workloads or Alerts. Preserve its namespace, original f
 
 | Owner | Go under `internal/app/` | UI under `web/src/` | Browser fixture and test prefix |
 | --- | --- | --- | --- |
-| F11 | `workload_timeline.go` | `workload-timeline.tsx` | `workload-timeline.browser.mjs` · M5-F11 |
-| F18 | `config_consumers.go`, `config_rollout.go` | `config-consumers.tsx` | `config-consumers.browser.mjs` · M5-F18 |
-| F12 | `route_diagnosis.go`, `route_probe.go` | `route-diagnosis.tsx` | `route-diagnosis.browser.mjs` · M5-F12 |
+| F11 | `workload_timeline.go` | `workload-timeline.tsx` | `application-intelligence.browser.mjs` · M5-F11 |
+| F18 | `config_consumers.go`, `config_rollout.go` | `config-consumers.tsx` | `application-intelligence.browser.mjs` · M5-F18 |
+| F12 | `route_diagnosis.go`, `route_probe.go` | `route-diagnosis.tsx` | `application-intelligence.browser.mjs` · M5-F12 |
 
 ## F11 · Application health and change timeline
 
@@ -42,9 +42,9 @@ Select a Deployment from Workloads or Alerts. Preserve its namespace, original f
 
 **Contract.** `GET N/operations/timeline?kind=Deployment&name=fieldnotes&uid=…&window=1h` returns health, source coverage and ordered observations. Each observation has a stable ID, target reference, source, occurrence time if known, observed time, safe summary, optional field changes and authorized links. Offer 15m, 1h and 24h. Default to 50 rows. Only compare values from retained revisions or recorded changes. Keep raw logs behind their own authorization.
 
-- [ ] **F11-A** Write `TestTimelineOrder` with duplicate events and two rollouts. Implement `mergeTimeline(rows []timelineObservation) []timelineObservation` with source-specific deduplication and stable time/ID ordering. Resolve live ownership through `application_trace.go` and `ops_rollouts_detail.go`.
-- [ ] **F11-B** Add the timeline handler with bounded per-source reads, UID-bound continuation and an allowlist of image, replica, port and reference changes. Link relevant Git revision, Flux observation, certificate, claim, incident and Pod logs without inferring missing history. Cover replacement with `TestTimelineReplacement`.
-- [ ] **F11-C** Add current health, the first failed relationship, change comparison and separate evidence for subsequent recovery. Link to the existing owner-specific rollback review. Cover missing sources with `TestTimelinePartial`. Refresh after repair without losing the selected interval.
+- [x] **F11-A** Write `TestTimelineOrder` with duplicate events and two rollouts. Implement `mergeTimeline(rows []timelineObservation) []timelineObservation` with source-specific deduplication and stable time/ID ordering. Resolve live ownership through `application_trace.go` and `ops_rollouts_detail.go`.
+- [x] **F11-B** Add the timeline handler with bounded per-source reads, UID-bound continuation and an allowlist of image, replica, port and reference changes. Link relevant Git revision, Flux observation, certificate, claim, incident and Pod logs without inferring missing history. Cover replacement with `TestTimelineReplacement`.
+- [x] **F11-C** Add current health, the first failed relationship, change comparison and separate evidence for subsequent recovery. Link to the existing owner-specific rollback review. Cover missing sources with `TestTimelinePartial`. Refresh after repair without losing the selected interval.
 
 | Case | Acceptance criteria | Required evidence |
 | --- | --- | --- |
@@ -60,9 +60,9 @@ Select a Deployment from Workloads or Alerts. Preserve its namespace, original f
 
 **Contract.** `GET N/operations/config-consumers?kind=Secret&name=db` returns consumer references, reference type, required/optional state, evidence of presence and suggested refresh action. Return missing only on definitive authorized absence. `POST N/operations/config-rollouts/{review,apply}` takes the changed reference and selected eligible controllers. Return one result per consumer. Keep values entirely outside the rollout request and receipt.
 
-- [ ] **F18-A** Write `TestConfigConsumers` then implement `collectConfigRefs(spec corev1.PodSpec) []configUse` for env, envFrom, volume, projected, subPath, init and pull references. Deduplicate owned Pods by controller UID while keeping distinct uses. Include CronJob templates and controllers with zero replicas.
-- [ ] **F18-B** Add dependency review before edit/delete. Show missing, optional, unknown and possibly unused separately. Implement opt-in comparisons for explicitly retained, non-sensitive ConfigMap revisions only. Link approved external secret-manager references to their owner. Test `TestConfigVisibility`.
-- [ ] **F18-C** After a confirmed edit, offer a separate rolling restart for eligible controllers. Show future Jobs, mount refresh, application reload and manual actions separately. Record progress by configuration revision and controller UID. Test `TestConfigResume`.
+- [x] **F18-A** Write `TestConfigConsumers` then implement `collectConfigRefs(spec corev1.PodSpec) []configUse` for env, envFrom, volume, projected, subPath, init and pull references. Deduplicate owned Pods by controller UID while keeping distinct uses. Include CronJob templates and controllers with zero replicas.
+- [x] **F18-B** Add dependency review before edit/delete. Show missing, optional, unknown and possibly unused separately. Implement opt-in comparisons for explicitly retained, non-sensitive ConfigMap revisions only. Link approved external secret-manager references to their owner. Test `TestConfigVisibility`.
+- [x] **F18-C** After a confirmed edit, offer a separate rolling restart for eligible controllers. Show future Jobs, mount refresh, application reload and manual actions separately. Record progress by configuration revision and controller UID. Test `TestConfigResume`.
 
 | Case | Acceptance criteria | Required evidence |
 | --- | --- | --- |
@@ -78,9 +78,9 @@ Select a Deployment from Workloads or Alerts. Preserve its namespace, original f
 
 **Contract.** `GET N/operations/route-diagnosis?kind=Ingress&name=shop&uid=…` returns separate paths by host, path, port and protocol. `POST N/operations/route-checks` takes a signed route selection and configured vantage ID. Return hop, source, timestamp, elapsed milliseconds, bounded HTTP status or error class and observed/inferred/unknown state. Exclude response bodies. Recheck target identity and permission before testing.
 
-- [ ] **F12-A** Add `TestRouteEvidence` then derive DNS expectations, load balancer allocation, Ingress class and rules, TLS references, Service ports, endpoint readiness and policy evidence from `application_trace_network.go`. Keep unobserved listeners and ambiguous policy evaluation unknown.
-- [ ] **F12-B** Implement `checkRoute(ctx context.Context, target approvedRoute) (routeResult, error)` using an approved internal origin or optional trusted external observer. Validate destination against configured policy and fresh resolution, fix the connection to an approved address and preserve hostname verification. Limit to three attempts, five seconds each. Reject caller-supplied URLs, redirects and credential forwarding. Test `TestRouteCheckScope`.
-- [ ] **F12-C** Render separate internal and external results, show the earliest confirmed failure and link to the existing Service, Ingress or Git review. Require an explicit retest after correction. Add `TestRouteRecheck`.
+- [x] **F12-A** Add `TestRouteEvidence` then derive DNS expectations, load balancer allocation, Ingress class and rules, TLS references, Service ports, endpoint readiness and policy evidence from `application_trace_network.go`. Keep unobserved listeners and ambiguous policy evaluation unknown.
+- [x] **F12-B** Implement `checkRoute(ctx context.Context, target approvedRoute) (routeResult, error)` using an approved internal origin or optional trusted external observer. Validate destination against configured policy and fresh resolution, fix the connection to an approved address and preserve hostname verification. Limit to three attempts, five seconds each. Reject caller-supplied URLs, redirects and credential forwarding. Test `TestRouteCheckScope`.
+- [x] **F12-C** Render separate internal and external results, show the earliest confirmed failure and link to the existing Service, Ingress or Git review. Require an explicit retest after correction. Add `TestRouteRecheck`.
 
 | Case | Acceptance criteria | Required evidence |
 | --- | --- | --- |
@@ -92,13 +92,13 @@ Select a Deployment from Workloads or Alerts. Preserve its namespace, original f
 
 ## Integrated acceptance
 
-- [ ] Run the focused selection below before and after implementation. Check for each named test in the verbose output. A zero-test run fails this check.
+- [x] Run the focused selection below before and after implementation. Check for each named test in the verbose output. A zero-test run fails this check.
 
 ```sh
 go test -race -count=1 -v ./internal/app -run '^Test(Timeline|ConfigConsumers|ConfigVisibility|ConfigResume|RouteEvidence|RouteCheckScope|RouteRecheck)'
 (cd web && mise exec -- node --test --test-name-pattern='M5-F' tests/browser.test.mjs)
 ```
 
-- [ ] Run the [shared verification suite](../../development/roadmap.md#verification-for-every-feature) on one integrated revision. Record each case and environment in `docs/evidence/application-intelligence.md`. Include full, restricted and provider-free configurations, costs, failure recovery and fixture cleanup.
-- [ ] Change a disposable port configuration, follow the incident to the consumer and failed route, restore through its owner and verify the response from both locations. Keep external verification pending if only the internal path ran.
-- [ ] Review the final diff and commit the qualification record, operator guidance and handoff with any remaining exclusions.
+- [x] Run the [shared verification suite](../../development/roadmap.md#verification-for-every-feature) on one integrated revision. Record each case and environment in `docs/evidence/application-intelligence.md`. Include full, restricted and provider-free configurations, costs, failure recovery and fixture cleanup.
+- [x] Change a disposable port configuration, follow the incident to the consumer and failed route, restore through its owner and verify the response from both locations. Keep external verification pending if only the internal path ran.
+- [x] Review the final diff and commit the qualification record, operator guidance and handoff with any remaining exclusions.

@@ -47,7 +47,7 @@ The synthetic root is the `fieldnotes-api` Deployment (short UID `7b1d2a`). Fiel
 
 For implementation, bind an observation to installation ID, namespace UID, group, version, kind, name and resource UID. Preserve resourceVersion as opaque revision evidence. Carry a stable source event ID, source, occurrence and observation times, permitted summary, evidence links and coverage per source. A missing occurrence time stays unknown. Join actual owners by UID. Never carry a list position, a matching name or a client-supplied Secret version into a write review. Restarting depends on a newly authorized review against current controller and configuration identities. Confirm readiness and client reachability independently.
 
-The prototype keeps a fixed fixture in memory. These requirements describe the future server contract. No Kubernetes call, persistent write, actual authentication, credential access, DNS request or external probe occurs. The remaining F11, F12 and F18 production acceptance cases stay pending.
+The prototype keeps a fixed fixture in memory. No Kubernetes call, persistent write, actual authentication, credential access, DNS request or external probe occurs. See the [implementation evidence](../../evidence/application-intelligence.md) for separate production code checks.
 
 ## Rendered critique and retest
 

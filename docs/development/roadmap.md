@@ -1,6 +1,6 @@
 # K3s management roadmap
 
-**28 December 2026 · Planning baseline [`fb97392`](https://github.com/zoom-jaredallen/cluster-desk/commit/fb973923ff03e8c58a79fad6ce33d18dfc400dc4).** Milestones 1–4 are integrated on main. Milestones 5–8 are proposed. Begin with a read-only explanation of a failed Deployment in Milestone 5. The plan assigns no release number or deployment date.
+**28 December 2026 · Planning baseline [`fb97392`](https://github.com/zoom-jaredallen/cluster-desk/commit/fb973923ff03e8c58a79fad6ce33d18dfc400dc4).** Milestones 1–4 are integrated on main. Milestone 5 is implemented on the local feature branch. See its [acceptance evidence](../evidence/application-intelligence.md) and [operator guide](../application-intelligence.md). Milestones 6–8 remain planned. The plan assigns no release number or deployment date.
 
 ## Next four milestones
 
@@ -33,14 +33,14 @@ The [original plan](../superpowers/plans/2026-12-26-cluster-desk-roadmap.md) rec
 
 | Before claiming support | Required evidence |
 | --- | --- |
-| External diagnosis in F12 | Test a client outside the cluster against DNS, HTTPS, Ingress, NodePort and an allocated LoadBalancer. Record each route separately. A Service proxy covers a different path. |
+| External diagnosis in F12 | An [independent client on an isolated network](../evidence/application-intelligence.md#isolated-k3s) verified DNS, HTTPS, Ingress, NodePort and an allocated K3s ServiceLB address. Repeat from the intended client network before claiming Internet or cloud-provider reachability. |
 | Managed updates in F15, F17 and F20 | Use an authorized disposable repository, human review and live Flux. Record the PR, merged revision, reconciliation, actual image and reverse change. Existing file-remote tests cover only part of this chain. |
 | Namespace setup in F17 and F20 | Repeat enabled and restricted F7/F10 checks on the intended installation, including persistent receipts. Preserve its settings after testing. [Pi5 endurance](../candidate-qualification.md#milestone-4-on-pi5) ran with optional administration restricted. |
 | Wider promotion | Recheck the five regression fixes after RC98. Track [review items 6–10](rc98-post-release-review.md) separately, including paired chart/image delivery, extension identity, S3 and storage allocation costs and portable endurance checks. |
 
 ## Shared delivery rules
 
-The four plans share this implementation and acceptance contract. All case IDs start pending. Record each as passed, failed, blocked or untested with the candidate SHA, environment, commands, observed result, redacted evidence, remaining gap and cleanup in `docs/evidence/` using the plan filename without its date. Mark fixture, native, isolated K3s and actual provider results separately.
+The four plans share this implementation and acceptance contract. Each case starts pending until its evidence is recorded. Record each as passed, failed, blocked or untested with the candidate SHA, environment, commands, observed result, redacted evidence, remaining gap and cleanup in `docs/evidence/` using the plan filename without its date. Mark fixture, native, isolated K3s and actual provider results separately.
 
 ### Ownership and execution
 
