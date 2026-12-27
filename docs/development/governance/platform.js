@@ -26,7 +26,8 @@
     inspector:["B","Resource inspector","Select a Widget without losing the list. Switch namespaces to compare policies in place."],
     setup:["C","Guided setup","Create a namespace in stages. Return to the last verified step if a change fails."],
   };
-  const split = view==="inspector", guided = view==="setup";
+  const impact = view==="impact";
+  const split = impact || view==="inspector", guided = view==="setup";
   const esc = s => s.replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll('"',"&quot;");
   const action = (a,g,t,cls="")=>btn(a,icon(g)+t,cls);
   const label = (g,t)=>`<h2>${icon(g,18)} ${t}</h2>`;
@@ -39,6 +40,7 @@
     app.innerHTML=`<header class="galleryBar">${brand}${theme()}</header>
     <main class="gallery"><h1>Platform administration</h1>
     <p>Milestone 4 · Three ways to inspect custom resources and set namespace limits. All changes stay in this tab.</p>
+    <a href="impact.html${suffix()}">Open the revised design · Namespace changes</a>
     <div class="previews">${Object.entries(designs).map(([key,[letter,name,desc]])=>`
       <a href="${key}.html${suffix()}"><div class="preview" aria-hidden="true">
       <iframe tabindex="-1" inert title="${name} preview" src="${key}.html${suffix()}"></iframe></div>
@@ -57,11 +59,11 @@
 
   let screen, ns, draft, records, selection, query, page, version, outage, replaced, removed, conditionAccess, scenario, filter, error;
   function reset(){
-    screen=split?"details":guided?"create":"policy";
-    ns="sandbox"; records={sandbox:{}, "relay-git":{}, "kube-system":{}};
+    screen=impact?"policy":split?"details":guided?"create":"policy";
+    ns="sandbox"; records={sandbox:{uid:"ns-214"}, "relay-git":{uid:"ns-215"}, "kube-system":{uid:"ns-216"}};
     draft="relay-dev"; scenario="interrupt"; filter=""; error="";
     outage=true; removed=false; replaced=false; conditionAccess=true;
-    clearSelection(); if(split && innerWidth>930)selection=3;else if(split)screen="instances";
+    clearSelection(); if(!impact&&split){if(innerWidth>930)selection=3;else screen="instances";}
   }
   function clearSelection(){ selection=null; query=""; page=1; version="v1"; }
   const exploring=()=>["definitions","instances","details"].includes(screen);
@@ -70,7 +72,7 @@
   const current=()=>records[ns];
   const isGit=()=>ns==="relay-git";
   const owner=name=>name==="relay-git"?"Flux":name==="kube-system"?"Protected":"Cluster Desk";
-  const taskTitle=()=>exploring()?"Resources":"Namespaces";
+  const taskTitle=()=>!impact&&exploring()?"Resources":"Namespaces";
   const selected=(a,g,t,active)=>`<button data-do="${a}" ${active?'aria-current="page"':""}>${icon(g)}${t}</button>`;
   function navigation(){
     const groups={
@@ -93,9 +95,9 @@
       ${taskTitle()} ${icon("ChevronRight",13)} <b>${creating()?"Create with profile":screen==="directory"?"All":ns}</b></div></div>
       <div class="tools"><button data-do="find" class="search" aria-label="Search">${icon("Search")}<span>Search</span><kbd>⌘ K</kbd></button>
       ${tool("theme",dark?"Moon":"Monitor",dark?"Light mode":"Dark mode")}
-      ${btn("scope","<span>"+(creating()||screen==="directory"?"All namespaces":ns)+"</span>"+icon("ChevronDown",14),"scope")}
+      ${btn("scope","<span>"+(creating()||screen==="directory"?(impact?"Cluster":"All namespaces"):ns)+"</span>"+icon("ChevronDown",14),"scope")}
       ${tool("refresh","RefreshCw","Refresh observations")}
-      ${btn("events","Offline events","mobile")}</div></header>`;
+      ${impact?tool("events","Ellipsis","Offline events","mobile"):btn("events","Offline events","mobile")}</div></header>`;
   }
   function heading(g,title,sub,badge="",commands=""){
     return `<div class="line heading"><div class="identity">${icon(g,46)}<div><div class="line"><h1>${title}</h1>${badge}</div><p>${sub}</p></div></div>
@@ -127,7 +129,7 @@
   const metrics=["CPU requests","Memory requests","Storage requests","Load balancers","Default CPU request","Default memory request"];
   const initial=["1 CPU","2 GiB","10 GiB","1","50m","64 MiB"];
   const used=["650m","1.2 GiB","6 GiB","0"];
-  function proposed(){return values.map((v,i)=>i===2?(creating()?esc(storage):current().storage||"20")+" GiB":v)}
+  function proposed(){return values.map((v,i)=>i===3&&!creating()&&current().keepBalancer?"1":i===2?(creating()?esc(storage):current().storage||"20")+" GiB":v)}
   let storage="20";
   function actual(){
     const r=current();
@@ -155,14 +157,15 @@
   }
   function create(){
     const confirm=screen==="confirm";
-    const form=panel(`${label("Layers",confirm?"Review namespace creation":"Create with profile")}
-      ${confirm?`<dl>${pair("Cluster","Cedar lab")}${pair("Namespace",esc(draft))}${pair("Profile",profileName())}</dl>
+    const form=panel(`${confirm&&impact?"<h1>Review namespace creation</h1>":label("Layers",confirm?"Review namespace creation":"Create with profile")}
+      ${confirm?`<dl>${pair("Cluster","Cedar lab")}${pair("Namespace",esc(draft))}${pair("Profile",profileName())}${impact?pair("Storage request limit",storage+" GiB"):""}</dl>
       ${notice("Create the namespace only","Permissions and admission checks run after creation. You’ll review policies separately.","","")}`:
       `<div class="inputs">${field("name","Namespace name",draft)}
       <label>Profile<select id="profile"><option>Development v3</option><option ${only?'selected':''}>Development · quota only</option></select></label>
       ${field("storage","Storage requests (GiB)",storage)}</div><p id="validation" role="alert" class="error">${error}</p>
       <p>No access is granted. The proposed quota blocks new LoadBalancer Services.</p>`}
-      ${actions(btn("directory","Cancel"),confirm?btn("create","Back"):"",confirm?primary("commit","Create namespace"):primary("confirm","Review namespace"))}`,"form");
+      ${actions(confirm&&impact?"":btn("directory","Cancel"),confirm?btn("create","Back"):"",confirm?primary("commit",impact?"Create namespace only":"Create namespace"):primary("confirm","Review namespace"))}`,"form");
+    if(impact&&confirm)return `<div class="commitOnly">${form}</div>`;
     return heading("Layers",guided?"Namespace setup":"New namespace","Cedar lab · "+(confirm?"Confirm creation":"Choose a profile"))+
       (guided?track(0):"")+`<div class="columns build">${form}
       ${panel(`<div class="line">${label("SlidersHorizontal",profileName())}${status("Preview","info")}</div>
@@ -226,6 +229,14 @@
     const n=selection;
     if(!n)return info();
     const known=conditionAccess&&n%5!==0;
+    if(impact){
+      const elapsed=replaced&&n===replacedId?"1 min":"18 min";
+      return panel(`<div class="line"><h2>${widget(n)}</h2>${condition(n)}</div>
+        <p>${known?"Last transition · "+elapsed+" ago":"Readiness is unknown. Only metadata is available."}</p>
+        <dl>${pair("API group","garden.example.test")}${pair("Version",version)}${pair("Age",age(n))}
+        ${pair("UID",`<code>w-${n}-${replaced&&n===replacedId?"e19b":"ab81"}</code>`)}</dl>
+        ${actions(btn("instances",'<span class="wideClose">Close details</span><span class="phoneBack">Back to instances</span>'))}`,"detail");
+    }
     return panel(`<div class="line"><h2>${widget(n)}</h2>${condition(n)}</div><p>Widget · ${ns} · ${version}</p>
       <dl>${pair("API group","garden.example.test")}${pair("Age",age(n))}${pair("UID",`<code>w-${n}-${replaced&&n===replacedId?"e19b":"ab81"}</code>`)}</dl>
       <h3>${icon("Activity")} Conditions</h3>${known?`<dl>${pair("Ready",n%7===3?"False":"True")}${pair("Last transition",replaced&&n===replacedId?"1 min ago":"18 min ago")}</dl>`:
@@ -291,7 +302,7 @@ spec:
     requests.cpu: "2"
     requests.memory: 4Gi
     requests.storage: ${current().storage||20}Gi
-    services.loadbalancers: "0"
+    services.loadbalancers: "${current().keepBalancer?1:0}"
 ---
 apiVersion: v1
 kind: LimitRange
@@ -309,11 +320,15 @@ spec:
   function render(focus="",message=""){
     document.documentElement.classList.toggle("vm-dark",dark);
     if(view==="index"){document.title="Platform administration · Cluster Desk";gallery();if(focus)app.querySelector("button").focus();return}
-    const [letter,name]=designs[view];
+    const [letter,name]=impact?["D","Namespace changes"]:designs[view];
     document.title=target()+" · "+name+" · Cluster Desk";
     app.classList.toggle("collapsed",collapsed);
     app.innerHTML=`<aside class="rail">${brand}${navigation()}</aside><div class="page">${topbar()}
-      <main tabindex="-1">${screen==="directory"?"":context()}${creating()?create():screen==="directory"?directory():exploring()?resources():policy()}</main>
+      <main tabindex="-1">${impact ? globalThis.impactWorkspace({
+          ns, r:current(), owner:owner(ns), screen, profile:profileName(), before:actual(), after:proposed(),
+          used, activeResource:exploring(), selection, error, outage, icon, btn, link, primary,
+          action, tool, selected, status, heading, notice, instances, detail, info, compare, create, directory, pair
+        }) : (screen==="directory"?"":context())+(creating()?create():screen==="directory"?directory():exploring()?resources():policy())}</main>
       <footer>${action("tasks","ListChecks","Recent tasks · "+Object.values(records).filter(r=>r.stage).length,"recent")}
       <span>${letter} · ${name}</span>${btn("events","Offline events"+icon("ChevronUp"),"eventMenu")}
       ${tool("reset","RotateCcw","Reset study")}${comparisonLink()}</footer></div>`;
@@ -369,7 +384,15 @@ spec:
       case "task":ns=arg;clearSelection();screen="receipt";break;
       case "choose":ns=arg;clearSelection();screen=exploring()?"instances":"policy";break;
       case "widgets":ns="sandbox";clearSelection();screen="instances";break;
-      case "directory":case "policy":case "definitions":case "receipt":case "create":case "review":case "resume":screen=cmd;break;
+      case "facts":return modal(ns,`<dl>${pair("Cluster","Cedar lab")}${pair("Namespace",ns)}${pair("UID",r.uid)}${pair("Managed by",owner(ns))}${pair("Storage class","local-path")}${pair("Registry","No assignment")}</dl>`);
+      case "explore":screen=selection?"details":"instances";break;
+      case "balancer":return modal("Load balancers in "+ns,`<p>The profile blocks new LoadBalancer Services. Existing Services keep running.</p>
+        <label>Proposed limit<select id="lb"><option value="0">0 · Block new services</option><option value="1" ${r.keepBalancer?"selected":""}>1 · Allow one service</option></select></label>
+        ${actions(btn("close","Cancel"),primary("setBalancer","Update comparison"))}`);
+      case "setBalancer":r.keepBalancer=dialog.querySelector("#lb").value==="1";focus="balancer";break;
+      case "cancelPlan":delete r.keepBalancer;r.storage=r.originalStorage;screen="directory";break;
+      case "definitions":screen=impact&&selection?"details":"definitions";break;
+      case "directory":case "policy":case "receipt":case "create":case "review":case "resume":screen=cmd;break;
       case "confirm":
         if(!/^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$/.test(draft))error="Use 1–63 lowercase letters, digits or internal hyphens.";
         else if(Object.hasOwn(records,draft))error="This namespace already exists. Choose another name.";
@@ -377,13 +400,13 @@ spec:
         if(error){render();app.querySelector(error.startsWith("Enter")?"#storage":"#name").focus();return}
         screen="confirm";break;
       case "commit":
-        ns=draft;clearSelection();records[ns]={fresh:true,uid:"ns-"+(215+Object.keys(records).length),storage,only,stage:scenario==="deny"?"denied":"created"};
+        ns=draft;clearSelection();records[ns]={fresh:true,originalStorage:storage,uid:"ns-"+(215+Object.keys(records).length),storage,only,stage:scenario==="deny"?"denied":"created"};
         draft="";storage="20";only=false;screen=scenario==="deny"?"receipt":"policy";break;
       case "recheck":if(scenario!=="deny"){r.stage="created";screen="policy"}else msg="Policy access still denied";break;
       case "override":
         if(r.stage&&r.stage!=="created"||ns==="kube-system")return modal("Profile settings","<p>Overrides are locked for this namespace or setup record.</p>");
         return modal(profileName()+" · "+ns,field("amount","Storage requests (GiB)",r.storage||"20")+'<p class="error" role="alert"></p>'+actions(btn("close","Cancel"),primary("save","Update comparison")));
-      case "save":screen="policy";break;
+      case "save":screen="policy";if(impact)focus="override";break;
       case "apply":
         r.uid??="ns-214";
         if(scenario==="interrupt")r.stage="unknown";
