@@ -24,10 +24,13 @@ const rolloutTestRollback = `{"operation":"rollback","targetUid":"deployment-one
 func TestRolloutReviewAndLegacyBypass(t *testing.T) {
 	fixture := newRolloutFixture(t)
 	legacyReview := fixture.request("GET", strings.TrimSuffix(rolloutTestLegacy, "/actions"), "caller", "", 200)
+	if !strings.Contains(legacyReview["reason"].(string), "ownership is unknown") {
+		t.Fatal("missing autoscaler access must leave scaling unverified")
+	}
 	for _, verb := range []string{"rollback", "restart"} {
 		for _, action := range legacyReview["actions"].([]any) {
-			if action == verb {
-				t.Fatalf("legacy workload review advertised %s", verb)
+			if action == verb || action == "scale" {
+				t.Fatalf("legacy workload review advertised %s", action)
 			}
 		}
 		legacy := fmt.Sprintf(`{"action":%q,"confirmName":"web","uid":"deployment-one","resourceVersion":"10","revisionUID":"old-replica@1"}`, verb)
@@ -228,6 +231,8 @@ func (f *rolloutFixture) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	const apps = "/apis/apps/v1/namespaces/lab/"
 	switch r.URL.Path {
+	case "/apis/autoscaling/v2":
+		rolloutFixtureError(w, 403, "Forbidden")
 	case "/apis/authorization.k8s.io/v1/selfsubjectaccessreviews":
 		fmt.Fprintf(w, `{"status":{"allowed":%t}}`, !f.denied)
 	case apps + "deployments/web":
