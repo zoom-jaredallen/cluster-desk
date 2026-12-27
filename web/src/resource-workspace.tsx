@@ -1,8 +1,12 @@
 import { capacityLink, traceLink } from "./operation-links";
 import { HostUsage } from "./host-usage";
-import { useLayoutEffect, useRef } from "react";
+import { lazy, Suspense, useLayoutEffect, useRef, useState } from "react";
+import type { DeploymentSection } from "./deployment-workspace";
 import {
   ArrowRight,
+  GitPullRequest,
+  Globe,
+  SlidersHorizontal,
   Wrench,
   Activity,
   ScrollText,
@@ -29,6 +33,8 @@ import { WorkloadActions } from "./workloads";
 import { PodLogs } from "./pod-logs";
 import { FluxMark } from "./git-vm";
 import "./resource-workspace.css";
+
+const DeploymentWorkspace = lazy(() => import("./deployment-workspace"));
 
 function Guests({ rows, namespace }: { rows: VM[]; namespace: string }) {
   return rows.length ? (
@@ -99,12 +105,21 @@ export function ResourceWorkspace({
   diskDone,
   workloadDone,
 }: Props) {
+  const [section, open] = useState<DeploymentSection>();
   const title = useRef<HTMLHeadingElement>(null);
   useLayoutEffect(() => {
     title.current?.focus({ preventScroll: true });
     window.scrollTo(0, 0);
-  }, []);
+  }, [section]);
   if (e.type === "vms") return null;
+  const deployment = page === "workloads" && operationsEnabled && e.type === "module" &&
+    e.item.kind === "Deployment" && e.item.uid ? { ...e.item, uid: e.item.uid } : undefined;
+  if (deployment && section) return (
+    <Suspense fallback={<p role="status">Opening Deployment…</p>}>
+      <DeploymentWorkspace item={deployment} initial={section} writable={admin && writable}
+        close={() => open(undefined)} />
+    </Suspense>
+  );
   const d = e.item;
   const users =
     e.type === "disks"
@@ -167,6 +182,17 @@ export function ResourceWorkspace({
           </ResourceContext>
         </div>
         <div className="page-actions">
+          {deployment && <>
+            {admin && writable && <button onClick={() => open("Image")}>
+              <GitPullRequest size={16} aria-hidden="true" /> Propose change in Git
+            </button>}
+            <button onClick={() => open("Scaling")}>
+              <SlidersHorizontal size={16} aria-hidden="true" /> Autoscaling
+            </button>
+            <button onClick={() => open("Network")}>
+              <Globe size={16} aria-hidden="true" /> Network
+            </button>
+          </>}
           {e.type === "disks" &&
           writable &&
           guestsEnabled &&

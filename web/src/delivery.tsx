@@ -398,7 +398,7 @@ function HelmObservation({
   );
 }
 
-function Overview({ detail }: { detail: DeliveryDetail }) {
+function Overview({ detail, writable }: { detail: DeliveryDetail; writable: boolean }) {
   const { item } = detail;
   const isDeployment =
     item.kind === "Kustomization" || item.kind === "HelmRelease";
@@ -506,6 +506,11 @@ function Overview({ detail }: { detail: DeliveryDetail }) {
       {isDeployment && !detail.remote && (
         <nav className="delivery-related" aria-label="Related workspaces">
           <a href={driftLink(item)}>Inspect drift</a>
+          {writable && item.kind === "Kustomization" && (
+            <a href={"#/workloads?" + new URLSearchParams({ namespace: workloadNamespace, kind: "Deployment" })}>
+              Select a Deployment for a Git proposal
+            </a>
+          )}
           <a href={"#/rollouts?" + workloadQuery}>Rollout recovery</a>
           <a href={"#/logs?" + workloadQuery}>Workload logs</a>
           <span className="hint">
@@ -561,7 +566,7 @@ function Detail({
         </p>
       ) : (
         <div className="delivery-detail" aria-busy={result.busy}>
-          <Overview detail={detail} />
+          <Overview detail={detail} writable={writable} />
           <Reconciliation detail={detail} />
           {detail.helm && <HelmObservation helm={detail.helm} />}
           {review && writable && (
