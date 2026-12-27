@@ -1856,6 +1856,9 @@ export type IngressOptions = {
 
 export type IngressCreate = {
   serviceUID?: string;
+  deploymentName?: string;
+  deploymentUID?: string;
+  serviceVersion?: string;
   releaseUID?: string;
   name: string;
   className: string;

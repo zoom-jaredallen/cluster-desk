@@ -248,3 +248,77 @@ func TestIngressRejectsReplacedLauncherServiceBeforeReview(t *testing.T) {
 	in.ServiceUID = "svc"
 	f.review("POST", ingressTestBase, in)
 }
+
+const ingressDeploymentPath = "/apis/apps/v1/namespaces/lab/deployments/site"
+const ingressDeploymentJSON = `{"metadata":{"name":"site","namespace":"lab","uid":"dep","resourceVersion":"8"},"spec":{"selector":{"matchLabels":{"app":"web"}},"template":{"metadata":{"labels":{"app":"web","tier":"frontend"}}}}}`
+
+func workloadIngressCreate() client.IngressCreate {
+	in := ingressTestCreate()
+	in.ServiceUID, in.ServiceVersion = "svc", "4"
+	in.DeploymentName, in.DeploymentUID = "site", "dep"
+	return in
+}
+
+func TestIngressWorkloadBinding(t *testing.T) {
+	f := newIngressFixture(t)
+	f.data[ingressDeploymentPath] = ingressDeploymentJSON
+	in := workloadIngressCreate()
+	review := f.review("POST", ingressTestBase, in)
+	in.Token, in.Expires, in.ConfirmName = review.Token, &review.Expires, in.Name
+	detached := in
+	detached.DeploymentName, detached.DeploymentUID, detached.ServiceVersion = "", "", ""
+	f.request("POST", ingressTestBase, "alice", detached, 409)
+	f.data[ingressDeploymentPath] = strings.Replace(ingressDeploymentJSON, `"resourceVersion":"8"`, `"resourceVersion":"9"`, 1)
+	f.request("POST", ingressTestBase, "alice", in, 409)
+	f.data[ingressDeploymentPath] = ingressDeploymentJSON
+	f.onDryRun = func() {
+		f.data[ingressDeploymentPath] = strings.Replace(ingressDeploymentJSON, `"uid":"dep"`, `"uid":"new"`, 1)
+	}
+	f.request("POST", ingressTestBase, "alice", in, 409)
+	if !slices.Equal(f.writes, []string{"All", "All"}) {
+		t.Fatalf("stale workload must never be applied: %v", f.writes)
+	}
+	f.data[ingressDeploymentPath], f.onDryRun = ingressDeploymentJSON, nil
+	if !f.review("POST", ingressTestBase, in).Applied {
+		t.Fatal("unchanged workload should be applied")
+	}
+}
+
+func TestIngressWorkloadRejectsStaleReview(t *testing.T) {
+	f := newIngressFixture(t)
+	in := workloadIngressCreate()
+	for _, field := range []*string{&in.ServiceUID, &in.ServiceVersion, &in.DeploymentName, &in.DeploymentUID} {
+		value := *field
+		*field = ""
+		f.request("POST", ingressTestBase, "alice", in, 400)
+		*field = value
+	}
+	if len(f.reads) != 0 {
+		t.Fatal("incomplete binding reached Kubernetes")
+	}
+	f.data[ingressDeploymentPath] = ingressDeploymentJSON
+	for _, field := range []*string{&in.ServiceUID, &in.ServiceVersion, &in.DeploymentUID} {
+		value := *field
+		*field = "stale"
+		f.request("POST", ingressTestBase, "alice", in, 409)
+		*field = value
+	}
+	f.denied = ingressDeploymentPath
+	f.request("POST", ingressTestBase, "alice", in, 403)
+	f.denied = ""
+	for _, change := range []struct{ from, to string }{
+		{`"namespace":"lab"`, `"namespace":"other"`},
+		{`"name":"site"`, `"name":"other"`},
+		{`"uid":"dep"`, `"uid":"dep","labels":{"kustomize.toolkit.fluxcd.io/name":"apps"}`},
+		{`"uid":"dep"`, `"uid":"dep","annotations":{"helm.cattle.io/chart":"apps"}`},
+		{`"uid":"dep"`, `"uid":"dep","ownerReferences":[{"kind":"Other","name":"owner"}]`},
+		{`"matchLabels":{"app":"web"}`, `"matchLabels":{"app":"other"}`},
+		{`"app":"web"`, `"app":"other"`}, // Only the Service selector now disagrees.
+	} {
+		f.data[ingressDeploymentPath] = strings.ReplaceAll(ingressDeploymentJSON, change.from, change.to)
+		f.request("POST", ingressTestBase, "alice", in, 409)
+	}
+	if len(f.writes) != 0 {
+		t.Fatalf("unexpected dry run: %v", f.writes)
+	}
+}

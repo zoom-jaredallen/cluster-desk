@@ -15,6 +15,7 @@ import (
 	"clusterdesk.local/clusterdesk/internal/kube"
 	netv1 "k8s.io/api/networking/v1"
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/labels"
 	networking "k8s.io/client-go/kubernetes/typed/networking/v1"
 )
 
@@ -49,6 +50,11 @@ func ingressHostMatches(pattern, host string) bool {
 func validateIngress(in client.IngressCreate) error {
 	if !kube.Name(in.Name) || !kube.Name(in.ClassName) || !validServiceName(in.Service) {
 		return kube.E(400, "Specify a valid Ingress name, Ingress class and Service name.")
+	}
+	if in.DeploymentName != "" || in.DeploymentUID != "" || in.ServiceVersion != "" {
+		if !kube.Name(in.DeploymentName) || in.DeploymentUID == "" || in.ServiceUID == "" || in.ServiceVersion == "" {
+			return kube.E(400, "Select a Deployment and a specific Service revision in Workloads.")
+		}
 	}
 	_, domain, dotted := strings.Cut(in.Host, ".")
 	tld := domain[strings.LastIndex(domain, ".")+1:]
@@ -293,6 +299,34 @@ func (s *Server) withdrawIngress(w http.ResponseWriter, r *http.Request, h *http
 	return nil
 }
 
+func (s *Server) ingressDeployment(ctx context.Context, clients *kube.Clients, ns string, in client.IngressCreate, selector map[string]string) (ingressRevision, error) {
+	if !s.Modules.Enabled("workloads") {
+		return ingressRevision{}, kube.E(404, "Workloads disabled.")
+	}
+	apps, err := clients.AppsV1()
+	if err != nil {
+		return ingressRevision{}, err
+	}
+	dep, err := apps.Deployments(ns).Get(ctx, in.DeploymentName, meta.GetOptions{})
+	if err != nil {
+		return ingressRevision{}, kube.SDKError(err)
+	}
+	id := ingressIdentity(dep)
+	if !id.known() || dep.Namespace != ns || dep.Name != in.DeploymentName || id.UID != in.DeploymentUID {
+		return ingressRevision{}, kube.E(409, "Deployment changed. Reopen it from Workloads.")
+	}
+	if externallyManaged(dep.ObjectMeta) || k3sManaged(dep.ObjectMeta) || len(dep.OwnerReferences) != 0 {
+		return ingressRevision{}, kube.E(409, "This Deployment is being deleted or managed elsewhere. Check its source.")
+	}
+	sel := dep.Spec.Selector
+	template := labels.Set(dep.Spec.Template.Labels)
+	if sel == nil || len(sel.MatchLabels) == 0 || len(sel.MatchExpressions) != 0 ||
+		!labels.SelectorFromSet(sel.MatchLabels).Matches(template) || !labels.SelectorFromSet(selector).Matches(template) {
+		return ingressRevision{}, kube.E(409, "The Deployment and Service selectors must match the pod template. Reopen Workloads.")
+	}
+	return id, nil
+}
+
 func (s *Server) resolveIngress(ctx context.Context, clients *kube.Clients, network networking.NetworkingV1Interface, actor, ns string, expires int, in client.IngressCreate) (*netv1.Ingress, string, error) {
 	class, err := network.IngressClasses().Get(ctx, in.ClassName, meta.GetOptions{})
 	if err != nil {
@@ -310,12 +344,19 @@ func (s *Server) resolveIngress(ctx context.Context, clients *kube.Clients, netw
 	if err != nil {
 		return nil, "", kube.SDKError(err)
 	}
-	if in.ServiceUID != "" && string(service.UID) != in.ServiceUID {
+	if (in.ServiceUID != "" && string(service.UID) != in.ServiceUID) || (in.ServiceVersion != "" && service.ResourceVersion != in.ServiceVersion) {
 		return nil, "", kube.E(409, "The backend Service changed. Reopen the app to check access.")
 	}
 	serviceID := ingressIdentity(service)
 	if !serviceID.known() || service.Namespace != ns || service.Name != in.Service || !ingressBackendService(service) || ingressServicePort(service, in.Port, "") == nil {
 		return nil, "", kube.E(422, "Choose an active same-namespace Service with a selector and the selected TCP port.")
+	}
+	var deploymentID ingressRevision
+	if in.DeploymentName != "" {
+		deploymentID, err = s.ingressDeployment(ctx, clients, ns, in, service.Spec.Selector)
+		if err != nil {
+			return nil, "", err
+		}
 	}
 	if err := verifyIngressEndpoints(ctx, clients, service); err != nil {
 		return nil, "", err
@@ -338,7 +379,11 @@ func (s *Server) resolveIngress(ctx context.Context, clients *kube.Clients, netw
 	}
 	intent := in
 	intent.Token, intent.ConfirmName, intent.Expires = "", "", nil
-	token := ingressReviewToken(actor, http.MethodPost, ns, expires, intent, []any{classID, serviceID, binding, want.Spec})
+	identities := []any{classID, serviceID, binding, want.Spec}
+	if in.DeploymentName != "" {
+		identities = append(identities, deploymentID)
+	}
+	token := ingressReviewToken(actor, http.MethodPost, ns, expires, intent, identities)
 	if in.Token != "" && !hmac.Equal([]byte(in.Token), []byte(token)) {
 		return nil, "", kube.E(409, "The Ingress or a dependency changed. Review again.")
 	}

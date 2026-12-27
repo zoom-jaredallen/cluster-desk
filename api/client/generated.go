@@ -1856,20 +1856,23 @@ type IngressOptions struct {
 }
 
 type IngressCreate struct {
-	ServiceUID  string `json:"serviceUID,omitempty"`
-	ReleaseUID  string `json:"releaseUID,omitempty"`
-	Name        string `json:"name"`
-	ClassName   string `json:"className"`
-	Host        string `json:"host"`
-	Path        string `json:"path"`
-	PathType    string `json:"pathType"`
-	Service     string `json:"service"`
-	Port        int    `json:"port"`
-	Certificate string `json:"certificate,omitempty"`
-	Secret      string `json:"secret,omitempty"`
-	ConfirmName string `json:"confirmName,omitempty"`
-	Token       string `json:"token,omitempty"`
-	Expires     *int   `json:"expires,omitempty"`
+	ServiceUID     string `json:"serviceUID,omitempty"`
+	DeploymentName string `json:"deploymentName,omitempty"`
+	DeploymentUID  string `json:"deploymentUID,omitempty"`
+	ServiceVersion string `json:"serviceVersion,omitempty"`
+	ReleaseUID     string `json:"releaseUID,omitempty"`
+	Name           string `json:"name"`
+	ClassName      string `json:"className"`
+	Host           string `json:"host"`
+	Path           string `json:"path"`
+	PathType       string `json:"pathType"`
+	Service        string `json:"service"`
+	Port           int    `json:"port"`
+	Certificate    string `json:"certificate,omitempty"`
+	Secret         string `json:"secret,omitempty"`
+	ConfirmName    string `json:"confirmName,omitempty"`
+	Token          string `json:"token,omitempty"`
+	Expires        *int   `json:"expires,omitempty"`
 }
 
 type IngressWithdraw struct {

@@ -19860,10 +19860,31 @@
           "port"
         ],
         "additionalProperties": false,
+        "dependentRequired": {
+          "deploymentName": ["deploymentUID", "serviceUID", "serviceVersion"],
+          "deploymentUID": ["deploymentName", "serviceUID", "serviceVersion"],
+          "serviceVersion": ["deploymentName", "deploymentUID", "serviceUID"]
+        },
         "properties": {
           "serviceUID": {
             "type": "string",
             "description": "If supplied, require this exact observed backend Service during review and creation."
+          },
+          "deploymentName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 253,
+            "description": "For workload publishing, the same-namespace Deployment selected by the backend Service."
+          },
+          "deploymentUID": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The Deployment UID observed in Workloads."
+          },
+          "serviceVersion": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The backend Service resourceVersion observed in Workloads."
           },
           "releaseUID": {
             "type": "string",
