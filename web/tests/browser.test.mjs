@@ -15440,6 +15440,7 @@ const checkViewport = async page => {
   assert.ok(await fits(), "page fits a 390px viewport");
   // At 200% desktop zoom a 1280 × 900 window has 640 × 450 CSS pixels.
   // Use viewport metrics so media queries follow the effective width.
+  const original = page.viewportSize();
   const session = await page.context().newCDPSession(page);
   try {
     await session.send("Emulation.setDeviceMetricsOverride", {
@@ -15450,7 +15451,12 @@ const checkViewport = async page => {
   } finally {
     await session.send("Emulation.clearDeviceMetricsOverride");
     await session.detach();
-    await page.setViewportSize({width:390,height:844});
+    // CDP resets the real viewport to desktop. Playwright still caches the
+    // phone size, so force a change before restoring the caller's viewport.
+    await page.setViewportSize({ ...original, width: original.width + 1 });
+    await page.setViewportSize(original);
+    await page.waitForFunction(size =>
+      innerWidth === size.width && innerHeight === size.height, original);
   }
 };
 
