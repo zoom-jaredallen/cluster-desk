@@ -94,6 +94,14 @@ func TestManagedProfile(t *testing.T) {
 	if err != nil || len(reopened.list("owner", true)) != 6 {
 		t.Fatal("activity persistence", err)
 	}
+	call("GET", "/api/v1/namespaces/other/workload-publishing/web?uid=uid", "owner", true, 403)
+	call("GET", "/api/v1/namespaces/other/autoscalers?deployment=web", "owner", true, 403)
+	call("GET", "/api/v1/namespaces/lab/workload-proposals/opaque", "owner", true, 403)
+	for _, phase := range []string{"review", "apply"} {
+		call("POST", "/api/v1/namespaces/lab/workload-proposals/"+phase, "owner", true, 403)
+		call("POST", "/api/v1/namespaces/other/autoscalers/"+phase, "owner", true, 403)
+		call("POST", "/api/v1/namespaces/lab/autoscalers/"+phase, "ops", true, 403)
+	}
 	for _, path := range []string{"classes", "volumes"} {
 		call("POST", "/api/v1/storage/"+path+"/change", "owner", true, 403)
 	}

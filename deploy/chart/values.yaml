@@ -232,6 +232,8 @@ gitIntegration:
   repository: ""
   branch: main
   directory: ""
+  # Explicit opt-in. A plain Flux Kustomization root for Deployment drafts.
+  workloadDirectory: ""
   certificate: ""
 
 # Administrator-triggered console upgrades. Separate from the app catalog.
