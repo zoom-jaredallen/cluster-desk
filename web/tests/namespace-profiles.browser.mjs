@@ -65,6 +65,11 @@ export function namespaceProfileTests({ test, assert, fixture, access, base, che
       if (!uid) {
         state.items.push({ ...target, name: namespace, uid: "created" });
         state.record = { ...response, uid: "created", state: "created", message: "Review policies in this namespace." };
+        if (state.denied) {
+          state.record.state = "incomplete";
+          state.record.message = "Request workload enrolment and policy permissions before continuing.";
+          steps[1].state = "blocked";
+        }
         return r.fulfill({ json: state.record });
       }
       for (const step of steps) step.state = "verified";
@@ -169,6 +174,55 @@ export function namespaceProfileTests({ test, assert, fixture, access, base, che
     await page.getByText("Enforced 8 GiB").waitFor();
     assert.equal(state.reviews.at(-1).uid, "replacement");
     assert.equal(state.writes.length, 2);
+  });
+
+  test("namespace-profiles opens a newly created namespace outside workload access and recovers a copied request", async t => {
+    const { page, state } = await setup(t, 390);
+    state.denied = true;
+    await page.route("**/api/v1/session", r => r.fulfill({ json: {
+      mode: "managed", authenticated: true, writable: true, role: "administrator",
+      username: "operator", writeNamespaces: ["sandbox"],
+    } }));
+    await page.goto(base() + "/#/namespaces");
+    await click(page, "Create with profile");
+    await page.getByLabel("Namespace name").fill("relay-dev");
+    await click(page, "Review creation");
+    await click(page, "Create relay-dev");
+    await page.getByText(/Request workload enrolment/).waitFor();
+    assert.match(page.url(), /namespace=relay-dev&uid=created/);
+    assert.equal(await button(page, "Review limits").count(), 0);
+    await page.getByText("Setup request", { exact: true }).click();
+    await page.context().grantPermissions(["clipboard-write", "clipboard-read"]);
+    await click(page, "Copy request ID");
+    await page.getByText("Request ID copied.").waitFor();
+    const id = await page.evaluate(() => navigator.clipboard.readText());
+    assert.equal(id, requestId);
+    const direct = page.url();
+    await page.evaluate(() => sessionStorage.clear());
+    await page.goto(base() + "/#/namespaces");
+    await page.goto(direct);
+    await tab(page, "Activity").click();
+    const field = page.getByLabel("Request ID", { exact: true });
+    await field.fill("../not-an-id");
+    assert.ok(await button(page, "Find setup").isDisabled());
+    await field.fill(id);
+    const expected = state.record;
+    for (const mismatch of [{ namespace: "sandbox" }, { uid: "replacement" }, { requestId: "c".repeat(32) }]) {
+      state.record = { ...expected, ...mismatch };
+      const before = state.reads;
+      await click(page, "Find setup");
+      await page.getByText(/does not match this namespace/).waitFor();
+      assert.equal(state.reads, before + 1);
+      assert.equal(await button(page, "Review limits").count(), 0);
+    }
+    state.record = expected;
+    await field.press("Enter");
+    await page.getByText(/Request workload enrolment/).waitFor();
+    await page.reload();
+    await tab(page, "Activity").click();
+    await page.getByText(/Request workload enrolment/).waitFor();
+    assert.equal(await button(page, "Review limits").count(), 0);
+    assert.equal(state.writes.length, 1);
   });
 
   test("namespace-profiles exports for Git review and keeps protected namespaces read only", async t => {

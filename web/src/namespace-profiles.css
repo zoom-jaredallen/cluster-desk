@@ -156,3 +156,17 @@
   .np-actions button { padding-inline: 9px; }
   .np-defaults summary span { font-size: 12px; }
 }
+.np-request { border-bottom: 1px solid var(--line); }
+.np-request > summary, .np-request > div { padding-inline: 0; }
+.np-request .np-line { margin-top: 10px; }
+.np-request code { user-select: all; }
+.np-find {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 8px;
+  margin-top: 16px;
+}
+.np-find .field { margin: 0; min-width: 0; flex: 0 1 370px; }
+.np-find .field input { margin-bottom: 0; }
+.np-find small { width: 100%; }

@@ -783,6 +783,7 @@ export function Namespaces({
         v ? (
           <NamespaceProfiles key={v.uid} item={v} receiptScope={receiptScope} revision={revision}
             initial={created?.uid === v.uid ? created : undefined} renderResources={renderResources}
+            policyAccess={!allowed || allowed.includes(v.name)}
             created={createdWithProfile} cancel={() => open("")}>
             <Workspace v={v} allowed={allowed} review={setReview} />
           </NamespaceProfiles>

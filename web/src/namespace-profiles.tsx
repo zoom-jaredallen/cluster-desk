@@ -1,4 +1,4 @@
-import { Box, CircleCheck, House, ListChecks, SlidersHorizontal, TriangleAlert } from "lucide-react";
+import { Box, ChevronRight, CircleCheck, House, ListChecks, SlidersHorizontal, TriangleAlert } from "lucide-react";
 import { Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type {
   ManagedItem, NamespaceProfileList, NamespaceSetupRequest as Request, NamespaceSetupResult as Result,
@@ -18,10 +18,11 @@ const base = "/api/v1/namespace-setups/";
 const label = (r: Result) => r.profileId + " " + r.version;
 const receiptKey = (scope: string, name: string) => "namespace-setup/" + scope + "/" + name;
 
+const validReceipt = (id: string) => /^[0-9a-f]{32}$/.test(id);
 function savedReceipt(key: string) {
   try {
     const id = sessionStorage.getItem(key) ?? "";
-    return /^[0-9a-f]{32}$/.test(id) ? id : "";
+    return validReceipt(id) ? id : "";
   } catch { return ""; }
 }
 function saveReceipt(key: string, id: string) {
@@ -64,6 +65,44 @@ function Steps({ result }: { result: Result }) {
   </div>)}</dl>;
 }
 
+function SetupRequest({ id }: { id: string }) {
+  const [message, announce] = useState("");
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(id);
+      announce("Request ID copied.");
+    } catch {
+      announce("Select the request ID and copy it manually.");
+    }
+  }
+  return <details className="np-defaults np-request">
+    <summary><ChevronRight size={16} aria-hidden /><strong>Setup request</strong></summary>
+    <div>
+      <p>Use this ID in Activity to find the setup in another browser tab.</p>
+      <div className="np-line"><code>{id}</code><button onClick={copy}>Copy request ID</button></div>
+      <small role="status">{message}</small>
+    </div>
+  </details>;
+}
+
+function FindSetup({ busy, find }: { busy: boolean; find: (id: string) => void }) {
+  const [value, update] = useState("");
+  const id = value.trim();
+  const valid = validReceipt(id);
+  return <form className="np-find" onSubmit={event => {
+    event.preventDefault();
+    if (!busy && valid) find(id);
+  }}>
+    <label className="field">Request ID
+      <input autoComplete="off" spellCheck={false} maxLength={64} value={value}
+        aria-invalid={!!id && !valid} aria-describedby="np-receipt-hint"
+        onChange={event => update(event.target.value)} />
+    </label>
+    <button disabled={busy || !valid}>Find setup</button>
+    <small id="np-receipt-hint">Paste the 32-character ID from Setup request for this namespace.</small>
+  </form>;
+}
+
 function Activity({ result, busy, check, review, view, canWrite }: {
   result: Result; busy: boolean; check: () => void; review: (request: Request) => void;
   view: () => void; canWrite: boolean;
@@ -82,8 +121,8 @@ function Activity({ result, busy, check, review, view, canWrite }: {
     <p role="status">{result.message}</p>
     <Pair name="Namespace">{result.namespace} · {result.uid || "Identity unconfirmed"}</Pair>
     <Pair name="Profile">{label(result)}</Pair>
-    <Pair name="Request">{result.requestId}</Pair>
     <Steps result={result} />
+    <SetupRequest key={result.requestId} id={result.requestId} />
     <div className="np-actions">
       {restore && <button onClick={() => review(restore)} disabled={busy}>Review rollback</button>}
       <button disabled={busy} onClick={view}>View limits</button>
@@ -95,11 +134,11 @@ function Activity({ result, busy, check, review, view, canWrite }: {
 }
 
 type Props = {
-  item?: ManagedItem; receiptScope: string; revision: number; initial?: Result;
+  item?: ManagedItem; policyAccess?: boolean; receiptScope: string; revision: number; initial?: Result;
   renderResources?: (namespace: string) => ReactNode; children?: ReactNode;
   created: (record: Result) => void; cancel: () => void;
 };
-export function NamespaceProfiles({ item, receiptScope, revision, initial, renderResources, children, created, cancel }: Props) {
+export function NamespaceProfiles({ item, policyAccess = true, receiptScope, revision, initial, renderResources, children, created, cancel }: Props) {
   const [section, select] = useState<Section>(initial ? "Activity" : item ? "Overview" : "Limits");
   const [draftName, setName] = useState("");
   const namespace = item?.name ?? draftName;
@@ -107,6 +146,7 @@ export function NamespaceProfiles({ item, receiptScope, revision, initial, rende
   const key = receiptKey(receiptScope, namespace);
   const [saved, setSaved] = useState(() => initial?.requestId || (item ? savedReceipt(key) : ""));
   const [record, setRecord] = useState<Result | undefined>(initial);
+  const [lookup, setLookup] = useState("");
   const [compare, setCompare] = useState(false);
   const [profileId, setProfileId] = useState("");
   const [overrides, setOverrides] = useState<Record<string, string>>({});
@@ -117,7 +157,8 @@ export function NamespaceProfiles({ item, receiptScope, revision, initial, rende
   const [busy, setBusy] = useState(false);
   const [reload, refresh] = useState(0);
   const active = section === "Limits" || section === "Activity";
-  const allowed = !item || (!!uid && item.status === "Active" && item.owner === "Cluster Desk");
+  const allowed = !item || (policyAccess && !!uid && item.status === "Active" && item.owner === "Cluster Desk");
+  const readId = lookup || (compare && section === "Limits" ? "" : saved);
   const external = item?.owner === "External" || item?.owner === "Flux";
   const editing = section === "Limits" && (!saved || compare) && (allowed || external) && !review;
   const profiles = useData<NamespaceProfileList>(editing ? "/api/v1/namespace-profiles" : "", revision + reload);
@@ -134,6 +175,7 @@ export function NamespaceProfiles({ item, receiptScope, revision, initial, rende
   function go(tab: Section) {
     inFlight.current?.abort();
     setBusy(false);
+    setLookup("");
     select(tab);
     document.getElementById("namespace-" + tab)?.focus();
   }
@@ -142,7 +184,7 @@ export function NamespaceProfiles({ item, receiptScope, revision, initial, rende
   // follow section changes. Confirmations always require an explicit user action.
   useEffect(() => {
     if (!active || review) return;
-    const id = compare && section === "Limits" ? "" : saved;
+    const id = readId;
     if (!id && (!editing || !profile || !uid)) return;
     const controller = new AbortController();
     const { signal } = controller;
@@ -155,13 +197,23 @@ export function NamespaceProfiles({ item, receiptScope, revision, initial, rende
       if (signal.aborted) return;
       if (!id) { setPreview(result); return; }
       if (result.namespace !== namespace || result.requestId !== id || (uid && result.uid !== uid)) {
-        throw new SetupError(409, "Namespace identity changed. Check the replacement.");
+        throw new SetupError(409, lookup ? "This request does not match this namespace and UID." : "Namespace identity changed. Check the replacement.");
+      }
+      if (lookup) {
+        saveReceipt(key, id);
+        setSaved(id);
+        setLookup("");
       }
       fail("");
       if (!item && result.uid) created(result);
       else setRecord(result);
     }).catch(e => {
       if (signal.aborted) return;
+      if (lookup) {
+        setLookup("");
+        fail(e.message);
+        return;
+      }
       if (id) {
         setRecord(undefined);
         if (e instanceof SetupError && e.status === 409) markStale(true);
@@ -175,7 +227,7 @@ export function NamespaceProfiles({ item, receiptScope, revision, initial, rende
         ? "Setup no longer matches this namespace or profile. " + e.message : e.message);
     }).finally(() => { if (!signal.aborted) setBusy(false); });
     return () => { controller.abort(); setBusy(false); };
-  }, [active, section, saved, compare, editing, profile?.id, profile?.version, uid, namespace, revision, reload, review]);
+  }, [active, section, readId, editing, profile?.id, profile?.version, uid, namespace, revision, reload, review]);
 
   async function run(request: Request, apply = false) {
     if (busy || request.namespace !== namespace || request.uid !== uid || (!allowed && !external)) return;
@@ -305,11 +357,20 @@ export function NamespaceProfiles({ item, receiptScope, revision, initial, rende
         </div>
       </LimitSheet>;
     }
+    if (section === "Activity" && item?.owner === "Cluster Desk" && uid) return <section className="panel np-record">
+      <div className="np-line">
+        <h2>No setup recorded in this tab</h2>
+        {allowed && <button onClick={reset}>Compare profile</button>}
+      </div>
+      <FindSetup busy={busy} find={id => { fail(""); setLookup(id); }} />
+    </section>;
     if (!allowed && !external) return <section className="panel np-record">
-      <h2>Read only</h2><p>{item?.reason || "This namespace is outside profile management."}</p>
+      <h2>Read only</h2><p>{item?.reason || (!policyAccess
+        ? "Request workload enrolment and policy permissions before applying a profile."
+        : "This namespace is outside profile management.")}</p>
     </section>;
     if (section === "Activity") return <section className="panel np-record">
-      <h2>No setup recorded in this tab</h2><button onClick={reset}>Compare profile</button>
+      <h2>Managed externally</h2><button onClick={reset}>Compare profile</button>
     </section>;
     if (profiles.error) return <p role="alert">{profiles.error} <button onClick={check}>Retry</button></p>;
     if (!profile || !draft) return <p role="status">{profiles.busy ? "Loading profiles…" : "No approved profiles available."}</p>;
