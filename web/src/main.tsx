@@ -257,6 +257,7 @@ function networkBack(page: "ingresses") {
 }
 const DeskSettings = lazy(() => import("./desk-settings"));
 const descriptions: Partial<Record<Page, string>> = {
+  "custom-resources": "Inspect approved custom resources in one namespace.",
   settings: "Personal preferences and application storage",
   dashboard: "Cluster capacity and resource inventory",
   activity:

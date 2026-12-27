@@ -45,8 +45,8 @@ func ParseCustomResources(value string) ([]CustomResourceRule, error) {
 
 type CustomResourceDefinition struct {
 	CustomResourceRule
-	Kind, PreferredVersion, DefinitionUID string
-	Versions                              []string
+	Kind, ListKind, PreferredVersion, DefinitionUID string
+	Versions                                        []string
 }
 
 var customKind = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9]{0,62}$`)
@@ -156,7 +156,7 @@ func (c *Clients) confirmDefinition(ctx context.Context, d *CustomResourceDefini
 		Metadata struct{ Name, UID string }
 		Spec     struct {
 			Group, Scope string
-			Names        struct{ Plural, Kind string }
+			Names        struct{ Plural, Kind, ListKind string }
 			Versions     []struct {
 				Name   string
 				Served bool
@@ -179,6 +179,12 @@ func (c *Clients) confirmDefinition(ctx context.Context, d *CustomResourceDefini
 		if !served {
 			return invalid
 		}
+	}
+	if name := def.Spec.Names.ListKind; name != "" {
+		if !customKind.MatchString(name) {
+			return invalid
+		}
+		d.ListKind = name
 	}
 	d.DefinitionUID = def.Metadata.UID
 	return nil

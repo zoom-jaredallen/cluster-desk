@@ -108,7 +108,7 @@ func (f *resourceFixture) serve(w http.ResponseWriter, r *http.Request) {
 		if f.unconfirmed {
 			f.t.Error("denied CRD was read")
 		}
-		fmt.Fprint(w, `{"apiVersion":"apiextensions.k8s.io/v1","kind":"CustomResourceDefinition","metadata":{"name":"widgets.garden.test","uid":"test-definition"},"spec":{"group":"garden.test","names":{"plural":"widgets","kind":"Widget"},"scope":"Namespaced","versions":[{"name":"v1","served":true},{"name":"v1beta1","served":true}],"extra":"PRIVATE"}}`)
+		fmt.Fprint(w, `{"apiVersion":"apiextensions.k8s.io/v1","kind":"CustomResourceDefinition","metadata":{"name":"widgets.garden.test","uid":"test-definition"},"spec":{"group":"garden.test","names":{"plural":"widgets","kind":"Widget","listKind":"WidgetCollection"},"scope":"Namespaced","versions":[{"name":"v1","served":true},{"name":"v1beta1","served":true}],"extra":"PRIVATE"}}`)
 	case "/apis/garden.test/v1/namespaces/lab/widgets", "/apis/garden.test/v1/namespaces/lab/widgets/relay-0":
 		f.instances(w, r)
 	default:
@@ -170,7 +170,11 @@ func (f *resourceFixture) instances(w http.ResponseWriter, r *http.Request) {
 	for n := start; n < end; n++ {
 		rows = append(rows, row(n))
 	}
-	fmt.Fprintf(w, `{"kind":"%sList","apiVersion":%q,"metadata":{"continue":%q,"remainingItemCount":%d},"items":[%s]}`, kind, version, next, 500-end, strings.Join(rows, ","))
+	listKind := kind + "List"
+	if f.conditions {
+		listKind = "WidgetCollection"
+	}
+	fmt.Fprintf(w, `{"kind":"%s","apiVersion":%q,"metadata":{"continue":%q,"remainingItemCount":%d},"items":[%s]}`, listKind, version, next, 500-end, strings.Join(rows, ","))
 }
 
 func TestCustomResourcesDirectoryAndPages(t *testing.T) {
@@ -262,6 +266,7 @@ func TestCustomResourcesApprovedConditions(t *testing.T) {
 	f := newResourceFixture(t, "widgets.garden.test:conditions")
 	item := f.read(resourceDirectory, 200)["items"].([]any)[0].(map[string]any)
 	path := resourceRoute + item["typeId"].(string)
+	f.read(path+"?version=v1", 200)
 	row := f.read(path+"/relay-0?version=v1&uid=uid-0", 200)["item"].(map[string]any)
 	conditions := row["conditions"].([]any)
 	if len(conditions) != 1 || conditions[0].(map[string]any)["type"] != "Ready" {

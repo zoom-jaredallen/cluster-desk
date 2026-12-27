@@ -124,7 +124,12 @@ func (c *Clients) CustomResourcePage(ctx context.Context, d CustomResourceDefini
 		if strict.UnmarshalCaseSensitivePreserveInts(raw, &list) != nil {
 			return page, invalid
 		}
-		if list.Kind != kind+suffix || list.APIVersion != apiVersion {
+		// Unconfirmed APIs must use the conventional list kind.
+		listKind := kind + suffix
+		if d.Conditions && d.ListKind != "" {
+			listKind = d.ListKind
+		}
+		if list.Kind != listKind || list.APIVersion != apiVersion {
 			return page, wrongType
 		}
 		if list.Items == nil && !d.Conditions && list.ResourceVersion != "" && cursor == "" && list.Continue == "" && (list.RemainingItemCount == nil || *list.RemainingItemCount == 0) {
