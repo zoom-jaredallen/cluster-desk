@@ -166,6 +166,7 @@ export function lifecycleTests({ fixture, base }) {
           steps: [
             { kind: "PersistentVolumeClaim", name: "garden-data", state: "ready", retained: true },
             { kind: "Deployment", name: "database", componentId: "database", uid: "uid-database", state: "ready" },
+            { kind: "Service", name: "api", componentId: "api", uid: "uid-api-service", state: "ready" },
             { kind: "Deployment", name: "api", componentId: "api", uid: "uid-api", state: state.stack ? "ready" : "failed",
               message: state.stack ? undefined : "Admission denied" },
           ],
@@ -225,7 +226,12 @@ export function lifecycleTests({ fixture, base }) {
     assert.equal(state.requests.filter(r => r.verb === "apply").at(-1).body.operationId, original);
     await tab(page, "Service path").click();
     await page.getByRole("heading", { name: "Service dependencies" }).waitFor();
+    await page.getByRole("button", { name: /api ClusterIP/ }).click();
+    assert.match(await page.getByRole("link", { name: "Inspect live Service path" }).getAttribute("href"), /kind=Service&name=api&uid=uid-api-service$/);
     await capture(page, "service-path-light-1440");
+    await page.setViewportSize({ width: 720, height: 720 });
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
+    await capture(page, "service-path-light-720");
   });
 
   test("M7-F15 keyboard tabs, update selection, platform blocker and lost response recovery", async t => {

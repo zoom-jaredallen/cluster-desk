@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ChevronRight, Container, RefreshCw } from "lucide-react";
 import type { ImageCandidate, ImageProfile, ImageProfiles, ImageTarget, ImageUpdateReport, ImageUpdateRequest } from "./api/generated";
 import { ExchangeUnavailable } from "./json-request";
@@ -32,12 +32,17 @@ function imagePolicy(namespace: string, row: ImageCandidate): Config {
   return { policy: row.target.policy || "patch" };
 }
 
+function canonicalHost(host: string) {
+  const value = host.toLowerCase();
+  return value === "registry-1.docker.io" || value === "index.docker.io" ? "docker.io" : value;
+}
+
 function matches(row: ImageCandidate, profile: ImageProfile) {
+  const [first, ...rest] = row.component.image.split("/");
+  const host = canonicalHost(rest.length && (/[.:]/.test(first) || first === "localhost") ? first : "docker.io");
   const repo = repoOf(row);
-  const host = (row.component.image.split("/")[0] ?? "").toLowerCase();
-  const full = profile.host + "/" + profile.repository;
-  return row.target.profile === profile.id || repo === full || repo.startsWith(full + "/") ||
-    (host === profile.host.toLowerCase() && (repo === profile.repository || repo.startsWith(profile.repository + "/")));
+  return row.target.profile === profile.id ||
+    (host === canonicalHost(profile.host) && (repo === profile.repository || repo.startsWith(profile.repository + "/")));
 }
 
 function linkToOwner(url: string) {
@@ -141,6 +146,13 @@ export function ImageUpdates({
     return id || keyOf(row);
   };
   const scoped = directory.filter(row => !stackOnly || selectedStack?.has(keyOf(row)));
+  const activeScope = stackOnly ? [...(selectedStack?.keys() ?? [])].join(",") : "*";
+  useEffect(() => { setSelected([]); }, [activeScope]);
+  useEffect(() => {
+    setExtra(undefined);
+    setChecked({});
+    setSelected([]);
+  }, [revision]);
   const table = useRows<ImageCandidate>({
     name: "Image inventory",
     placeholder: "Find an image",
@@ -169,14 +181,15 @@ export function ImageUpdates({
     ],
   });
   const picked = scoped.find(row => componentOf(row) === focus) ?? table.shown[0];
-  const pickedRows = selected.flatMap(id => { const row = directory.find(item => keyOf(item) === id); return row ? [row] : []; });
+  const pickedRows = selected.flatMap(id => { const row = scoped.find(item => keyOf(item) === id); return row ? [row] : []; });
   const ready = pickedRows.filter(row => row.state === "available");
   const registryProfiles = profiles.data?.items ?? [];
   const canWrite = writable && !!(lookup.data?.writable || currentReceipt?.writable);
 
   function effective(row: ImageCandidate): Config {
+    const eligibleProfiles = row.target.profile ? [] : registryProfiles.filter(profile => matches(row, profile));
     return {
-      profile: row.target.profile,
+      profile: row.target.profile || (eligibleProfiles.length === 1 ? eligibleProfiles[0].id : undefined),
       prerelease: row.target.prerelease,
       route: row.target.route,
       ...imagePolicy(namespace, row),

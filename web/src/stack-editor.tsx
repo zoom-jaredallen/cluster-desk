@@ -121,12 +121,13 @@ function ComponentFields({ component, draft, edit, imageOnly }: {
   </>;
 }
 
-export function StackEditor({ base, namespace, writable, mode: initialMode, initial, close, open, onDirty }: {
+export function StackEditor({ base, namespace, writable, mode: initialMode, initial, initialComponent = "", close, open, onDirty }: {
   base: string;
   namespace: string;
   writable: boolean;
   mode: Mode;
   initial?: StackReport;
+  initialComponent?: string;
   close: () => void;
   open: (report: StackReport, requestId: string) => void;
   onDirty: (value: boolean | "busy" | "saved") => void;
@@ -138,7 +139,7 @@ export function StackEditor({ base, namespace, writable, mode: initialMode, init
   const [yaml, setYAML] = useState("");
   const [yamlChanged, setYAMLChanged] = useState(false);
   const [sourceError, setSourceError] = useState("");
-  const [selected, setSelected] = useState("");
+  const [selected, setSelected] = useState(initialComponent);
   const [review, setReview] = useState<Intent>();
   const [dirty, setDirty] = useState(false);
   const [discard, confirmDiscard] = useState(false);

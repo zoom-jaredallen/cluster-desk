@@ -6,6 +6,7 @@ import type { ComponentSpec, StackList, StackReport, StackRequest } from "./api/
 import { ResourceContext } from "./components";
 import { ImageUpdates } from "./image-updates";
 import { ExchangeUnavailable } from "./json-request";
+import { traceLink } from "./operation-links";
 import { preferenceKey } from "./preference-key";
 import { StackEditor, exportStack } from "./stack-editor";
 import {
@@ -23,7 +24,7 @@ const tabs = [
   ["history", "History", Clock3],
 ] as const;
 type View = (typeof tabs)[number][0];
-type Editor = { mode: "compose" | "yaml-import" | "visual"; initial?: StackReport };
+type Editor = { mode: "compose" | "yaml-import" | "visual"; initial?: StackReport; component?: string };
 type StackIntent = { body: StackRequest; result: StackReport; id: string };
 type Dirty = boolean | "busy" | "saved";
 type Props = { namespace: string; writable: boolean; revision: number; onDirty: (value: Dirty) => void };
@@ -77,7 +78,10 @@ function ComponentInspector({ component, report, updates, canEdit, edit }: {
 }) {
   const deployment = component.deployment;
   const steps = report.steps?.filter(step => step.componentId === component.id) ?? [];
-  const owner = component.owner || (steps.some(step => step.kind === "Deployment" && step.uid) ? "Stack" : "Unknown");
+  const deployed = steps.find(step => step.kind === "Deployment" && step.uid);
+  const service = steps.find(step => step.kind === "Service" && step.uid);
+  const path = service ? traceLink({ ...service, namespace: report.namespace }) : undefined;
+  const owner = component.owner || (deployed ? "Stack" : "Unknown");
   return <section className="panel lifecycle-panel lifecycle-inspector">
     <h2><Container size={19} /> {component.name}</h2>
     <dl className="lifecycle-facts">
@@ -92,6 +96,7 @@ function ComponentInspector({ component, report, updates, canEdit, edit }: {
     </dl>
     {!!steps.length && <StackSteps report={{ ...report, order: undefined, warnings: undefined, steps }} />}
     <div className="lifecycle-actions">
+      {path && <a href={path}>Inspect live Service path</a>}
       <button onClick={updates}>See image updates</button>
       {canEdit && <button onClick={edit}>Edit stack images</button>}
     </div>
@@ -320,7 +325,7 @@ function Lifecycle({ namespace, writable, revision, onDirty }: Props) {
     {request.error && !intent && <LifecycleProblem>{request.error}</LifecycleProblem>}
     <div role="tabpanel" id={id + "-overview"} aria-labelledby={id + "-tab-overview"} hidden={view !== "overview"}>
       {editor ? <StackEditor key={editor.mode + (editor.initial?.requestId ?? "")} base={stackBase} namespace={namespace} writable={canWrite}
-        mode={editor.mode} initial={editor.initial} close={closeEditor} open={openStack} onDirty={editorState} /> : <>
+        mode={editor.mode} initial={editor.initial} initialComponent={editor.component} close={closeEditor} open={openStack} onDirty={editorState} /> : <>
         {stack.error && <LifecycleProblem>{stack.error} <button onClick={() => reload(n => n + 1)}>Refresh stacks</button></LifecycleProblem>}
         {!stack.data && stack.busy && <p role="status">Reading application stacks…</p>}
         {operation.error && <LifecycleProblem>{operation.error} <button onClick={() => refreshDetails(n => n + 1)}>Refresh stack operation</button></LifecycleProblem>}
@@ -337,7 +342,7 @@ function Lifecycle({ namespace, writable, revision, onDirty }: Props) {
               </ul>
             </section>
             {component && <ComponentInspector component={component} report={current} updates={() => choose("updates", { stack: selectedId, images: "stack", update: undefined })}
-              canEdit={!!current.draft && canWrite && current.phase === "complete"} edit={() => setEditor({ mode: "visual", initial: current })} />}
+              canEdit={!!current.draft && canWrite && current.phase === "complete"} edit={() => setEditor({ mode: "visual", initial: current, component: component.id })} />}
           </div>
           {!!current.draft?.volumes.length && <section className="panel lifecycle-panel">
             <h2><Archive size={18} /> Storage</h2>
