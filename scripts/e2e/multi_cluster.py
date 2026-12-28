@@ -88,6 +88,43 @@ def snapshot(lab):
             secret["metadata"]["uid"], hashlib.sha256(json.dumps(secret["data"]).encode()).digest(), spec)
 
 
+def persistent_fixture(lab, tag):
+    # The static extent lives in the disposable worker container's filesystem.
+    cls = lab.site + "-disk"
+    lab.k("create", "-f", "-", obj={
+        "apiVersion": "storage.k8s.io/v1", "kind": "StorageClass", "metadata": {"name": cls},
+        "provisioner": "kubernetes.io/no-provisioner",
+    })
+    docker("exec", lab.worker_name, "mkdir", "-p", "/tmp/fieldnotes")
+    lab.k("create", "-f", "-", obj={
+        "apiVersion": "v1", "kind": "PersistentVolume", "metadata": {"name": "notes"},
+        "spec": {"accessModes": ["ReadWriteOnce"], "capacity": {"storage": "8Mi"},
+                 "storageClassName": cls, "local": {"path": "/tmp/fieldnotes"},
+                 "nodeAffinity": {"required": {"nodeSelectorTerms": [{"matchExpressions": [
+                     {"key": "kubernetes.io/hostname", "operator": "In", "values": [lab.worker_name]}]}]}}},
+    })
+    lab.k("create", "-f", "-", obj={
+        "apiVersion": "v1", "kind": "PersistentVolumeClaim", "metadata": {"name": "notes"},
+        "spec": {"accessModes": ["ReadWriteOnce"], "resources": {"requests": {"storage": "8Mi"}},
+                 "storageClassName": cls, "volumeName": "notes"},
+    })
+    lab.k("patch", "deployment/fieldnotes", "--type=json", "-p", json.dumps([
+        {"op": "add", "path": "/spec/template/spec/volumes",
+         "value": [{"name": "notes", "persistentVolumeClaim": {"claimName": "notes"}}]},
+        {"op": "add", "path": "/spec/template/spec/containers/0/volumeMounts",
+         "value": [{"name": "notes", "mountPath": "/data"}]},
+    ]))
+    ready(lab, tag)
+    lab.k("exec", "deployment/fieldnotes", "--", "sh", "-c", "echo $SITE > /data/installation")
+    return storage_snapshot(lab)
+
+
+def storage_snapshot(lab):
+    claim = lab.read("pvc", "notes")
+    return (claim["metadata"]["uid"], claim["spec"]["storageClassName"],
+            lab.k("exec", "deployment/fieldnotes", "--", "sha256sum", "/data/installation"))
+
+
 def launch(lab, folder, name, other, keys):
     lab.k("create", "serviceaccount", "console")
     sa = lab.ns + ":console"
@@ -180,6 +217,9 @@ def run(args, stack):
         installations.append(lab)
         lab.site, lab.caller = site, caller
         lab.worker_name = lab.worker("runtime")
+        # Deliberately duplicate the namespace and resource names across peers.
+        lab.ns = "garden"
+        lab.k("create", "namespace", lab.ns)
         lab.scopes = [lab.ns]
         if site == "east":
             lab.scopes.append(lab.ns + "-stage")
@@ -257,6 +297,17 @@ def run(args, stack):
     require(original == [snapshot(lab) for lab in installations], "Disconnect or recovery lost bindings")
     print("Disconnected reversal of a failed rollout passed", flush=True)
     print("Revocation and retention passed", args.arch, flush=True)
+    # Reconnect the same pinned identity and verify that storage protection
+    # blocks admission when neither site has a rehearsal for its new PVC.
+    docker("cp", str(folder / "west.json"), west.server + ":/fleet.json")
+    before = [persistent_fixture(west, "1.7.10"), persistent_fixture(east, "1.7.9")]
+    require(before[0][1] != before[1][1] and before[0][2] != before[1][2], "Identical storage fixtures")
+    blocked = request(east, base + "review", intent)
+    require(blocked["phase"] == "blocked" and not blocked.get("reviewId") and
+            "rehearsal" in " ".join(blocked.get("blockers", [])).lower(),
+            "Unexpected stateful review result " + str(blocked.get("blockers", [])))
+    require(before == [storage_snapshot(lab) for lab in installations], "Persistent bindings or data changed")
+    print("Storage guard, distinct classes and PVC checksums passed", flush=True)
 
 
 if __name__ == "__main__":
