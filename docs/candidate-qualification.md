@@ -2,6 +2,31 @@
 
 The 1.0 series covers the [0.5–1.0 implementation milestones](superpowers/plans/2026-12-03-release-roadmap.md). Use the [release record](validation.md) for published digests. Treat migration on heterogeneous-core RK3588 hosts as experimental.
 
+## Milestone 7 on Pi5
+
+28 December 22:04:25 through 29 December 00:04:25 AEDT · [Private build and recovery](validation.md#milestone-7-on-pi5) · [Feature evidence](evidence/application-lifecycle.md)
+
+**Passed.** The independent verifier accepted 241 consecutive samples at 30-second intervals, 25 probe pairs and 20 authenticated Chromium cycles on `db459ae`. All 590 browser API reads succeeded. Pagination ran in every cycle. Health returned 200 and anonymous inventory returned 401 every time. Seven running Pods kept their identities, readiness and restart counts. No alerts, lost leases, slow SQL entries, OOM events or new throttling. Peak board temperature was 50.7 °C. A final smoke test confirmed revision 45 with one ready replica.
+
+**Outside the window.** Each short authenticated cycle made 41 API reads. Five homepage probes at roughly one-second intervals returned 503 during the single-replica Recreate switch. Home, readiness and health then returned 200. Chromium verified the changed asset, keyboard access to the live update inventory, Service path, History, conversion from Compose to Visual and YAML and back, draft discard, reload, Apps, Marketplace Discover, Installed and sign-out. Light desktop and dark phone checks recorded no browser errors or failed requests. This read-only trial did not exercise stack creation, image writes or provider reconciliation on the Pi.
+
+| Measurement | Milestone 6 | Milestone 7 |
+| --- | ---: | ---: |
+| Browser API reads | 628 | 590 |
+| Median / p95 step (ms) | 51 / 67 | 49.5 / 64 |
+| Median / p95 reconnect (ms) | 62 / 92 | 62 / 70 |
+| Median / p95 Discover (ms) | 20 / 28 | 20 / 31 |
+| Health p95 (ms) | 18 | 17.6 |
+| Mean CPU (mCPU) | 0.712 | 0.689 |
+| Initial idle mean CPU (mCPU) | 0.198 | 0.198 |
+| Initial idle median (MiB) | 19.686 | 16.475 |
+| Active interval median (MiB) | 20.754 | 19.137 |
+| Final idle median (MiB) | 19.221 | 16.412 |
+| Peak working set (MiB) | 59.254 | 61.730 |
+| Median growth (MiB) | −0.098 | −1.623 |
+
+The 192 MiB peak and 16 MiB growth limits passed. Each initial idle CPU calculation uses the first 19 complete intervals. Active medians exclude the first and last 20 readings. Discover p95 rose by 3 ms (10.7%) with a stable median. The three slowest samples were 30, 31 and 34 ms compared with 25, 28 and 30 ms. Recheck the tail on the next comparable run. API totals varied with the number of lower-read cycles. No causal performance claim follows from one window.
+
 ## Milestone 6 on Pi5
 
 28 December 2026 AEDT · [Deployment and recovery](validation.md#milestone-6-on-pi5) · [Operator guide](resilience-and-infrastructure.md)

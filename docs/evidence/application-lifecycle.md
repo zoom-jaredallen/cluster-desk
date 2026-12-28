@@ -2,7 +2,7 @@
 
 28 December 2026 AEDT · [Plan and acceptance criteria](../superpowers/plans/2026-12-28-application-lifecycle.md) · [Approved design](../development/application-lifecycle/README.md) · [Operator guide](../application-lifecycle.md)
 
-Local branch `codex/milestone-7-application-lifecycle` from design baseline `e88a75d`. The integrated verification started at `8f6b735`. Follow-up changes at `c2774fd` and `06a3e2b` cover aggregate quota preview, second-namespace testing and a clearer receipt for an unconfirmed image patch. Tests at `868e597` add an actual private file sentinel and a registry denial after throttling. The browser fixture at `6623553` also checks aggregate demand and the namespace confirmation. The production web sources and API contract are identical across these revisions. No publication, deployment or release qualification is implied.
+Merged [build and Pi5 qualification](../validation.md#milestone-7-on-pi5) · Implementation branch `codex/milestone-7-application-lifecycle` from design baseline `e88a75d`. The integrated verification started at `8f6b735`. Follow-up changes at `c2774fd` and `06a3e2b` cover aggregate quota preview, second-namespace testing and a clearer receipt for an unconfirmed image patch. Tests at `868e597` add an actual private file sentinel and a registry denial after throttling. The browser fixture at `6623553` also checks aggregate demand and the namespace confirmation. The production web sources and API contract are identical across these revisions. No publication, deployment or release qualification is implied.
 
 ## Acceptance cases
 
@@ -81,4 +81,4 @@ The browser suite measured dashboard 147,383 bytes across six requests, fallback
 
 - No external pull request, human merge, live Flux deployment or live reverse proposal. Use an approved disposable repository and reviewer for F15-C and the Git part of F15-D. The fixture provides no evidence of real provider credentials or branch policy.
 - No automatic version changes, external advisory feed or end-of-support attribution. The console labels unavailable evidence. A selected Service verifies routing identity and endpoint readiness. Application HTTP checks in the lab ran separately.
-- No Pi5 upgrade or endurance window, Firefox qualification or spoken screen-reader review. Browser captures use deterministic test data. Native runs preceded the final review fixes. The private ARM64 run, local regressions and fixture coverage are recorded separately.
+- The subsequent [Pi5 trial](../candidate-qualification.md#milestone-7-on-pi5) covered the read-only deployment. Firefox and spoken screen-reader checks remain unqualified. Browser captures use deterministic test data. Native runs preceded the final review fixes. The private ARM64 run, local regressions and fixture coverage are recorded separately.

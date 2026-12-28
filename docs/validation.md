@@ -1,4 +1,20 @@
-# Cluster Desk qualification · 28 December 2026
+# Cluster Desk qualification · 29 December 2026
+
+## Milestone 7 on Pi5
+
+28–29 December 2026 AEDT · [Source `db459ae`](https://github.com/zoom-jaredallen/cluster-desk/commit/db459ae08699a3d0b4ce41f2cb29f21b1a11258e) · [Endurance results](candidate-qualification.md#milestone-7-on-pi5) · [Acceptance criteria](evidence/application-lifecycle.md)
+
+Main advanced 26 commits from `e84419d` by fast-forward. [Verify and package](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/52278763170), [CodeQL](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/52278758828) and [Publish signed workspaces](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/52278763159) succeeded. The latter published [workspace-v1.5.0-rc.98.53](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/workspace-v1.5.0-rc.98.53). The private chart and ARM64 image came from the same Git archive. Console version `1.5.0-rc.98` is unchanged. No new console tag or Kubelab rollout.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| ARM64 manifest | `a44aa33b990c6fec5f98b0d3aff30a673d3b7f17b220307ab7bc9a66983fb67c` |
+| Image configuration | `0dfed91e8a0628c3107b89eda795d185d5014792d9dfd237d70715f7b4cae7cb` |
+| Chart | `bc5db903cfd33d7fb0f33b763e4aa79826a03dfe91ab18cce7d3c04a97398471` |
+
+The archive, transfer, layer and CRI identity checks passed. Server-side Helm preview and strict Kubernetes admission passed. Helm moved revision 44 to **45**. The installed manifest matched the previous manifest with only the pinned image replaced. The live container reported that manifest. Service account, grant identities, Deployment UID, bound NVMe claim, six other running Pods and existing values were preserved. The new image and stack write switches are off.
+
+**Recovery.** The [revision 44 image](#milestone-6-on-pi5) remained available after qualification. Before reverting, verify Helm history, container image and claim identities, back up the database and inspect outstanding operations and proposals. Follow the [lifecycle recovery notes](application-lifecycle.md#enablement-and-rollback). Recheck storage, ingress, sign-in and workload readiness after a rollback.
 
 ## Milestone 6 on Pi5
 
