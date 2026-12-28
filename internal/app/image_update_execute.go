@@ -15,7 +15,7 @@ import (
 	core "k8s.io/api/core/v1"
 	equality "k8s.io/apimachinery/pkg/api/equality"
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
-	u "k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+
 	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/types"
 )
@@ -215,51 +215,7 @@ func (q *imageUpdateSession) standaloneUpdateOwner(d *apps.Deployment) error {
 	if owner, _ := updateOwner(d); owner != "standalone" {
 		return imageUpdateConflict()
 	}
-	gvr := driftResources["Kustomization"]
-	raw, err := q.core.RESTClient().Get().AbsPath("/apis/" + gvr.Group).DoRaw(q.ctx)
-	if err != nil {
-		if storageReadState(err, false) == "missing" {
-			return nil
-		}
-		return diagnosticReadError(err, "Could not confirm whether Flux owns this Deployment.")
-	}
-	blocked := kube.E(409, "Could not rule out Flux ownership. Check the Flux Kustomization inventory.")
-	var group meta.APIGroup
-	if json.Unmarshal(raw, &group) != nil || group.Kind != "APIGroup" || group.Name != gvr.Group || !slices.ContainsFunc(group.Versions, func(v meta.GroupVersionForDiscovery) bool {
-		return v.GroupVersion == gvr.GroupVersion().String() && v.Version == gvr.Version
-	}) {
-		return blocked
-	}
-	dyn, err := q.clients.Dynamic()
-	if err != nil {
-		return blocked
-	}
-	key, budget := q.ns+"_"+d.Name+"_apps_Deployment", rolloutMaxPages
-	return rolloutList(q.ctx, &budget, meta.ListOptions{}, func(opts meta.ListOptions) ([]u.Unstructured, string, error) {
-		page, err := dyn.Resource(gvr).List(q.ctx, opts)
-		if err != nil {
-			return nil, "", diagnosticReadError(err, "Flux ownership inventory is unavailable.")
-		}
-		if page.GetKind() != "KustomizationList" || page.GetAPIVersion() != gvr.GroupVersion().String() {
-			return nil, "", blocked
-		}
-		return page.Items, page.GetContinue(), nil
-	}, func(item *u.Unstructured) error {
-		if !rolloutIdentity(item, "", "") || item.GetAPIVersion() != gvr.GroupVersion().String() || item.GetKind() != "Kustomization" {
-			return blocked
-		}
-		entries, found, err := u.NestedSlice(item.Object, "status", "inventory", "entries")
-		if err != nil || !found {
-			return blocked
-		}
-		for _, v := range entries {
-			entry, ok := v.(map[string]any)
-			if !ok || gitText(entry, "id") == "" || entry["id"] == key {
-				return blocked
-			}
-		}
-		return nil
-	})
+	return verifyNoFluxInventory(q.ctx, q.clients, q.core, q.ns+"_"+d.Name+"_apps_Deployment")
 }
 
 func (q *imageUpdateSession) validateUpdateRoute(dep *apps.Deployment, name string) (string, error) {
