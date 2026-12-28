@@ -314,6 +314,58 @@ def uid(lab, kind, name):
     return lab.read(kind, name)["metadata"]["uid"]
 
 
+def reuse(lab, draft):
+    template = api(lab, "stacks/import", {"action": "template", "draft": draft})["yaml"]
+    require(
+        "notes-data" not in template and "notes-auth" not in template,
+        "Template retained a destination",
+    )
+    other = lab.ns + "-second"
+    lab.k("create", "namespace", other)
+    base = f"namespaces/{other}/stacks/"
+    rebound = lab.api(base + "import", {"yaml": template})["draft"]
+    require(
+        rebound["namespace"] == other and not rebound["volumes"][0].get("claim"),
+        "Reused claim or namespace",
+    )
+    try:
+        lab.api(base + "review", {"draft": rebound})
+    except RuntimeError as e:
+        require(
+            "status 422" in str(e) or "status 400" in str(e), "Unexpected rejection"
+        )
+    else:
+        raise RuntimeError("Unbound template was accepted")
+    lab.k(
+        "create",
+        "secret",
+        "generic",
+        "fresh-auth",
+        "--from-literal=marker=fresh",
+        namespace=other,
+    )
+    rebound["volumes"][0].update(claim="fresh-data", create=True, size="100Mi")
+    for c in rebound["components"]:
+        c["deployment"].update(architecture=lab.args.arch, workersOnly=True)
+        if c["id"] == "db":
+            ref = c["deployment"]["environment"][0]
+            require(
+                not ref.get("source") and not ref.get("key"),
+                "Template retained Secret reference",
+            )
+            ref.update(source="fresh-auth", key="marker")
+    review = lab.api(base + "review", {"draft": rebound})
+    require(
+        review["phase"] == "reviewed",
+        "Second destination could not review the rebound stack",
+    )
+    require(
+        not lab.k("get", "pvc,deploy,svc", "-oname", namespace=other),
+        "Dry run created resources",
+    )
+    print("Template rebind and second namespace dry run passed", flush=True)
+
+
 def create(lab, image):
     source = f"""name: notes
 services:
@@ -340,8 +392,23 @@ volumes:
     draft["volumes"][0].update(
         claim="notes-data", create=True, size="100Mi", storageClass="local-path"
     )
+    lab.k("create", "secret", "generic", "notes-auth", "--from-literal=marker=first")
+    auth = uid(lab, "secret", "notes-auth")
     for component in draft["components"]:
-        component["deployment"].update(architecture=lab.args.arch, workersOnly=True)
+        spec = component["deployment"]
+        spec.update(architecture=lab.args.arch, workersOnly=True)
+        if component["id"] == "db":
+            spec["environment"] = [
+                dict(name="MARKER", kind="Secret", source="notes-auth", key="marker")
+            ]
+        if component["id"] == "web":
+            spec["selection"] = dict(
+                profile="fixture",
+                repository=REPO,
+                reference="1.7.9",
+                expectedDigest=image.split("@")[1],
+            )
+    reuse(lab, draft)
     rendered = api(lab, "stacks/import", {"draft": draft})
     require(
         api(lab, "stacks/import", {"yaml": rendered["yaml"]})["draft"]
@@ -387,7 +454,7 @@ volumes:
         and all(p["spec"]["nodeName"] == lab.ns + "-worker" for p in pods),
         "Unexpected placement or duplicates",
     )
-    return result["requestId"], volume
+    return result["requestId"], volume, auth
 
 
 def update(lab, original, operation):
@@ -398,11 +465,18 @@ def update(lab, original, operation):
     for name in ("web", "api", "other"):
         target = next(i["target"] for i in inventory if i["target"]["name"] == name)
         target.update(profile="fixture", policy="explicit", reference="1.7.10")
+        if name == "web":
+            target.update(policy="patch")
+            target.pop("reference")
         if name != "other":
             target["route"] = name
         targets.append(target)
     intent = {"action": "update", "targets": targets}
     check = api(lab, "image-updates/check", intent)
+    require(
+        check["items"][0].get("candidateTag") == "1.7.10",
+        "Missing verified stack version provenance",
+    )
     require(
         all(i["state"] == "available" for i in check["items"]),
         str([i.get("reason") for i in check["items"]]),
@@ -453,7 +527,7 @@ def run(args, stack):
     digests = registry(lab, worker)
     console(lab)
     original = IMAGE + "@" + digests["1.7.9"]
-    operation, volume = create(lab, original)
+    operation, volume, auth = create(lab, original)
     update(lab, original, operation)
     require(
         lab.k("exec", "deployment/db", "--", "cat", "/data/marker").strip()
@@ -481,7 +555,8 @@ def run(args, stack):
     require(
         retired["phase"] == "retired"
         and uid(lab, "pvc", "notes-data") == volume
-        and uid(lab, "deploy", "other") == other,
+        and uid(lab, "deploy", "other") == other
+        and uid(lab, "secret", "notes-auth") == auth,
         "Retirement changed retained objects",
     )
     for name in ("web", "api", "db"):

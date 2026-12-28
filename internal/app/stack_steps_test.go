@@ -16,6 +16,7 @@ import (
 	"clusterdesk.local/clusterdesk/internal/state"
 	apps "k8s.io/api/apps/v1"
 	core "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/resource"
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 )
@@ -32,6 +33,7 @@ type stackFixture struct {
 	namespaceUID                                                         string
 	deny, unavailable, reject, lose, holdDelete, fluxOwner, defaultClass string
 	pods                                                                 []core.Pod
+	quotas                                                               []core.ResourceQuota
 }
 
 func newStackFixture(t *testing.T) *stackFixture {
@@ -111,7 +113,7 @@ func (f *stackFixture) kubernetes(w http.ResponseWriter, r *http.Request) {
 		send(core.PodList{Items: items})
 		return
 	case "resourcequotas":
-		send(core.ResourceQuotaList{Items: []core.ResourceQuota{}})
+		send(core.ResourceQuotaList{Items: f.quotas})
 		return
 	}
 	if f.unavailable != "" && strings.Contains(r.URL.Path, f.unavailable) {
@@ -548,4 +550,24 @@ func TestStackLifecycleExclusiveStorage(t *testing.T) {
 			t.Fatalf("wrote without Pod evidence: %v", f.writes)
 		}
 	})
+}
+
+func TestStackResumeQuotaDemand(t *testing.T) {
+	f := newStackFixture(t)
+	draft := stackTestDraft(t)
+	in := client.StackRequest{Draft: draft}
+	out := f.call("POST", "review", in, 200)
+	if !strings.Contains(out.Message, "2 Pods") || !strings.Contains(out.Message, "200m CPU") || !strings.Contains(out.Message, "256Mi memory") {
+		t.Errorf("review omitted aggregate pending requests: %s", out.Message)
+	}
+	hard := core.ResourceList{core.ResourcePods: resource.MustParse("2")}
+	f.quotas = []core.ResourceQuota{{
+		ObjectMeta: meta.ObjectMeta{Name: "guard", Namespace: "garden", UID: "quota", ResourceVersion: "1"},
+		Spec:       core.ResourceQuotaSpec{Hard: hard},
+		Status:     core.ResourceQuotaStatus{Hard: hard, Used: core.ResourceList{core.ResourcePods: resource.MustParse("1")}},
+	}}
+	f.call("POST", "review", in, 409)
+	if len(f.writes) != 0 {
+		t.Fatal("quota failure wrote resources")
+	}
 }

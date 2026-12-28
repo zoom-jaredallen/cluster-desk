@@ -221,7 +221,7 @@ func (q *stackRequest) stackQuota() error {
 			if step.Kind != "Deployment" || step.ComponentId != q.run.UpdatedComponent || q.objects.deployments[step.ComponentId].Spec.Strategy.Type == "Recreate" {
 				continue
 			}
-		} else if step.Submitted || step.UID != "" {
+		} else if step.UID != "" {
 			continue
 		}
 		switch step.Kind {
@@ -293,6 +293,26 @@ func (q *stackRequest) stackQuota() error {
 				return kube.E(409, "Aggregate stack demand exceeds quota or usage is incomplete. Check storage, requests, limits and temporary replicas.")
 			}
 		}
+	}
+	// Preview and enforcement use the same aggregate, including the
+	// extra replicas needed before a rolling replacement can finish.
+	if pods := demand.Pods().Value(); pods > 0 {
+		amounts := capacityAmounts(demand, true)
+		noun := " Pods"
+		if pods == 1 {
+			noun = " Pod"
+		}
+		prefix := " Pending requests cover "
+		if q.run.Action == "update" {
+			prefix = " Temporary rollout requests cover "
+		}
+		q.demand = prefix + amounts["pods"] + noun + ", " + amounts["cpu"] + " CPU and " + amounts["memory"] + " memory."
+		if len(quotas.Items) == 0 {
+			q.demand += " No namespace quota was found."
+		} else {
+			q.demand += " Unscoped namespace quotas were checked."
+		}
+		q.demand += " Scheduling still depends on worker capacity."
 	}
 	return nil
 }

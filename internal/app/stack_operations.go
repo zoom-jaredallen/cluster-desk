@@ -9,7 +9,6 @@ import (
 	"os"
 	"slices"
 	"strings"
-
 	"time"
 
 	"clusterdesk.local/clusterdesk/api/client"
@@ -68,6 +67,7 @@ type stackRequest struct {
 	evidence                  []string
 	warnings                  []string
 	permissions               map[string]bool
+	demand                    string
 }
 
 func (s *Server) registerApplicationStacks(route func(string, bool, func(http.ResponseWriter, *http.Request, *http.Client) error)) {
@@ -192,7 +192,7 @@ func (e *stackEngine) handle(endpoint string) func(http.ResponseWriter, *http.Re
 				return err
 			}
 			out.Phase, out.ReviewId, out.ExpiresAt = "reviewed", id, now.Add(applicationLifetime).Format(time.RFC3339)
-			out.Message = "Admission dry run passed for the pending changes."
+			out.Message = "Admission dry run passed for the pending changes." + q.demand
 			output(w, 200, out)
 			return nil
 		}
