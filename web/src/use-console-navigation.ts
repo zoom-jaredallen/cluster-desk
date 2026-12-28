@@ -41,7 +41,7 @@ export function useConsoleNavigation(brandName: string) {
   const networkQuery = new URLSearchParams(location.hash.split("?")[1]);
   const networkScope = networkQuery.get("scope") || namespace;
   const operationsPage =
-    page === "deploy" || page === "capacity" || page === "alerts" || page === "application-trace" ||
+    page === "stacks" || page === "deploy" || page === "capacity" || page === "alerts" || page === "application-trace" ||
     page === "custom-resources" || page === "diagnostics" || page === "limits" || page === "rollouts";
   const operationsDetail =
     page === "diagnostics"
@@ -108,15 +108,17 @@ export function useConsoleNavigation(brandName: string) {
                         ? networkQuery.get("record") || ""
                         : "";
   useEffect(() => {
+    let previous = location.hash;
     const change = (event: HashChangeEvent) => {
-      const previous = new URL(event.oldURL).hash;
+      // Multiple tab clicks can queue events before React renders the next route.
+      if (new URL(event.newURL).hash !== location.hash) return;
       const old = routeFor(previous),
         next = routeFor(location.hash);
-      if (old.group !== next.group || old.namespace !== next.namespace) {
+      if (old.group !== next.group || old.namespace !== next.namespace || (old.page === "stacks" && next.page !== old.page)) {
         if (
           dirty.current === "busy" ||
           (dirty.current === true &&
-            !window.confirm("Discard unsaved security group changes?"))
+            !window.confirm(old.page === "stacks" ? "Discard unsaved stack changes?" : "Discard unsaved security group changes?"))
         ) {
           window.history.replaceState(window.history.state, "", previous);
           return;
@@ -125,7 +127,8 @@ export function useConsoleNavigation(brandName: string) {
         setGroupTitle("");
         setTemplate(false);
       }
-      setRoute({ ...next, navKey: location.hash });
+      previous = location.hash;
+      setRoute({ ...next, navKey: previous });
       setSheet(
         intent.current?.hash === location.hash ? intent.current.sheet : null,
       );

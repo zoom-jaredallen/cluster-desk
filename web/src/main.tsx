@@ -184,6 +184,9 @@ const Certificates = import.meta.env.DEV
     );
 const DNS = lazy(() => import("./dns"));
 const ArchivedDeployments = lazy(() => import("./workload-protection").then(m => ({ default: m.ArchivedDeployments })));
+const ApplicationLifecycle = lazy(() =>
+  import("./application-lifecycle").then((m) => ({ default: m.ApplicationLifecycle })),
+);
 const ImageDeployment = lazy(() => import("./image-deployment-view"));
 const Intelligence = lazy(() => import("./operational-intelligence"));
 const Ingresses = lazy(() =>
@@ -268,6 +271,7 @@ const descriptions: Partial<Record<Page, string>> = {
   disks: "CDI DataVolumes and attached virtual machines",
   nodes: "Host architecture, capacity and utilization",
   certificates: "Issuance, renewal and trust across the cluster",
+  stacks: "Manage application components, image updates and Compose imports",
   deploy: "Configure a private workload from a container image",
   workloads: "Pods, controllers and scheduled jobs",
   gitops: "Trace Flux sources, revisions and release health",
@@ -447,6 +451,7 @@ function Console({ loginState, revision, setRev }: {
     const apps: NavItem[] = [];
     if (known.has("workloads")) apps.push({ page: "workloads", icon: Boxes });
     if (manageApps && !proxyViewer) apps.push({ page: "deploy", icon: FileSliders });
+    if (operationsEnabled) apps.push({ page: "stacks", icon: Layers3 });
     if (operationsEnabled) apps.push({ page: "rollouts", icon: ListRestart });
     if (manageApps)
       apps.push(
@@ -1063,6 +1068,7 @@ function Console({ loginState, revision, setRev }: {
             <HeaderTarget.Provider value={headerTarget}>
               {!itemPage &&
                 !(page === "diagnostics" && networkQuery.get("node") && networkQuery.get("maintenance") === "1") &&
+                page !== "stacks" &&
                 page !== "namespaces" &&
                 !(page === "vms" && detail) &&
                 !(group && enabled && showGuestAdministration) && (
@@ -1299,6 +1305,14 @@ function Console({ loginState, revision, setRev }: {
                   >
                     {page === "custom-resources" ? (
                       <CustomResources key={sessionKey + ":" + namespace} namespace={namespace} revision={revision} />
+                    ) : page === "stacks" ? (
+                      <ApplicationLifecycle
+                        key={sessionKey + ":" + namespace}
+                        namespace={namespace}
+                        revision={revision}
+                        writable={admin && writable}
+                        onDirty={(value) => { dirty.current = value; }}
+                      />
                     ) : page === "deploy" ? (
                       <ImageDeployment key={sessionKey + location.hash} namespace={namespace} allowed={allowed} admin={admin} writable={!!session.data?.writable} query={networkQuery} />
                     ) : page === "capacity" || page === "alerts" || page === "application-trace" ? (

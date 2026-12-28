@@ -276,6 +276,8 @@ func (s *Server) Handler() http.Handler {
 	proposals("GET "+proposalRoot+"{requestId}", false, s.getWorkloadProposal)
 	s.registerImageRegistry(operations)
 	s.registerImageDeployments(operations)
+	s.registerImageUpdates(operations)
+	s.registerApplicationStacks(operations)
 	operations("GET /api/v1/namespaces/{ns}/workload-publishing/{name}", false, s.workloadPublishing)
 	s.registerPrivateTemplates(operations)
 	s.registerApplicationTrace(operations)

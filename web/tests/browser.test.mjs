@@ -15989,3 +15989,6 @@ import { adviceTests } from "./resource-advice.browser.mjs";
 adviceTests({ fixture, base: () => base });
 import { protectionTests } from "./workload-protection.browser.mjs";
 protectionTests({ fixture, base: () => base });
+
+import { lifecycleTests } from "./application-lifecycle.browser.mjs";
+lifecycleTests({ fixture, base: () => base });
