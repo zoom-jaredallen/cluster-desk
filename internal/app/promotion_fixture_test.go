@@ -281,6 +281,15 @@ func (f *promotionFixture) kubernetes(w http.ResponseWriter, r *http.Request) {
 			m.Name, m.ResourceVersion = "environment", f.configRV
 			out(core.ConfigMap{ObjectMeta: m, Data: map[string]string{"local": "fixture-sentinel-secret-value"}})
 			return
+		case "secrets":
+			if ns == "staging" {
+				f.t.Error("source export read a Secret instead of projecting its slot")
+				fail(403, meta.StatusReasonForbidden)
+				return
+			}
+			m.Name = path[5]
+			out(core.Secret{ObjectMeta: m, Type: core.SecretTypeOpaque, Data: map[string][]byte{"destination-key": []byte("destination-sentinel-secret-value")}})
+			return
 		case "resourcequotas":
 			out(core.ResourceQuotaList{Items: []core.ResourceQuota{}})
 			return
@@ -562,5 +571,53 @@ func TestPromotionFluxDeliveryAndRecovery(t *testing.T) {
 	out = f.report(http.MethodPost, "production/promotions/review", reverse, 200)
 	if out.Phase != "reviewed" || out.Owner != "flux" || out.ProposedImage != f.git.old || f.git.pulls != 1 {
 		t.Fatalf("a separate owner-reviewed Git reversal was unavailable: %+v", out)
+	}
+}
+
+func TestPromotionRequiredBindingsStayDestinationLocal(t *testing.T) {
+	f := newPromotionFixture(t)
+	in := f.selection()
+	setBindings := func(dep *apps.Deployment, reference, key string) {
+		pod := &dep.Spec.Template.Spec
+		pod.Containers[0].Env = append(pod.Containers[0].Env, core.EnvVar{Name: "PRIVATE_ENV_SLOT", ValueFrom: &core.EnvVarSource{
+			SecretKeyRef: &core.SecretKeySelector{LocalObjectReference: core.LocalObjectReference{Name: reference}, Key: key},
+		}})
+		pod.Containers[0].VolumeMounts = []core.VolumeMount{{Name: "private-volume-slot", MountPath: "/app/connection"}}
+		pod.Volumes = []core.Volume{{Name: "private-volume-slot", VolumeSource: core.VolumeSource{
+			Secret: &core.SecretVolumeSource{SecretName: reference, Items: []core.KeyToPath{{Key: key, Path: "credentials"}}},
+		}}}
+	}
+	setBindings(f.deps["staging"], "source-do-not-disclose", "source-key")
+	exported := f.run(http.MethodPost, "staging/promotions/export", promotionInput{SourceID: in.SourceID, SourceNamespace: in.SourceNamespace,
+		SourceName: in.SourceName, SourceUID: in.SourceUID, SourceContainer: in.SourceContainer, DestinationID: in.DestinationID}, "", 200)
+	var d promotionDescriptor
+	if err := json.Unmarshal(exported.Body.Bytes(), &d); err != nil || len(d.RequiredBindings) != 3 {
+		t.Fatalf("expected logical config and Secret slots: %v %+v", err, d)
+	}
+	for _, text := range []string{"source-do-not-disclose", "source-key", "PRIVATE_ENV_SLOT", "/app/connection", "sentinel", "environment"} {
+		if strings.Contains(exported.Body.String(), text) {
+			t.Fatalf("descriptor leaked a binding value or reference: %q", text)
+		}
+	}
+	review := f.report(http.MethodPost, "production/promotions/review", in, 200)
+	if review.Phase != "blocked" || len(review.Blockers) != 2 ||
+		!slices.ContainsFunc(review.Blockers, func(s string) bool { return strings.Contains(s, "Secret environment variable") }) ||
+		!slices.ContainsFunc(review.Blockers, func(s string) bool { return strings.Contains(s, "Secret mount") }) {
+		t.Fatalf("missing destination slots did not block review: %+v", review)
+	}
+	setBindings(f.deps["production"], "destination-credential", "destination-key")
+	original := f.deps["production"].Spec.DeepCopy()
+	review = f.report(http.MethodPost, "production/promotions/review", in, 200)
+	if review.Phase != "reviewed" {
+		t.Fatalf("different local binding at the same logical slots was rejected: %+v", review)
+	}
+	in.RequestID, in.ReviewID, in.Confirmation = "local-bindings", review.ReviewID, review.Confirmation
+	applied := f.run(http.MethodPost, "production/promotions/apply", in, "", 200)
+	var receipt promotionReport
+	_ = json.Unmarshal(applied.Body.Bytes(), &receipt)
+	original.Template.Spec.Containers[0].Image = f.deps["staging"].Spec.Template.Spec.Containers[0].Image
+	if receipt.Phase != "verified" || sgDigest(original) != sgDigest(f.deps["production"].Spec.DeepCopy()) ||
+		strings.Contains(applied.Body.String(), "destination-sentinel-secret-value") || strings.Contains(applied.Body.String(), "destination-credential") {
+		t.Fatalf("promotion displaced or revealed destination bindings: %+v", receipt)
 	}
 }

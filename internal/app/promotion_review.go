@@ -245,6 +245,7 @@ func (q *promotionSession) writable() bool {
 
 type destinationSnapshot struct {
 	Required   []string
+	Slots      []promotionBinding
 	Binding    string
 	Retained   []string
 	Policy     []string
@@ -261,7 +262,15 @@ func comparePromotion(src promotionDescriptor, dst destinationSnapshot, e promot
 	p := promotionPlan{Retained: []string{"Destination namespace, replica settings and workload configuration remain local."}}
 	p.Retained = append(p.Retained, dst.Retained...)
 	p.Blockers = append(p.Blockers, dst.Policy...)
-	if len(p.Blockers) > 0 {
+	for _, binding := range src.RequiredBindings {
+		if !slices.Contains(dst.Slots, binding) {
+			message := "The target container needs a local " + promotionSlotLabels[binding.Kind] + " for each required source slot."
+			if !slices.Contains(p.Blockers, message) {
+				p.Blockers = append(p.Blockers, message)
+			}
+		}
+	}
+	if len(dst.Policy) > 0 {
 		return p
 	}
 	if len(dst.Required) == 0 {
@@ -329,6 +338,10 @@ func (q *promotionSession) review(in promotionInput) (promotionReport, error) {
 	dst, err := q.destination(dep, out.ProposedImage)
 	if err != nil {
 		return out.block(promotionError(err, "Destination bindings or policy evidence are incomplete.")), nil
+	}
+	dst.Slots, err = requiredPromotionBindings(dep, t.Container)
+	if err != nil {
+		return out.block(promotionError(err, "Destination container bindings are incomplete.")), nil
 	}
 	evidence, plan := q.compare(descriptor, dst)
 	out.Retained, out.PlatformDigest = plan.Retained, plan.PlatformDigest

@@ -24,18 +24,19 @@ const promotionDescriptorTTL = 2 * time.Minute
 const promotionFederationExport = "/api/v1/federation/export"
 
 type promotionDescriptor struct {
-	SourceID        string   `json:"sourceId"`
-	Namespace       string   `json:"namespace"`
-	Name            string   `json:"name"`
-	UID             string   `json:"uid"`
-	ResourceVersion string   `json:"resourceVersion"`
-	Container       string   `json:"container"`
-	Image           string   `json:"image"`
-	IndexDigest     string   `json:"indexDigest"`
-	Platforms       []string `json:"platforms"`
-	DestinationID   string   `json:"destinationId"`
-	ExpiresAt       string   `json:"expiresAt"`
-	Proof           string   `json:"proof"`
+	SourceID         string             `json:"sourceId"`
+	Namespace        string             `json:"namespace"`
+	Name             string             `json:"name"`
+	UID              string             `json:"uid"`
+	ResourceVersion  string             `json:"resourceVersion"`
+	Container        string             `json:"container"`
+	Image            string             `json:"image"`
+	IndexDigest      string             `json:"indexDigest"`
+	Platforms        []string           `json:"platforms"`
+	RequiredBindings []promotionBinding `json:"requiredBindings,omitempty"`
+	DestinationID    string             `json:"destinationId"`
+	ExpiresAt        string             `json:"expiresAt"`
+	Proof            string             `json:"proof"`
 }
 
 type promotionEvidence struct {
@@ -57,7 +58,7 @@ func validPromotionDescriptor(d promotionDescriptor, source, destination string,
 		d.SourceID != source || d.DestinationID != destination || !kube.Label(d.Namespace) ||
 		!validPromotionTarget(d.Name, d.UID, d.Container) || d.ResourceVersion == "" || len(d.ResourceVersion) > 128 ||
 		len(d.Platforms) == 0 || len(d.Platforms) > 16 || err != nil || !now.Before(expiry) ||
-		expiry.After(now.Add(promotionDescriptorTTL+10*time.Second)) || len(d.Proof) != 64 || proofErr != nil {
+		expiry.After(now.Add(promotionDescriptorTTL+10*time.Second)) || !validPromotionBindings(d.RequiredBindings) || len(d.Proof) != 64 || proofErr != nil {
 		return false
 	}
 	if !slices.IsSorted(d.Platforms) || len(slices.Compact(slices.Clone(d.Platforms))) != len(d.Platforms) {
@@ -162,6 +163,10 @@ func (e *promotionEngine) liveExport(r *http.Request, h *http.Client, localID st
 	if !ok || ref.digest == "" {
 		return out, kube.E(409, "The source must run an immutable, verified image digest.")
 	}
+	bindings, err := requiredPromotionBindings(dep, t.Container)
+	if err != nil {
+		return out, err
+	}
 	evidence, err := q.registryEvidence(ref, nil)
 	if err != nil {
 		return out, err
@@ -187,7 +192,7 @@ func (e *promotionEngine) liveExport(r *http.Request, h *http.Client, localID st
 	}
 	sort.Strings(platforms)
 	out = promotionDescriptor{SourceID: localID, Namespace: q.ns, UID: t.UID, Name: t.Name, Container: t.Container,
-		Image: image, IndexDigest: ref.digest, Platforms: platforms, DestinationID: in.DestinationID,
+		Image: image, IndexDigest: ref.digest, Platforms: platforms, RequiredBindings: bindings, DestinationID: in.DestinationID,
 		ResourceVersion: dep.ResourceVersion, ExpiresAt: time.Now().UTC().Add(promotionDescriptorTTL).Format(time.RFC3339)}
 	out.Proof = promotionProof(out)
 	return out, nil
