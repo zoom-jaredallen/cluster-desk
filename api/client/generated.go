@@ -5154,18 +5154,19 @@ type PromotionInput struct {
 }
 
 type PromotionDescriptor struct {
-	SourceId        string   `json:"sourceId"`
-	Namespace       string   `json:"namespace"`
-	Name            string   `json:"name"`
-	UID             string   `json:"uid"`
-	ResourceVersion string   `json:"resourceVersion"`
-	Container       string   `json:"container"`
-	Image           string   `json:"image"`
-	IndexDigest     string   `json:"indexDigest"`
-	Platforms       []string `json:"platforms"`
-	DestinationId   string   `json:"destinationId"`
-	ExpiresAt       string   `json:"expiresAt"`
-	Proof           string   `json:"proof"`
+	SourceId         string             `json:"sourceId"`
+	Namespace        string             `json:"namespace"`
+	Name             string             `json:"name"`
+	UID              string             `json:"uid"`
+	ResourceVersion  string             `json:"resourceVersion"`
+	Container        string             `json:"container"`
+	Image            string             `json:"image"`
+	IndexDigest      string             `json:"indexDigest"`
+	Platforms        []string           `json:"platforms"`
+	DestinationId    string             `json:"destinationId"`
+	ExpiresAt        string             `json:"expiresAt"`
+	Proof            string             `json:"proof"`
+	RequiredBindings []PromotionBinding `json:"requiredBindings,omitempty"`
 }
 
 type PromotionReport struct {
@@ -5190,4 +5191,9 @@ type PromotionReport struct {
 	ProposalUrl    string               `json:"proposalUrl,omitempty"`
 	PlatformDigest string               `json:"platformDigest,omitempty"`
 	Confirmation   string               `json:"confirmation,omitempty"`
+}
+
+type PromotionBinding struct {
+	Kind string `json:"kind"`
+	Slot string `json:"slot"`
 }

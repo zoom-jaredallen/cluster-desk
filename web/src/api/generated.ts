@@ -5165,6 +5165,7 @@ export type PromotionDescriptor = {
   destinationId: string;
   expiresAt: string;
   proof: string;
+  requiredBindings?: Array<PromotionBinding>;
 };
 
 export type PromotionReport = {
@@ -5189,4 +5190,9 @@ export type PromotionReport = {
   proposalUrl?: string;
   platformDigest?: string;
   confirmation?: string;
+};
+
+export type PromotionBinding = {
+  kind: string;
+  slot: string;
 };

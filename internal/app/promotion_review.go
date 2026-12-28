@@ -88,6 +88,7 @@ type promotionReview struct {
 	Report                 promotionReport
 	Step                   imageUpdateStep
 	Evidence, Prior        promotionEvidence
+	Probes                 []string
 }
 
 func newPromotionEngine(s *Server) *promotionEngine {
@@ -97,7 +98,19 @@ func newPromotionEngine(s *Server) *promotionEngine {
 }
 
 func (s *Server) registerPromotions(route func(string, bool, func(http.ResponseWriter, *http.Request, *http.Client) error)) {
-	newPromotionEngine(s).registerRoutes(route)
+	// Bound expensive registry, Kubernetes and route reads per installation.
+	slots := make(chan struct{}, 2)
+	newPromotionEngine(s).registerRoutes(func(pattern string, write bool, action func(http.ResponseWriter, *http.Request, *http.Client) error) {
+		route(pattern, write, func(w http.ResponseWriter, r *http.Request, h *http.Client) error {
+			select {
+			case slots <- struct{}{}:
+				defer func() { <-slots }()
+				return action(w, r, h)
+			default:
+				return kube.E(429, "Promotion checks are busy. Try again shortly.")
+			}
+		})
+	})
 }
 
 func (e *promotionEngine) registerRoutes(route func(string, bool, func(http.ResponseWriter, *http.Request, *http.Client) error)) {
@@ -244,6 +257,7 @@ func (q *promotionSession) writable() bool {
 }
 
 type destinationSnapshot struct {
+	Probes     []string
 	Required   []string
 	Slots      []promotionBinding
 	Binding    string
@@ -404,7 +418,7 @@ func (q *promotionSession) review(in promotionInput) (promotionReport, error) {
 	if len(q.engine.reviews) >= 128 {
 		return out, kube.E(429, "Too many active promotion reviews. Wait for an older review to expire.")
 	}
-	q.engine.reviews[out.ReviewID] = promotionReview{q.scope, promotionIntent(in), dst.Binding, expires, out, step, evidence, previous}
+	q.engine.reviews[out.ReviewID] = promotionReview{q.scope, promotionIntent(in), dst.Binding, expires, out, step, evidence, previous, dst.Probes}
 	return out, nil
 }
 

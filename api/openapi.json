@@ -35459,6 +35459,13 @@
           },
           "proof": {
             "type": "string"
+          },
+          "requiredBindings": {
+            "type": "array",
+            "maxItems": 64,
+            "items": {
+              "$ref": "#/components/schemas/PromotionBinding"
+            }
           }
         }
       },
@@ -35548,6 +35555,23 @@
           },
           "confirmation": {
             "type": "string"
+          }
+        }
+      },
+      "PromotionBinding": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "kind",
+          "slot"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "slot": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
           }
         }
       }

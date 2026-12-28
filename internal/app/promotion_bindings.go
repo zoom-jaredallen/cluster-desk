@@ -29,7 +29,7 @@ func (q *promotionSession) destination(dep *apps.Deployment, image string) (dest
 	}
 	dst.Required = updateRequiredPlatforms(dep, nodes)
 	dst.Retained = []string{fmt.Sprintf("%d destination replicas and existing placement and resource settings.", *dep.Spec.Replicas)}
-	b := promotionBindings{session: q, observed: map[string]string{}, secrets: map[string]*core.Secret{}, configs: map[string]*core.ConfigMap{}}
+	b := promotionBindings{session: q, observed: map[string]string{}, secrets: map[string]promotionSecretEvidence{}, configs: map[string]map[string]bool{}}
 	if err := b.pod(dep, image); err != nil {
 		return dst, err
 	}
@@ -50,7 +50,7 @@ func (q *promotionSession) destination(dep *apps.Deployment, image string) (dest
 	}
 	// Preserve only a digest of identity and revision evidence. Do not
 	// retain Secret bodies, Pod environment or provider configuration.
-	dst.Binding = sgDigest(b.observed)
+	dst.Binding = sgDigest([]any{b.observed, dst.Probes})
 	surge := adviceSurge(dep)
 	if surge < 0 {
 		dst.Policy = append(dst.Policy, "The destination rollout strategy or surge cannot be verified.")
@@ -61,11 +61,36 @@ func (q *promotionSession) destination(dep *apps.Deployment, image string) (dest
 	return dst, nil
 }
 
+// Cache key presence and verification outcomes only. Neither values nor
+// Kubernetes metadata should survive the individual binding check.
+type promotionSecretEvidence struct {
+	kind                 core.SecretType
+	keys                 map[string]bool
+	certificate, matches bool
+}
+
+func promotionKeys[V any](b *promotionBindings, data map[string]V) (map[string]bool, error) {
+	if len(data) > 4096-b.keyCount {
+		return nil, kube.E(409, "The destination has too many binding keys for one review.")
+	}
+	b.keyCount += len(data)
+	keys := make(map[string]bool, len(data))
+	for key := range data {
+		if len(key) > 253 {
+			return nil, kube.E(409, "Invalid binding key.")
+		}
+		keys[key] = true
+	}
+	return keys, nil
+}
+
 type promotionBindings struct {
+	keyCount int
+	ref      updateImageReference
 	session  *promotionSession
 	observed map[string]string
-	secrets  map[string]*core.Secret
-	configs  map[string]*core.ConfigMap
+	secrets  map[string]promotionSecretEvidence
+	configs  map[string]map[string]bool
 }
 
 func (b *promotionBindings) bind(kind string, obj meta.Object, scope, name string, spec any) error {
@@ -83,21 +108,26 @@ func (b *promotionBindings) secret(name, key string, pull, certificate bool) err
 		if err := q.updates.require("", "secrets", "get", name); err != nil {
 			return err
 		}
-		var err error
-		v, err = q.updates.core.Secrets(q.ns).Get(q.ctx, name, meta.GetOptions{})
+		raw, err := q.updates.core.Secrets(q.ns).Get(q.ctx, name, meta.GetOptions{})
 		if err != nil {
 			return diagnosticReadError(err, "A destination Secret binding could not be read.")
 		}
-		if err := b.bind("secret", v, q.ns, name, v.ResourceVersion); err != nil {
+		if err := b.bind("secret", raw, q.ns, name, raw.ResourceVersion); err != nil {
 			return err
 		}
+		keys, err := promotionKeys(b, raw.Data)
+		if err != nil {
+			return err
+		}
+		v = promotionSecretEvidence{kind: raw.Type, keys: keys, certificate: raw.Type == core.SecretTypeTLS && len(raw.Data[core.TLSCertKey]) > 0 && len(raw.Data[core.TLSPrivateKeyKey]) > 0,
+			matches: pull && promotionPullSecretMatches(raw, b.ref)}
 		b.secrets[name] = v
 	}
-	if v.Type == core.SecretTypeServiceAccountToken {
+	if v.kind == core.SecretTypeServiceAccountToken {
 		return kube.E(409, "An explicit service account token Secret cannot be used as a promotion binding.")
 	}
 	if pull {
-		switch v.Type {
+		switch v.kind {
 		case core.SecretTypeDockerConfigJson:
 			key = core.DockerConfigJsonKey
 		case core.SecretTypeDockercfg:
@@ -107,11 +137,11 @@ func (b *promotionBindings) secret(name, key string, pull, certificate bool) err
 		}
 	}
 	if certificate {
-		if v.Type != core.SecretTypeTLS || len(v.Data[core.TLSCertKey]) == 0 || len(v.Data[core.TLSPrivateKeyKey]) == 0 {
+		if !v.certificate {
 			return kube.E(409, "A destination route's TLS binding cannot be verified.")
 		}
 	}
-	if _, present := v.Data[key]; key != "" && !present {
+	if key != "" && !v.keys[key] {
 		return kube.E(409, "An existing destination Secret is missing a required key.")
 	}
 	return nil
@@ -124,17 +154,20 @@ func (b *promotionBindings) config(name, key string) error {
 		if err := q.updates.require("", "configmaps", "get", name); err != nil {
 			return err
 		}
-		var err error
-		v, err = q.updates.core.ConfigMaps(q.ns).Get(q.ctx, name, meta.GetOptions{})
+		raw, err := q.updates.core.ConfigMaps(q.ns).Get(q.ctx, name, meta.GetOptions{})
 		if err != nil {
 			return diagnosticReadError(err, "A destination ConfigMap binding could not be read.")
 		}
-		if err := b.bind("config", v, q.ns, name, v.ResourceVersion); err != nil {
+		if err := b.bind("config", raw, q.ns, name, raw.ResourceVersion); err != nil {
+			return err
+		}
+		v, err = promotionKeys(b, raw.Data)
+		if err != nil {
 			return err
 		}
 		b.configs[name] = v
 	}
-	if _, present := v.Data[key]; key != "" && !present {
+	if key != "" && !v[key] {
 		return kube.E(409, "An existing destination ConfigMap is missing a required key.")
 	}
 	return nil
@@ -255,6 +288,11 @@ func (b *promotionBindings) pod(dep *apps.Deployment, image string) error {
 	if err := b.bind("service-account", sa, q.ns, account, sa.ResourceVersion); err != nil {
 		return err
 	}
+	ref, known := parseUpdateImage(image)
+	if !known {
+		return kube.E(409, "Destination pull access could not be checked for this image reference.")
+	}
+	b.ref = ref
 	pull := p.ImagePullSecrets
 	if len(pull) == 0 {
 		pull = sa.ImagePullSecrets
@@ -263,10 +301,6 @@ func (b *promotionBindings) pod(dep *apps.Deployment, image string) error {
 		if err := b.secret(r.Name, "", true, false); err != nil {
 			return err
 		}
-	}
-	ref, known := parseUpdateImage(image)
-	if !known {
-		return kube.E(409, "Destination pull access could not be checked for this image reference.")
 	}
 	if err := b.pullAccess(ref, pull); err != nil {
 		return err
@@ -308,6 +342,7 @@ func (b *promotionBindings) routes(dep *apps.Deployment, dst *destinationSnapsho
 	if err != nil {
 		return diagnosticReadError(err, "Destination Service routes could not be verified.")
 	}
+	dst.Probes = promotionChecks(q.engine.server.RouteProbes, q.ns, services)
 	if len(services) == 0 {
 		return nil
 	}
@@ -364,23 +399,57 @@ func promotionIngressTargets(in *network.Ingress, services map[string]bool) bool
 	return false
 }
 
-func (q *promotionSession) routeVerification(dep *apps.Deployment) (string, bool) {
+// The receipt retains only digests of the reviewed probe definitions. A
+// changed Service, Ingress, address or marker cannot silently drop a check.
+func promotionChecks(probes []RouteProbe, ns string, services map[string]bool) []string {
+	var expected []string
+	for _, p := range probes {
+		if p.Namespace == ns && services[p.Service] {
+			expected = append(expected, sgDigest(p))
+		}
+	}
+	slices.Sort(expected)
+	return expected
+}
+
+func promotionRouteMatches(expected []string, probes []RouteProbe, ns string, routes []diagnosedRoute) map[string]RouteProbe {
+	matches := make(map[string]RouteProbe)
+	for _, p := range probes {
+		if !slices.Contains(expected, sgDigest(p)) {
+			continue
+		}
+		for _, row := range routes {
+			if routeProbeMatches(p, ns, row) {
+				matches[p.ID] = p
+				break
+			}
+		}
+	}
+	if len(matches) != len(expected) {
+		return nil
+	}
+	return matches
+}
+
+func (q *promotionSession) routeVerification(dep *apps.Deployment, expected []string) (string, bool) {
 	s := q.engine.server
-	if !slices.ContainsFunc(s.RouteProbes, func(p RouteProbe) bool { return p.Namespace == q.ns }) {
+	if len(expected) == 0 {
 		return "Route reachability: no check configured for this destination.", true
 	}
 	root := routeRoot{"Deployment", dep.Name, string(dep.UID)}
 	result, routes, err := s.diagnoseRoutes(q.r, q.http, q.ns, root)
-	if err != nil {
-		return "Route reachability: authorized route evidence is unavailable.", false
+	if err != nil || result.State != "complete" {
+		return "Route reachability: authorized route evidence is unavailable or incomplete.", false
 	}
-	var found bool
-	for _, probe := range s.RouteProbes {
+	matched := promotionRouteMatches(expected, s.RouteProbes, q.ns, routes)
+	if len(matched) != len(expected) {
+		return "Route reachability: a reviewed Service, Ingress or check is missing or changed.", false
+	}
+	for _, probe := range matched {
 		for _, row := range routes {
 			if !routeProbeMatches(probe, q.ns, row) {
 				continue
 			}
-			found = true
 			select {
 			case routeSlots <- struct{}{}:
 			default:
@@ -389,18 +458,12 @@ func (q *promotionSession) routeVerification(dep *apps.Deployment) (string, bool
 			check := runRouteProbe(q.ctx, row.path.Id, probe, s.routeProbeIO)
 			<-routeSlots
 			if check.Status != "passed" {
-				return "Route reachability: the configured check did not pass.", false
+				return "Route reachability: a reviewed check did not pass.", false
 			}
 			break
 		}
 	}
-	if !found {
-		return "Route reachability: no check matched the live destination route.", result.State == "complete"
-	}
-	if result.State != "complete" {
-		return "Route reachability: configured check passed, but route inventory is partial.", false
-	}
-	return "Route reachability: configured destination checks passed.", true
+	return "Route reachability: all reviewed destination checks passed.", true
 }
 
 func (q *promotionSession) placement(dep *apps.Deployment, surge int, visible []*core.Node) []string {
@@ -492,7 +555,7 @@ func (b *promotionBindings) pullAccess(ref updateImageReference, pull []core.Loc
 		return nil
 	}
 	for _, secret := range pull {
-		if promotionPullSecretMatches(b.secrets[secret.Name], ref) {
+		if b.secrets[secret.Name].matches {
 			return nil
 		}
 	}

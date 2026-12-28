@@ -535,7 +535,7 @@ func (q *promotionSession) observe(rec promotionRecord) (out promotionReport, ob
 		return out, observation
 	}
 	out.Checks = append(out.Checks, "Runtime digests match the verified platform manifests.")
-	route, ready := q.routeVerification(dep)
+	route, ready := q.routeVerification(dep, rec.Review.Probes)
 	out.Checks = append(out.Checks, route)
 	if ready {
 		out.Phase, out.Message = "verified", "The destination rollout and running image were verified."
