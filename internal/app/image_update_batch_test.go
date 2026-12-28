@@ -583,3 +583,40 @@ func TestImageUpdateTimeline(t *testing.T) {
 		t.Fatalf("timeline used receipts from deleted UID: %+v", rows)
 	}
 }
+
+func TestImageUpdateReplayRecordsObservedCompletion(t *testing.T) {
+	f := newUpdateFixture(t, "first")
+	f.failName = "first"
+	in := f.confirm("update", "", "first")
+	if rec := f.call("POST", "/apply", in, 200); rec.Phase != "blocked" {
+		t.Fatalf("expected admitted failed rollout: %+v", rec)
+	}
+	f.mu.Lock()
+	dep := f.deps["first"]
+	dep.Status.ReadyReplicas, dep.Status.Conditions = 1, nil
+	f.mu.Unlock()
+	get := f.call("GET", "/operations/request-update", nil, 200)
+	if get.Phase != "completed" || f.writes != 1 {
+		t.Fatalf("GET did not observe healthy rollout: %+v", get)
+	}
+	request := httptest.NewRequest("GET", "/timeline", nil)
+	clients := kube.NewClients(f.upstream.URL, f.upstream.Client())
+	report := client.WorkloadTimeline{Target: client.TimelineReference{Namespace: "lab", Name: "first", UID: "uid-first", Kind: "Deployment"}}
+	history := func() string {
+		rows, _ := f.server.timelineImageUpdateHistory(request, clients, report, time.Now().Add(-time.Hour))
+		if len(rows) != 1 {
+			t.Fatalf("timeline = %+v", rows)
+		}
+		return rows[0].State
+	}
+	if state := history(); state != "failed" {
+		t.Fatalf("GET unexpectedly changed the stored receipt to %q", state)
+	}
+	f.register()
+	if rec := f.call("POST", "/apply", in, 200); rec.Phase != "completed" || f.writes != 1 {
+		t.Fatalf("exact replay duplicated the patch or omitted completion: %+v", rec)
+	}
+	if state := history(); state != "healthy" {
+		t.Fatalf("replay did not persist completed status, got %q", state)
+	}
+}

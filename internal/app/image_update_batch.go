@@ -485,7 +485,7 @@ func (q *imageUpdateSession) apply(in client.ImageUpdateRequest) (client.ImageUp
 		if existing.Review != in.ReviewId || existing.Intent != intent || in.Confirmation != q.ns+"/"+in.Action+"/"+strconv.Itoa(len(existing.Steps)) {
 			return out, imageUpdateConflict()
 		}
-		return q.reportUpdate(existing)
+		return q.replayUpdate(existing)
 	}
 	e := q.imageUpdateEngine
 	e.mu.Lock()
@@ -546,21 +546,84 @@ func (q *imageUpdateSession) status(id string) (client.ImageUpdateReport, error)
 	return q.reportUpdate(rec)
 }
 
+// An exact repeat can record newly observed progress. It never executes an
+// unattempted step, contacts a writer or consumes a second review.
+func (q *imageUpdateSession) replayUpdate(rec imageUpdateRecord) (client.ImageUpdateReport, error) {
+	e, key := q.imageUpdateEngine, q.key(rec.ID)
+	e.mu.Lock()
+	_, active := e.active[key]
+	if !active {
+		e.active[key] = struct{}{}
+	}
+	e.mu.Unlock()
+	if active {
+		return q.reportUpdate(rec)
+	}
+	defer func() {
+		e.mu.Lock()
+		delete(e.active, key)
+		e.mu.Unlock()
+	}()
+	latest, _, err := q.load(rec.ID)
+	if err != nil {
+		return q.report("blocked"), err
+	}
+	if latest.ID == "" || latest.Review != rec.Review || latest.Intent != rec.Intent {
+		return q.report("blocked"), imageUpdateConflict()
+	}
+	observed, err := q.observeReceipt(latest)
+	if err != nil {
+		return q.report("blocked"), err
+	}
+	if !latest.Terminal && latest.Successor == "" {
+		observed.Terminal = !slices.ContainsFunc(observed.Steps, func(step imageUpdateStep) bool {
+			return step.Item.State != "verified" && step.Item.State != "skipped"
+		})
+		if sgDigest(latest) != sgDigest(observed) {
+			if err := q.save(&observed); err != nil {
+				return q.report("blocked"), err
+			}
+		}
+	}
+	return q.projectUpdate(observed), nil
+}
+
+func (q *imageUpdateSession) observeReceipt(rec imageUpdateRecord) (imageUpdateRecord, error) {
+	rec.Steps = slices.Clone(rec.Steps)
+	for i := range rec.Steps {
+		step := &rec.Steps[i]
+		if err := q.require("apps", "deployments", "get", step.Item.Target.Name); err != nil {
+			return rec, err
+		}
+		if !rec.Terminal && rec.Successor == "" && step.Attempted && step.Item.State != "verified" {
+			before := step.Item.State
+			q.observeUpdate(step)
+			if step.Item.State != before {
+				step.ObservedAt = time.Now().UTC()
+			}
+		}
+	}
+	return rec, q.ctx.Err()
+}
+
 func (q *imageUpdateSession) reportUpdate(rec imageUpdateRecord) (client.ImageUpdateReport, error) {
+	observed, err := q.observeReceipt(rec)
+	if err != nil {
+		return q.report("blocked"), err
+	}
+	return q.projectUpdate(observed), nil
+}
+
+func (q *imageUpdateSession) projectUpdate(rec imageUpdateRecord) client.ImageUpdateReport {
 	out := q.report("completed")
 	out.RequestId = rec.ID
 	out.Recovery = "Image restoration cannot reverse data changes. Inspect Recovery and Rollouts before resuming."
 	if rec.Successor != "" {
 		out.Continuation = rec.Successor
 		out.Message = "This operation has a continuation. Open the newer receipt for its progress."
+		out.Recovery = "Open the continuation for current recovery options."
 	}
-	for i, step := range rec.Steps {
-		if err := q.require("apps", "deployments", "get", step.Item.Target.Name); err != nil {
-			return out, err
-		}
-		if !rec.Terminal && rec.Successor == "" && step.Attempted && step.Item.State != "verified" {
-			q.observeUpdate(&step)
-		}
+	for _, step := range rec.Steps {
 		out.Items = append(out.Items, step.Item)
 		switch step.Item.State {
 		case "blocked":
@@ -575,11 +638,8 @@ func (q *imageUpdateSession) reportUpdate(rec imageUpdateRecord) (client.ImageUp
 				out.Phase = "skipped"
 			}
 		}
-		if i == 0 && rec.Successor != "" {
-			out.Recovery = "Open the continuation for current recovery options."
-		}
 	}
-	return out, nil
+	return out
 }
 
 // Keep preferences in the bounded receipt journal. Scan once per page
