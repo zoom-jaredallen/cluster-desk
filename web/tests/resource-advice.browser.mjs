@@ -140,6 +140,7 @@ export function adviceTests({ fixture, base }) {
     await page.getByRole("dialog").getByRole("alert").getByText(/HorizontalPodAutoscaler/).waitFor();
     assert.equal(await action(page, "Apply requests").count(), 0);
     await page.keyboard.press("Escape");
+    await opener.and(page.locator(":focus")).waitFor({ timeout: 3000 });
     assert.equal(await opener.evaluate(el => el === document.activeElement), true);
     assert.deepEqual(posts.map(p => p.type), ["review"]);
   });

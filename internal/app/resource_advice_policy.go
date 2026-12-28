@@ -169,6 +169,17 @@ func adviceQuota(q core.ResourceQuota, before, after *apps.Deployment, surge int
 	for _, key := range slices.Sorted(maps.Keys(q.Spec.Hard)) {
 		var previous, proposed resource.Quantity
 		switch key {
+		case "count/replicasets.apps":
+			// A changed Pod template needs a new revision even at zero surge.
+			used, ok := q.Status.Used[key]
+			hard := q.Spec.Hard[key]
+			if !ok || used.Sign() < 0 || hard.Sign() < 0 {
+				return unavailable
+			}
+			if used.Cmp(hard) >= 0 {
+				return "Namespace quota " + q.Name + " has no room for a new revision (" + string(key) + ")."
+			}
+			continue
 		case "count/pods":
 			previous, proposed = beforeReq[core.ResourcePods], afterReq[core.ResourcePods]
 		case core.ResourceCPU, core.ResourceMemory, core.ResourceEphemeralStorage, core.ResourcePods:

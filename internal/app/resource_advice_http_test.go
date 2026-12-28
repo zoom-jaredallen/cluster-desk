@@ -367,3 +367,19 @@ func TestAdviceHistory(t *testing.T) {
 		t.Fatalf("stale workload reached history: %d", w.Code)
 	}
 }
+
+func TestAdviceReplicaSetQuota(t *testing.T) {
+	d := newAdviceLab(t).d
+	const key = "count/replicasets.apps"
+	hard := core.ResourceList{key: resource.MustParse("3")}
+	q := core.ResourceQuota{Spec: core.ResourceQuotaSpec{Hard: hard}, Status: core.ResourceQuotaStatus{Hard: hard, Used: hard.DeepCopy()}}
+	for _, surge := range []int{0, 2} {
+		if !strings.Contains(adviceQuota(q, d, d, surge), key) {
+			t.Fatal("a saturated ReplicaSet quota must block a new revision")
+		}
+	}
+	q.Status.Used[key] = resource.MustParse("2")
+	if adviceQuota(q, d, d, 3) != "" {
+		t.Fatal("multiple surge pods still need only one new ReplicaSet")
+	}
+}

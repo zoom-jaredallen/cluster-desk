@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import os
 import secrets
 import subprocess
 import time
@@ -183,6 +184,78 @@ class Lab:
         return json.loads(content)
 
 
+def confirm_admission(lab, worker):
+    """Feed a synthetic seven-day window to the production patch builder."""
+
+    def placement():
+        pods = json.loads(lab.k("get", "pods", "-l", "app=fieldnotes", "-ojson"))[
+            "items"
+        ]
+        return len(pods) == 2 and all(
+            p["spec"].get("nodeName") == worker
+            and not p["metadata"].get("deletionTimestamp")
+            and p["status"].get("containerStatuses", [{}])[0].get("ready")
+            for p in pods
+        )
+
+    until("F19-C initial worker placement", placement, 35)
+    initial = lab.read("deployment", "fieldnotes")
+    for rollback in (False, True):
+        before = lab.read("deployment", "fieldnotes")
+        require(
+            before["metadata"]["uid"] == initial["metadata"]["uid"],
+            "Deployment identity changed",
+        )
+
+        def build(admitted=None):
+            result = subprocess.run(
+                [
+                    str(lab.args.admission_test.resolve()),
+                    "-test.run=^TestAdviceAdmissionFixture$",
+                ],
+                input=json.dumps(
+                    dict(before=before, admitted=admitted, rollback=rollback)
+                ),
+                env=dict(os.environ, M6_ADMISSION_FIXTURE="stdin"),
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+            return next(
+                x.removeprefix("fixture-patch ")
+                for x in result.stdout.splitlines()
+                if x.startswith("fixture-patch ")
+            )
+
+        patch = build()
+        for mode in ("server", "none"):
+            observed = json.loads(
+                lab.k(
+                    "patch",
+                    "deployment",
+                    "fieldnotes",
+                    "--type=strategic",
+                    "--field-manager=cluster-desk",
+                    "--dry-run=" + mode,
+                    "-p",
+                    patch,
+                    "-ojson",
+                )
+            )
+            require(build(observed) == patch, "Admission mismatch")
+        lab.k("rollout", "status", "deployment/fieldnotes", "--timeout=90s")
+        until(
+            "F19-C verified placement after "
+            + ("rollback" if rollback else "request change"),
+            placement,
+            35,
+        )
+    require(
+        initial["spec"] == lab.read("deployment", "fieldnotes")["spec"],
+        "Original Deployment spec not restored",
+    )
+
+
 def evacuate(lab):
     source = lab.worker("source")
     labels = {"app": "fieldnotes"}
@@ -263,6 +336,7 @@ def evacuate(lab):
         advice["state"] == "disabled", "Missing history did not inhibit recommendations"
     )
     print("F19-B disabled history preserved current requests", flush=True)
+    confirm_admission(lab, source)
     protection = lab.api(workloads + "protection" + query)
     require(
         protection["state"] in ("unprotected", "partial"), "Unverified recovery claim"
@@ -386,6 +460,7 @@ def evacuate(lab):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--binary", type=Path, required=True)
+    parser.add_argument("--admission-test", type=Path, required=True)
     parser.add_argument("--arch", choices=["amd64", "arm64"], required=True)
     with ExitStack() as resources:
         evacuate(Lab(resources, parser.parse_args()))
