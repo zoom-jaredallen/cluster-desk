@@ -8,7 +8,7 @@
 
 **Tech stack** — Pinned Go and client-go, OpenAPI 3.1, generated clients, TypeScript and React, Chromium and isolated K3s.
 
-**Spec** — [Project roadmap](../../development/roadmap.md#next-four-milestones) · [Product principles](../../../PRODUCT.md) · Planning base `fb97392`. All tests below are proposed.
+**Spec** — [Project roadmap](../../development/roadmap.md#next-four-milestones) · [Product principles](../../../PRODUCT.md) · Planning base `fb97392`. The owner chose [integrated design B](../../development/application-lifecycle/README.md). See [qualification evidence and outstanding live checks](../../evidence/application-lifecycle.md). Feature checkboxes track the implementation. Live GitHub review and Flux reconciliation still require separate qualification.
 
 ## Global constraints
 
@@ -39,10 +39,10 @@ The integrator defines `ComponentSpec` with stable component ID, target kind, re
 
 **Contract.** `GET N/image-updates` groups current images by authorized profile, repository and digest. `POST N/image-updates/check` accepts selected workload references and a version policy. Return observed digest, candidate digest, platform matrix, change class, provenance, check time and blockers per container. `POST N/image-updates/{review,apply}` freezes a batch. `GET N/image-updates/operations/{id}` returns each item's phase and recovery action.
 
-- [ ] **F15-A** Add `TestImageCandidateOrder` and implement `selectCandidate(in candidateInput) candidateDecision`. Support pinned, patch, minor and explicitly selected versions. Respect prerelease selection and repository prefixes. Treat opaque tags as unordered. Show a moved tag separately from a version increase. Save per-app preferences by identity, with automatic upgrades off.
-- [ ] **F15-B** Test `TestImageCandidatePlatform`. Reuse `image_registry.go` and `image_platforms.go`. Coalesce identical authorized lookups in a request. Limit checks to 20 selected images, four simultaneous reads and the existing five-second, 2 MiB metadata limits per response. Show missing Linux platforms, unknown support, stale advisory source and rate-limit retry time separately. Identify end-of-support only with attributed evidence.
-- [ ] **F15-C** Add `TestImageUpdateResume`. Show the exact image-only diff, owner and recovery digest for up to ten items. Re-resolve the candidate at apply. For standalone targets patch only eligible named containers. For supported Git ownership use the existing draft PR and wait for review and reconciliation. Link other owners to their tools. Verify admitted digest, updated replicas, endpoints and selected route before advancing. Stop the batch at the first unresolved item.
-- [ ] **F15-D** Test `TestImageUpdateReverse`. Offer retry, skip remaining or review restoration of the known previous digest through the same owner. Include rollout history and the updated F11 timeline. Require F13 recovery review for data migration risks. Explain when image reversal cannot reverse data changes.
+- [x] **F15-A** Add `TestImageCandidateOrder` and implement `selectCandidate(in candidateInput) candidateDecision`. Support pinned, patch, minor and explicitly selected versions. Respect prerelease selection and repository prefixes. Treat opaque tags as unordered. Show a moved tag separately from a version increase. Save per-app preferences by identity, with automatic upgrades off.
+- [x] **F15-B** Test `TestImageCandidatePlatform`. Reuse `image_registry.go` and `image_platforms.go`. Coalesce identical authorized lookups in a request. Limit checks to 20 selected images, four simultaneous reads and the existing five-second, 2 MiB metadata limits per response. Show missing Linux platforms, unknown support, stale advisory source and rate-limit retry time separately. Identify end-of-support only with attributed evidence.
+- [x] **F15-C** Add `TestImageUpdateResume`. Show the exact image-only diff, owner and recovery digest for up to ten items. Re-resolve the candidate at apply. For standalone targets patch only eligible named containers. For supported Git ownership use the existing draft PR and wait for review and reconciliation. Link other owners to their tools. Verify admitted digest, updated replicas, endpoints and selected route before advancing. Stop the batch at the first unresolved item.
+- [x] **F15-D** Test `TestImageUpdateReverse`. Offer retry, skip remaining or review restoration of the known previous digest through the same owner. Include rollout history and the updated F11 timeline. Require F13 recovery review for data migration risks. Explain when image reversal cannot reverse data changes.
 
 | Case | Acceptance criteria | Required evidence |
 | --- | --- | --- |
@@ -59,10 +59,10 @@ The integrator defines `ComponentSpec` with stable component ID, target kind, re
 
 **Contract.** `POST N/stacks/import` accepts one bounded Compose document and returns a versioned draft, source locations, supported mappings, warnings and blockers. `POST N/stacks/{review,apply}` takes components, dependencies and destination bindings. `GET N/stacks/operations/{id}` returns the graph and owned resources. Use separate actions for create, update and retire. Published routes, claim deletion and Git changes keep separate owner-specific reviews.
 
-- [ ] **F17-A** Start with `TestComposeBoundary`. Evaluate a pinned Compose Go parser against the existing YAML reader and record the decision including footprint, interpolation and file-access behavior. Implement `parseStack(raw []byte) (stackDraft, []importFinding, error)` with a 256 KiB input ceiling, 20 services and bounded nesting. No execution, builds, includes, host reads, remote lookups or environment expansion. Reject duplicate keys, unsafe tags and unbounded aliases. Keep raw input out of logs and persistent drafts.
-- [ ] **F17-B** Test `TestStackRoundTrip`. Map image, replicas, declared ports, named volume slots and explicit service references. Translate supported readiness conditions into reviewed deployment gates. Flag differences in startup ordering, networking and restart behavior. Block privileged mode, host mounts, build contexts, host networking and unsupported semantics. Require replacement of sensitive literals with destination references. Do not silently discard fields.
-- [ ] **F17-C** Add `TestStackResume`. Use the same typed draft for visual editing and formatted, multi-document Kubernetes YAML. Validate the supported subset on every mode change. Preview dependency order, quota, platform, ownership, internal Services, temporary capacity and storage retention. Reject cycles, conflicting names and incomplete bindings before writes. Dry-run resources and reconcile in dependency order, recording each UID and readiness result.
-- [ ] **F17-D** Add `TestStackLifecycle`. Support saving a redacted template, fresh bindings on reuse, per-component F15 update review and explicit retirement preview. Require separate approval for an Ingress or LoadBalancer. Return from failed steps to the affected component. Retain volumes by default and never adopt same-name objects.
+- [x] **F17-A** Start with `TestComposeBoundary`. Evaluate a pinned Compose Go parser against the existing YAML reader and record the decision including footprint, interpolation and file-access behavior. Implement `parseStack(raw []byte) (stackDraft, []importFinding, error)` with a 256 KiB input ceiling, 20 services and bounded nesting. No execution, builds, includes, host reads, remote lookups or environment expansion. Reject duplicate keys, unsafe tags and unbounded aliases. Keep raw input out of logs and persistent drafts.
+- [x] **F17-B** Test `TestStackRoundTrip`. Map image, replicas, declared ports, named volume slots and explicit service references. Translate supported readiness conditions into reviewed deployment gates. Flag differences in startup ordering, networking and restart behavior. Block privileged mode, host mounts, build contexts, host networking and unsupported semantics. Require replacement of sensitive literals with destination references. Do not silently discard fields.
+- [x] **F17-C** Add `TestStackResume`. Use the same typed draft for visual editing and formatted, multi-document Kubernetes YAML. Validate the supported subset on every mode change. Preview dependency order, quota, platform, ownership, internal Services, temporary capacity and storage retention. Reject cycles, conflicting names and incomplete bindings before writes. Dry-run resources and reconcile in dependency order, recording each UID and readiness result.
+- [x] **F17-D** Add `TestStackLifecycle`. Support saving a redacted template, fresh bindings on reuse, per-component F15 update review and explicit retirement preview. Require separate approval for an Ingress or LoadBalancer. Return from failed steps to the affected component. Retain volumes by default and never adopt same-name objects.
 
 | Case | Acceptance criteria | Required evidence |
 | --- | --- | --- |
@@ -75,13 +75,15 @@ The integrator defines `ComponentSpec` with stable component ID, target kind, re
 
 ## Integrated acceptance
 
-- [ ] Run the focused selection below before and after implementation. Check for each named test in the verbose output. A zero-test run fails this check.
+The final shared UI lives in `application-lifecycle.tsx`, `image-updates.tsx`, `stack-editor.tsx` and `stack-progress.tsx`. Both sets of browser cases run from `web/tests/application-lifecycle.browser.mjs`. The shared API adds a stack inventory read to the proposed endpoints. Templates are downloadable redacted drafts. External publishing stays in the existing workload workflow.
+
+- [x] Run the focused selection below before and after implementation. Check for each named test in the verbose output. A zero-test run fails this check.
 
 ```sh
 go test -race -count=1 -v ./internal/app -run '^Test(ImageCandidate|ImageUpdate|ComposeBoundary|StackRoundTrip|StackResume|StackLifecycle)'
 (cd web && mise exec -- node --test --test-name-pattern='M7-F' tests/browser.test.mjs)
 ```
 
-- [ ] Run the [shared verification suite](../../development/roadmap.md#verification-for-every-feature) on one integrated revision. Record each case and environment in `docs/evidence/application-lifecycle.md`. Include full, restricted and provider-free configurations, costs, failure recovery and fixture cleanup.
-- [ ] Import the three-component fixture, demonstrate a blocked conversion, repair and deploy it, test a compatible update and reverse a failed one while preserving application data.
-- [ ] Review the final diff and commit the qualification record, operator guidance and handoff with any remaining exclusions.
+- [x] Run the [shared verification suite](../../development/roadmap.md#verification-for-every-feature) on one integrated revision. Record each case and environment in `docs/evidence/application-lifecycle.md`. Include full, restricted and provider-free configurations, costs, failure recovery and fixture cleanup.
+- [x] Import the three-component fixture, demonstrate a blocked conversion, repair and deploy it, test a compatible update and reverse a failed one while preserving application data.
+- [x] Review the final diff and commit the qualification record, operator guidance and handoff with any remaining exclusions.

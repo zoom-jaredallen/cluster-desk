@@ -2,7 +2,9 @@
 
 [Compare designs](index.html) · [A · Update queue](updates.html) · [B · Stack detail](stack.html) · [C · Service path](path.html) · [Implementation plan](../../superpowers/plans/2026-12-28-application-lifecycle.md)
 
-**Decision pending.** Which starting point helps an administrator choose a safe update and recover a failed component? The existing deployment workflow reviews a workload and its owner. The next decision spans multiple services. Keep Marketplace Discover, console upgrades and application stacks separate.
+**Decision · Approved.** Use B for stack and component detail, A for the update queue and C for service dependencies and recovery. The [implemented workflow](../../application-lifecycle.md) keeps the namespace, selected component and receipt in context. Marketplace Discover and console upgrades keep their own entry points.
+
+**Production review.** The first receipt reused a running-image label after a successful change, making the recovery target ambiguous. The [retested receipt](../../evidence/application-lifecycle/image-restored-dark-1440.png) names the previous and verified images. An unconfirmed patch that left the original image in place no longer reads as a rollout failure. A cancelled navigation now keeps the edited draft and active tab together. [Browser and recovery evidence](../../evidence/application-lifecycle.md) covers the production workspace separately from these simulations.
 
 Open the HTML files directly from this checkout. They reuse the console theme, local SVG symbols and deployment shell at `e84419d`. KubeVirt supplies the resource heading, grouped commands, icon tabs, inspector and recent tasks. Longhorn supplies the selected-resource pattern and the placement of operational evidence beside a decision. Unrelated navigation items are shown for context. All data and results are synthetic. Changing the simulation or refreshing the page starts over. These studies make no API calls.
 
