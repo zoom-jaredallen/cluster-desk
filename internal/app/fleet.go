@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/url"
@@ -16,6 +17,8 @@ import (
 
 const (
 	fleetSelectedPeerLimit = 10
+	fleetAggregateAppLimit = 100
+	fleetResponseMaxBytes  = 512 << 10
 	fleetParallelPeers     = 3
 	fleetSiteDeadline      = 3 * time.Second
 	fleetPeerPath          = "/api/v1/federation/"
@@ -168,7 +171,7 @@ func (f *fleetReader) aggregate(s *Server, w http.ResponseWriter, r *http.Reques
 			}
 			report.Sites = append(report.Sites, withFleetSite(fleetObservation{State: state}, site))
 		}
-		return diagnosticOutput(r.Context(), w, report)
+		return fleetOutput(r.Context(), w, report)
 	}
 	if query.cursor != "" {
 		if len(sites) != 1 {
@@ -196,6 +199,7 @@ func (f *fleetReader) aggregate(s *Server, w http.ResponseWriter, r *http.Reques
 	if err != nil {
 		return err
 	}
+	limitFleetReport(&report)
 	for i, site := range sites {
 		observation := &report.Sites[i]
 		if observation.Cursor != "" {
@@ -206,7 +210,7 @@ func (f *fleetReader) aggregate(s *Server, w http.ResponseWriter, r *http.Reques
 			}
 		}
 	}
-	return diagnosticOutput(r.Context(), w, report)
+	return fleetOutput(r.Context(), w, report)
 }
 
 func (f *fleetReader) delegate(s *Server, w http.ResponseWriter, r *http.Request, c *http.Client, kind string) error {
@@ -238,7 +242,56 @@ func (f *fleetReader) delegate(s *Server, w http.ResponseWriter, r *http.Request
 		// The federation contract is supported even when an upstream API
 		// is missing. Report that evidence gap in the signed projection.
 	}
-	return diagnosticOutput(r.Context(), w, withFleetSite(out, local))
+	return fleetOutput(r.Context(), w, withFleetSite(out, local))
+}
+
+func fleetOutput(ctx context.Context, w http.ResponseWriter, value any) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	body, err := json.Marshal(value)
+	if err != nil {
+		return err
+	}
+	if len(body) > fleetResponseMaxBytes {
+		return kube.E(422, "The fleet response exceeds the display limit. Select fewer clusters or narrow the namespace or search.")
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Content-Type", "application/json")
+	_, err = w.Write(body)
+	return err
+}
+
+// Share a limited page across sites while preserving each site's order. A
+// shortened page must not advertise the original continuation because it
+// skips rows that were removed from the report.
+func limitFleetReport(report *fleetReport) {
+	limits := make([]int, len(report.Sites))
+	remaining := fleetAggregateAppLimit
+	for offset := 0; remaining > 0; offset++ {
+		before := remaining
+		for i := range report.Sites {
+			if len(report.Sites[i].Applications) > offset {
+				limits[i]++
+				remaining--
+				if remaining == 0 {
+					break
+				}
+			}
+		}
+		if remaining == before {
+			break
+		}
+	}
+	for i := range report.Sites {
+		site := &report.Sites[i]
+		if len(site.Applications) > limits[i] {
+			site.Applications = site.Applications[:limits[i]]
+			site.Cursor = ""
+			site.Message = "More matches are available. Select this cluster alone or use a narrower namespace or search."
+			site.Partial, report.Partial = true, true
+		}
+	}
 }
 
 func selectFleetSites(local fleetSite, peers []fleetSite, selected []string, directory bool) ([]fleetSite, error) {
@@ -366,6 +419,11 @@ func validFleetProjection(o fleetObservation, kind string, q fleetQuery) bool {
 	if !slices.Contains([]string{"ready", "degraded", "offline", "signin", "denied", "changed", "unavailable", "unknown"}, o.State) ||
 		o.Version != "" && !validFleetVersion(o.Version) || len(o.ObservedAt) > 40 || len(o.Architectures) > 8 || len(o.Cursor) > fleetInnerCursorLimit || len(o.Message) > 256 ||
 		len(o.Applications) > fleetSearchLimit || kind == "summary" && (len(o.Applications) != 0 || o.Cursor != "") {
+		return false
+	}
+	if slices.Contains([]string{"offline", "signin", "denied", "changed", "unavailable"}, o.State) &&
+		(o.Version != "" || o.ObservedAt != "" || len(o.Architectures) != 0 || o.Nodes != nil || o.ReadyNodes != nil ||
+			o.CPUPercent != nil || o.FreeMilliCPU != nil || len(o.Applications) != 0 || o.Cursor != "") {
 		return false
 	}
 	if o.ObservedAt != "" {

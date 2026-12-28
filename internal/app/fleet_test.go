@@ -280,6 +280,10 @@ func TestFleetProjectionValidation(t *testing.T) {
 		{"duplicates", func(o *fleetObservation) { o.Applications = append(o.Applications, o.Applications[0]) }},
 		{"credentials", func(o *fleetObservation) { o.Applications[0].Image = "user:password@registry.example/web" }},
 		{"cursor without partial", func(o *fleetObservation) { o.Cursor = "continue" }},
+		{"offline evidence", func(o *fleetObservation) { o.State, o.Partial = "offline", true }},
+		{"changed evidence", func(o *fleetObservation) { o.State, o.Partial = "changed", true }},
+		{"denied evidence", func(o *fleetObservation) { o.State, o.Partial = "denied", true }},
+		{"sign-in evidence", func(o *fleetObservation) { o.State, o.Partial = "signin", true }},
 		{"invalid nodes", func(o *fleetObservation) { o.Nodes, o.ReadyNodes = new(2), new(3) }},
 		{"invalid freshness", func(o *fleetObservation) { o.ObservedAt = "last night" }},
 	} {
@@ -293,5 +297,39 @@ func TestFleetProjectionValidation(t *testing.T) {
 				t.Fatal("invalid peer projection accepted")
 			}
 		})
+	}
+}
+
+func TestFleetResponseBudget(t *testing.T) {
+	report := fleetReport{}
+	for i := range 5 {
+		apps := make([]fleetApplication, fleetSearchLimit)
+		for j := range apps {
+			apps[j] = fleetApplication{Namespace: "apps", NamespaceUID: "ns-a", Name: fmt.Sprintf("web-%d", j), UID: "deploy-a", ResourceVersion: "39", Image: "registry.example/web:one", Container: "app", Ready: 1, Replicas: 1}
+		}
+		report.Sites = append(report.Sites, fleetObservation{ID: fmt.Sprintf("peer-%d", i), State: "ready", Applications: apps, Cursor: "continuation"})
+	}
+	limitFleetReport(&report)
+	if !report.Partial {
+		t.Fatal("shortened report appeared complete")
+	}
+	total := 0
+	for _, site := range report.Sites {
+		total += len(site.Applications)
+		if len(site.Applications) != 20 || !site.Partial || site.Cursor != "" || !strings.Contains(site.Message, "namespace") {
+			t.Fatalf("site missing fair partial page or recovery guidance: %+v", site)
+		}
+	}
+	if total != 100 {
+		t.Fatalf("got %d application rows, want 100", total)
+	}
+	w := httptest.NewRecorder()
+	if err := fleetOutput(t.Context(), w, report); err != nil || w.Code != http.StatusOK || w.Body.Len() > 512<<10 {
+		t.Fatalf("bounded report returned status %d, %d bytes and error %v", w.Code, w.Body.Len(), err)
+	}
+	w = httptest.NewRecorder()
+	report.Sites[0].Origin = strings.Repeat("x", 512<<10)
+	if err := fleetOutput(t.Context(), w, report); err == nil || w.Body.Len() != 0 {
+		t.Fatalf("oversized report returned %d bytes and error %v", w.Body.Len(), err)
 	}
 }
