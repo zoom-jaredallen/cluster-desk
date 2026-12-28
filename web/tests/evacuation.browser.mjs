@@ -87,7 +87,37 @@ export function evacuationTests({ storageFixture, base }) {
       capacity: [],
       podsState: "available",
       podCoverage: "cluster",
-      pods: [],
+      pods:
+        options.run?.status === "paused"
+          ? [
+              {
+                pod: {
+                  uid: "serving",
+                  name: "fieldnotes-k6q",
+                  namespace: "garden",
+                  node: node.name,
+                  phase: "Running",
+                  scheduling: "Scheduled",
+                },
+                risks: [],
+                evictionState: "blocked",
+                budgets: [
+                  {
+                    name: "fieldnotes",
+                    namespace: "garden",
+                    uid: "budget",
+                    state: "current",
+                    disruptionsAllowed: 0,
+                    currentHealthy: 1,
+                    desiredHealthy: 1,
+                    expectedPods: 2,
+                    matchingNodePods: 1,
+                    unhealthyPolicy: "IfHealthyBudget",
+                  },
+                ],
+              },
+            ]
+          : [],
       budgetsState: "available",
     });
     await p.route("**/operations/evacuations/**", (r) => {
@@ -271,6 +301,8 @@ export function evacuationTests({ storageFixture, base }) {
         await p.reload();
         await p.getByText("Keep worker-03 online", { exact: true }).waitFor();
         await p.getByText("fieldnotes-k6q", { exact: true }).first().waitFor();
+        await p.getByText("Disruptions allowed", { exact: true }).waitFor({ timeout: 3000 });
+        await p.getByText("1 of 2", { exact: true }).waitFor({ timeout: 3000 });
         await capture(p, "worker-" + width + "-" + theme);
         await tab(p, "Placement").click();
         await p.getByText("360m", { exact: true }).first().waitFor();
