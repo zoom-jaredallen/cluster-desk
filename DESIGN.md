@@ -67,6 +67,10 @@ for Marketplace UI work, including changes to shared controls there.
 The [Apps comparison](docs/development/apps-redesign/README.md) illustrates
 the prototype format. Existing decisions apply to their specific workflows.
 
+The [Milestone 8 recovery study](docs/development/multi-cluster-management/README.md)
+tests a fixed destination, a separately approved restore and verification of
+the served version. It remains under review.
+
 ## Inventory and workspace rules
 
 Use the shared resource table and its density preferences. Keep identifiers

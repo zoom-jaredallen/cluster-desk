@@ -15,6 +15,13 @@
     button(id, icon(i, 18), "tool " + cl, `title="${label}" aria-label="${label}"`);
   const theme = () => tool("theme", dark ? "Sun" : "Monitor", dark ? "Light mode" : "Dark mode");
   const studies = {
+    recovery: [
+      "D",
+      "Recovery workspace",
+      "Activity",
+      "Recover Fieldnotes on East",
+      "See the failing route beside the proposed fix. Verify delivery and reopen either receipt after a restore.",
+    ],
     fleet: [
       "A",
       "Cluster overview",
