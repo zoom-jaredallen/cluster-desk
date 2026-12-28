@@ -25,6 +25,12 @@ const stackRoutes = "/api/v1/namespaces/{ns}/stacks"
 const stackJournal = "stack-receipt/"
 const stackHeads = "stack-head/"
 
+const (
+	stackJournalLimit     = 512
+	stackNewJournalLimit  = 448
+	stackJournalRetention = 30 * 24 * time.Hour
+)
+
 type stackEngine struct {
 	s        *Server
 	db       state.Store
@@ -353,7 +359,10 @@ func (q *stackRequest) reserve() error {
 			return stackConflict()
 		}
 		n := 0
-		var expired []string
+		type receiptKey struct{ entry, head string }
+		var expired []receiptKey
+		var oldestKey string
+		var oldestTime time.Time
 		err := tx.EachPrefix(state.Meta, stackJournal, func(k string, v []byte) error {
 			var old stackRun
 			if json.Unmarshal(v, &old) != nil {
@@ -364,22 +373,43 @@ func (q *stackRequest) reserve() error {
 				return stackStoreError()
 			}
 			oldHead := stackHeads + parts[1] + "/" + old.Draft.Name
-			if q.run.At.Sub(old.At) > 30*24*time.Hour && string(tx.Get(state.Meta, oldHead)) != k {
-				expired = append(expired, k)
-			} else {
-				n++
+			isHead := string(tx.Get(state.Meta, oldHead)) == k
+			if q.run.At.Sub(old.At) > stackJournalRetention && (!isHead || old.Phase == "retired") {
+				row := receiptKey{entry: k}
+				if isHead {
+					row.head = oldHead
+				}
+				expired = append(expired, row)
+				return nil
+			}
+			n++
+			if !isHead && (oldestKey == "" || old.At.Before(oldestTime)) {
+				oldestKey, oldestTime = k, old.At
 			}
 			return nil
 		})
 		if err != nil {
 			return err
 		}
-		if n >= 512 {
-			return kube.E(507, "The stack receipt store is full. Existing receipts were retained.")
+		if q.before.ID == "" && n >= stackNewJournalLimit {
+			return kube.E(507, "New stacks are paused to preserve journal space for existing stack recovery and retirement.")
+		}
+		if n >= stackJournalLimit {
+			if oldestKey == "" {
+				return kube.E(507, "The stack journal is full. Current stack receipts were retained.")
+			}
+			// A superseded receipt can be compacted under pressure. Its
+			// current head retains the pending step identities and recovery.
+			expired = append(expired, receiptKey{entry: oldestKey})
 		}
 		for _, old := range expired {
-			if err := tx.Delete(state.Meta, old); err != nil {
+			if err := tx.Delete(state.Meta, old.entry); err != nil {
 				return err
+			}
+			if old.head != "" {
+				if err := tx.Delete(state.Meta, old.head); err != nil {
+					return err
+				}
 			}
 		}
 		if err := putRecord(tx, state.Meta, key, q.run); err != nil {
