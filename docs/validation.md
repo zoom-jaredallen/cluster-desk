@@ -1,5 +1,23 @@
 # Cluster Desk qualification · 28 December 2026
 
+## Milestone 6 on Pi5
+
+28 December 2026 AEDT · [Source `11b4e27`](https://github.com/zoom-jaredallen/cluster-desk/commit/11b4e2700457f3af6f9d9438e2178f90806d2ede) · [Two-hour results](candidate-qualification.md#milestone-6-on-pi5) · [Feature acceptance](evidence/resilience-and-infrastructure.md)
+
+Fast-forwarded main from `5e28940` by 19 commits. [Verify and package](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/52233953843), [CodeQL](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/52233951622) and [Publish signed workspaces](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/52233953958) passed on that commit. The workspace workflow published [workspace-v1.5.0-rc.98.52](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/workspace-v1.5.0-rc.98.52). The private ARM64 image and chart came from one Git archive. The console version remains `1.5.0-rc.98`. No new console release tag, Kubelab change or application upgrade was made.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| ARM64 manifest | `90c1eec5be3a91760fdf63b6edbbad50555f8807bda9563921bde87321fa3467` |
+| Image configuration | `68d9d32898ddedfd1c94679e532f39e9278da6c2383a68eec2889144222171f0` |
+| OCI index | `159a745453731423156e87743c2cc0bc1ccbbd0861b433ef326cdfe7e3c27295` |
+| Archive | `294ea052cfccd670dc0aefe92db6868110276c36e8a85767acaab227ab630927` |
+| Chart | `b2e1e131022b056b9aa33051b8af4af95d193736a2f771385706c1b3b6798fbe` |
+
+The transfer checksums, image layers, source revision, CRI configuration, prior image availability, Helm server dry run and strict admission checks passed. The standalone Helm upgrade moved revision 43 to **44**. The previous, planned and installed manifests matched after substituting the image digest. The running Pod reported the pinned ARM64 manifest. The effective configuration retained its previous settings and all three new write switches defaulted off. The service account and grant identities, Deployment UID, NVMe data claim and six other running Pods remained unchanged. The existing service account still has broad Kubernetes grants, including node patch and Pod eviction. Keep node maintenance and evacuation disabled on this single control-plane host.
+
+**Recovery.** Keep the [revision 43 image and chart](#milestone-5-on-pi5) available. Before rollback, confirm Helm history, local image availability, database compatibility, data claim and any maintenance, backup or rollout receipts. Follow the [recovery precautions](resilience-and-infrastructure.md) before restoring the paired revision. Recheck identities, ingress, storage, sign-in and application health after recovery. Never replay an uncertain mutation automatically.
+
 ## Milestone 5 on Pi5
 
 28 December 2026 AEDT · [Source `979764e`](https://github.com/zoom-jaredallen/cluster-desk/commit/979764e9a9f5fea73de197a6c6a5107b71667d65) · [Candidate checks](candidate-qualification.md#milestone-5-on-pi5) · [Feature evidence](evidence/application-intelligence.md)

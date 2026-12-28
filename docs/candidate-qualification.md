@@ -2,6 +2,33 @@
 
 The 1.0 series covers the [0.5–1.0 implementation milestones](superpowers/plans/2026-12-03-release-roadmap.md). Use the [release record](validation.md) for published digests. Treat migration on heterogeneous-core RK3588 hosts as experimental.
 
+## Milestone 6 on Pi5
+
+28 December 2026 AEDT · [Deployment and recovery](validation.md#milestone-6-on-pi5) · [Operator guide](resilience-and-infrastructure.md)
+
+**Passed · 06:03:45–08:03:45 UTC on 28 December 2026.** The private ARM64 build at `11b4e27` ran on the dedicated Pi5 with K3s v1.37.3+k3s1 and Helm 4.3.3. The observer and independent verifier passed all 241 consecutive samples, 25 probe pairs and 20 authenticated Chromium cycles. All seven Pods retained their identities, ready state and restart counts. Health returned 200 and anonymous inventory returned 401 every time. Pagination ran in every cycle. All 628 browser API reads succeeded. There were no alerts, console restarts, out-of-memory events, new throttling, lost leases or slow SQL entries. Peak board temperature was 44.65 °C.
+
+**Rollout and smoke.** Each short browser exercise before and after the upgrade made 41 API reads outside the timed window. During the single-replica Recreate switch, five homepage probes one second apart returned one 502 and four 503 responses. Home, readiness and health then returned 200. Chromium loaded the changed asset over real ingress. It verified sign-in, Deployment health, configuration, passive routes, the retained timeline selection, Apps and Discover reloads, Installed and sign-out. Recovery rejected the reserved console namespace with 403 as designed. Recovery and Resources returned 200 on an application Deployment. Keyboard and phone checks covered light and dark layouts. The maintenance preview reported both control-plane and single-node blockers with no evacuation action. No maintenance or recovery writes ran. See [provider limits](evidence/resilience-and-infrastructure.md#limits) for remaining work.
+
+**Method.** The observer used the prior seven-Pod baseline with the new console Pod, image digest and build identity. A temporary uv-managed ARM64 runtime ran the observer. The independent verifier used the seven-Pod count with all three tests passing. A fresh browser profile began the scheduled workload after ten minutes idle. The final interval was idle.
+
+| Measurement | Milestone 5 | Milestone 6 |
+| --- | ---: | ---: |
+| Browser API reads | 603 | 628 |
+| Median / p95 step (ms) | 48 / 66 | 51 / 67 |
+| Median / p95 reconnect (ms) | 63 / 74 | 62 / 92 |
+| Median / p95 Discover (ms) | 20.5 / 29 | 20 / 28 |
+| Health p95 (ms) | 18 | 18 |
+| Mean CPU (mCPU) | 0.677 | 0.712 |
+| Initial idle mean CPU (mCPU) | 0.197 | 0.206 |
+| Initial idle median (MiB) | 19.260 | 19.686 |
+| Final idle median (MiB) | 19.201 | 19.221 |
+| Peak working set (MiB) | 44.113 | 59.254 |
+| Peak after the first ten minutes (MiB) | 44.113 | 44.355 |
+| Change in hourly medians (MiB) | −0.317 | −0.098 |
+
+The peak occurred 30 seconds into the initial idle period following smoke checks. Working set stayed below the 192 MiB limit. The hourly medians were 20.621 and 20.524 MiB, within the 16 MiB growth allowance. Final idle memory was 0.020 MiB higher than Milestone 5. Reconnect p95 rose by 18 ms while its median fell by 1 ms. Repeat the comparison on the next candidate before attributing this change or the 25 additional reads to specific code.
+
 ## Milestone 5 on Pi5
 
 28 December 2026 AEDT · [Deployment and recovery](validation.md#milestone-5-on-pi5) · [Investigate a failing Deployment](application-intelligence.md)

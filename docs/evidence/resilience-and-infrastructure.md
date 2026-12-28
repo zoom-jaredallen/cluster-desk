@@ -2,7 +2,7 @@
 
 28 December 2026 AEDT · `codex/milestone-6-resilience` · [Implementation plan](../superpowers/plans/2026-12-28-resilience-and-infrastructure.md) · [Operator guide](../resilience-and-infrastructure.md)
 
-The implementation starts at `4720db7`. The final server revision is `121debc`. The browser workflow is at `b592408`, with the final disruption-budget fixture and captures at `0e5f44b`. This is local development evidence. The installed Pi5 and Kubelab consoles remain unchanged.
+The implementation starts at `4720db7`. The final server revision is `121debc`. The browser workflow is at `b592408`, with the final disruption-budget fixture and captures at `0e5f44b`. This is local development evidence. The subsequent [Pi5 rollout](../validation.md#milestone-6-on-pi5) and [two-hour run](../candidate-qualification.md#milestone-6-on-pi5) are recorded separately. Kubelab was unchanged.
 
 The owner selected worker maintenance with integrated application recovery, placement and resource review. In the [desktop](resilience-and-infrastructure/worker-1440-light.png) and [phone](resilience-and-infrastructure/worker-390-dark.png) browser fixtures, one remaining replica is serving. The replacement is waiting for its volume. The worker must stay online.
 
@@ -68,4 +68,4 @@ Before the CSI exercise a Deployment had two of three requested replicas. The fi
 - Full HTTPS S3 and evacuation workflows ran on disposable ARM64 K3s. Native AMD64 tested the worker tools. Longhorn tested a separate data copy. Neither exercise drained a shared node. Live Longhorn detach, degraded rebuild and VM migration remain unqualified. KubeVirt moves are blocked because the pinned API cannot enforce the reviewed VMI UID.
 - Recovery supports Deployments with zero or one supported filesystem claim. StatefulSet mappings, multi-claim restore, CSI snapshot staging and automatic database export profiles remain outside the supported implementation. Independently verify consistency and repository failure-domain separation. Repository lock contention and a physically full repository were not fault-injected.
 - Long-window Prometheus behavior used deterministic fixtures. Actual savings and long-term growth accuracy require later comparable observations. The K3s patch rehearsal exercised real admission using synthetic inputs. No live history provider was connected.
-- Chromium was exercised locally. Firefox, an authenticated managed installation with the new permissions, compatibility of an older binary with an active journal, two-hour Pi5 endurance and publication checks were not run. No release, upgrade or change to the shared consoles was requested.
+- Chromium was exercised locally. Firefox, an authenticated managed installation with the new permissions, compatibility of an older binary with an active journal, two-hour Pi5 endurance and publication checks were not run. These exclusions describe the development run before the Pi5 upgrade.
