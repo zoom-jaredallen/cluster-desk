@@ -399,15 +399,20 @@ volumes:
         spec.update(architecture=lab.args.arch, workersOnly=True)
         if component["id"] == "db":
             spec["environment"] = [
-                dict(name="MARKER", kind="Secret", source="notes-auth", key="marker")
+                {
+                    "name": "MARKER",
+                    "kind": "Secret",
+                    "source": "notes-auth",
+                    "key": "marker",
+                }
             ]
         if component["id"] == "web":
-            spec["selection"] = dict(
-                profile="fixture",
-                repository=REPO,
-                reference="1.7.9",
-                expectedDigest=image.split("@")[1],
-            )
+            spec["selection"] = {
+                "profile": "fixture",
+                "repository": REPO,
+                "reference": "1.7.9",
+                "expectedDigest": image.split("@")[1],
+            }
     reuse(lab, draft)
     rendered = api(lab, "stacks/import", {"draft": draft})
     require(

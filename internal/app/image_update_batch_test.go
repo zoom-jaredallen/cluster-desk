@@ -446,6 +446,11 @@ func TestImageUpdateReverse(t *testing.T) {
 		if forward.Phase != "blocked" || forward.Items[0].State != "verified" || forward.Items[1].Admitted || forward.Items[2].State != "pending" || f.writes != 1 {
 			t.Fatalf("unexpected initial result: %+v writes=%d", forward, f.writes)
 		}
+		for _, result := range []updateResult{forward, f.call("GET", "/operations/request-update", nil, 200)} {
+			if !strings.Contains(result.Items[1].Reason, "original image") {
+				t.Fatalf("an unconfirmed patch must distinguish an unchanged image from drift: %s", result.Items[1].Reason)
+			}
+		}
 		reversed := f.call("POST", "/apply", f.confirm("reverse", "request-update"), 200)
 		if reversed.Phase != "completed" || len(reversed.Items) != 1 || reversed.Items[0].CandidateDigest != registryHash(f.oldDoc) || f.writes != 2 {
 			t.Fatalf("unexpected reversal: %+v writes=%d", reversed, f.writes)

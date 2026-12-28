@@ -525,6 +525,11 @@ func (q *imageUpdateSession) observeDeploymentUpdate(step *imageUpdateStep, d *a
 			return
 		}
 	} else if sgDigest(d.Spec) != step.ExpectedSpec {
+		if step.Attempted && step.Admitted == 0 && d.Generation == step.BeforeGeneration &&
+			(proposalLive{dep: d}).image(item.Target.Container) == item.Component.Image {
+			blockImageUpdate(item, "The patch was not confirmed. The Deployment still specifies the original image. Check admission and permissions before retrying.")
+			return
+		}
 		blockImageUpdate(item, "The live Deployment spec differs from the admitted review. Inspect the current rollout.")
 		return
 	} else if step.Admitted == 0 && d.Generation == step.BeforeGeneration+1 &&
