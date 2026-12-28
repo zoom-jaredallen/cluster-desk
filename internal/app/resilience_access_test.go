@@ -11,6 +11,8 @@ func TestResilienceWritePermissions(t *testing.T) {
 		route, flag string
 		global      bool
 	}{
+		{"namespaces/{ns}/image-updates/", "CLUSTERDESK_IMAGE_UPDATES", false},
+		{"namespaces/{ns}/stacks/", "CLUSTERDESK_APPLICATION_STACKS", false},
 		{"namespaces/{ns}/protection/", "CLUSTERDESK_WORKLOAD_PROTECTION", false},
 		{"namespaces/{ns}/operations/resource-advice/", "CLUSTERDESK_RESOURCE_ADVICE", true},
 		{"operations/evacuations/", "CLUSTERDESK_EVACUATIONS", true},

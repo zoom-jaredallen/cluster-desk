@@ -6,6 +6,491 @@
     "description": "Local mode uses loopback and the selected kubeconfig. Cluster mode uses Kubernetes audience credentials or OIDC sessions. Managed mode uses built-in accounts or a trusted ingress identity. Mutations require explicit server enablement and X-ClusterDesk-Request: 1."
   },
   "paths": {
+    "/api/v1/namespaces/{ns}/image-updates": {
+      "get": {
+        "operationId": "listImageUpdates",
+        "description": "List image candidates.",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "continue",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "List image candidates.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImageUpdateReport"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/namespaces/{ns}/image-updates/check": {
+      "post": {
+        "operationId": "checkImageUpdate",
+        "description": "Check selected images against authorised registry metadata and workload platforms.",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Check selected images against authorised registry metadata and workload platforms.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImageUpdateReport"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImageUpdateRequest"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/namespaces/{ns}/image-updates/review": {
+      "post": {
+        "operationId": "reviewImageUpdate",
+        "description": "Review a scoped change against current identity, ownership and admission.",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Review a scoped change against current identity, ownership and admission.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImageUpdateReport"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImageUpdateRequest"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/namespaces/{ns}/image-updates/apply": {
+      "post": {
+        "operationId": "applyImageUpdate",
+        "description": "Apply an unexpired reviewed change with exact confirmation and an idempotent request ID.",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-ClusterDesk-Request",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Apply an unexpired reviewed change with exact confirmation and an idempotent request ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImageUpdateReport"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImageUpdateRequest"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/namespaces/{ns}/image-updates/operations/{id}": {
+      "get": {
+        "operationId": "getImageUpdateOperation",
+        "description": "Read the state of a previously submitted operation without making changes.",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Read the state of a previously submitted operation without making changes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImageUpdateReport"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/namespaces/{ns}/stacks": {
+      "get": {
+        "operationId": "listStacks",
+        "description": "List the current actor’s stack operations.",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "List the current actor’s stack operations.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StackList"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/namespaces/{ns}/stacks/import": {
+      "post": {
+        "operationId": "importStack",
+        "description": "Convert a bounded Compose document, stack draft or Kubernetes YAML offline.",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Convert a bounded Compose document, stack draft or Kubernetes YAML offline.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StackReport"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StackRequest"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/namespaces/{ns}/stacks/review": {
+      "post": {
+        "operationId": "reviewStack",
+        "description": "Review a scoped change against current identity, ownership and admission.",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Review a scoped change against current identity, ownership and admission.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StackReport"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StackRequest"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/namespaces/{ns}/stacks/apply": {
+      "post": {
+        "operationId": "applyStack",
+        "description": "Apply an unexpired reviewed change with exact confirmation and an idempotent request ID.",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-ClusterDesk-Request",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Apply an unexpired reviewed change with exact confirmation and an idempotent request ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StackReport"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StackRequest"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/namespaces/{ns}/stacks/operations/{id}": {
+      "get": {
+        "operationId": "getStackOperation",
+        "description": "Read the state of a previously submitted operation without making changes.",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Read the state of a previously submitted operation without making changes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StackReport"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/operations/evacuations/preview": {
       "get": {
         "operationId": "previewEvacuation",
@@ -13956,6 +14441,502 @@
       }
     },
     "schemas": {
+      "ComponentSpec": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "container",
+          "image"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "container": {
+            "type": "string"
+          },
+          "uid": {
+            "type": "string"
+          },
+          "resourceVersion": {
+            "type": "string"
+          },
+          "image": {
+            "type": "string"
+          },
+          "repository": {
+            "type": "string"
+          },
+          "digest": {
+            "type": "string"
+          },
+          "platforms": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "owner": {
+            "type": "string"
+          },
+          "dependsOn": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "deployment": {
+            "$ref": "#/components/schemas/ImageDeploymentDraftV1"
+          }
+        }
+      },
+      "ImageTarget": {
+        "type": "object",
+        "required": [
+          "name",
+          "uid",
+          "container"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "uid": {
+            "type": "string"
+          },
+          "container": {
+            "type": "string"
+          },
+          "profile": {
+            "type": "string"
+          },
+          "repository": {
+            "type": "string"
+          },
+          "reference": {
+            "type": "string"
+          },
+          "policy": {
+            "type": "string"
+          },
+          "prerelease": {
+            "type": "boolean"
+          },
+          "route": {
+            "type": "string"
+          }
+        }
+      },
+      "ImageCandidate": {
+        "type": "object",
+        "required": [
+          "component",
+          "target",
+          "change",
+          "state"
+        ],
+        "properties": {
+          "component": {
+            "$ref": "#/components/schemas/ComponentSpec"
+          },
+          "target": {
+            "$ref": "#/components/schemas/ImageTarget"
+          },
+          "currentTag": {
+            "type": "string"
+          },
+          "currentDigest": {
+            "type": "string"
+          },
+          "candidateTag": {
+            "type": "string"
+          },
+          "candidateDigest": {
+            "type": "string"
+          },
+          "candidateImage": {
+            "type": "string"
+          },
+          "platforms": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "requiredPlatforms": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "change": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "checkedAt": {
+            "type": "string"
+          },
+          "retryAt": {
+            "type": "string"
+          },
+          "recoveryDigest": {
+            "type": "string"
+          },
+          "owner": {
+            "type": "string"
+          },
+          "provenance": {
+            "type": "string"
+          },
+          "previousImage": {
+            "type": "string"
+          },
+          "availableTags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "blockers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "link": {
+            "type": "string"
+          }
+        }
+      },
+      "ImageUpdateRequest": {
+        "type": "object",
+        "required": [],
+        "properties": {
+          "targets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ImageTarget"
+            }
+          },
+          "action": {
+            "type": "string"
+          },
+          "operationId": {
+            "type": "string"
+          },
+          "reviewId": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "confirmation": {
+            "type": "string"
+          }
+        }
+      },
+      "ImageUpdateReport": {
+        "type": "object",
+        "required": [
+          "namespace",
+          "items",
+          "writable",
+          "phase"
+        ],
+        "properties": {
+          "namespace": {
+            "type": "string"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ImageCandidate"
+            }
+          },
+          "writable": {
+            "type": "boolean"
+          },
+          "phase": {
+            "type": "string"
+          },
+          "reviewId": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "type": "string"
+          },
+          "confirmation": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "blockers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "recovery": {
+            "type": "string"
+          },
+          "continuation": {
+            "type": "string"
+          }
+        }
+      },
+      "StackVolume": {
+        "type": "object",
+        "required": [
+          "slot",
+          "create"
+        ],
+        "properties": {
+          "slot": {
+            "type": "string"
+          },
+          "claim": {
+            "type": "string"
+          },
+          "storageClass": {
+            "type": "string"
+          },
+          "size": {
+            "type": "string"
+          },
+          "create": {
+            "type": "boolean"
+          }
+        }
+      },
+      "StackDraft": {
+        "type": "object",
+        "required": [
+          "version",
+          "name",
+          "namespace",
+          "components",
+          "volumes"
+        ],
+        "properties": {
+          "version": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "namespace": {
+            "type": "string"
+          },
+          "components": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ComponentSpec"
+            }
+          },
+          "volumes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StackVolume"
+            }
+          }
+        }
+      },
+      "StackFinding": {
+        "type": "object",
+        "required": [
+          "line",
+          "field",
+          "message",
+          "resolution",
+          "blocking"
+        ],
+        "properties": {
+          "line": {
+            "type": "integer"
+          },
+          "field": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "resolution": {
+            "type": "string"
+          },
+          "blocking": {
+            "type": "boolean"
+          }
+        }
+      },
+      "StackStep": {
+        "type": "object",
+        "required": [
+          "kind",
+          "name",
+          "state"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "componentId": {
+            "type": "string"
+          },
+          "uid": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "retained": {
+            "type": "boolean"
+          }
+        }
+      },
+      "StackRequest": {
+        "type": "object",
+        "required": [],
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "compose": {
+            "type": "string"
+          },
+          "yaml": {
+            "type": "string"
+          },
+          "draft": {
+            "$ref": "#/components/schemas/StackDraft"
+          },
+          "operationId": {
+            "type": "string"
+          },
+          "reviewId": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "confirmation": {
+            "type": "string"
+          }
+        }
+      },
+      "StackReport": {
+        "type": "object",
+        "required": [
+          "namespace",
+          "phase",
+          "writable"
+        ],
+        "properties": {
+          "namespace": {
+            "type": "string"
+          },
+          "phase": {
+            "type": "string"
+          },
+          "writable": {
+            "type": "boolean"
+          },
+          "draft": {
+            "$ref": "#/components/schemas/StackDraft"
+          },
+          "yaml": {
+            "type": "string"
+          },
+          "findings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StackFinding"
+            }
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StackStep"
+            }
+          },
+          "order": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "blockers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "reviewId": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "type": "string"
+          },
+          "confirmation": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "recovery": {
+            "type": "string"
+          }
+        }
+      },
+      "StackList": {
+        "type": "object",
+        "required": [
+          "writable",
+          "items"
+        ],
+        "properties": {
+          "writable": {
+            "type": "boolean"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StackReport"
+            }
+          }
+        }
+      },
       "EvacuationRequest": {
         "type": "object",
         "properties": {

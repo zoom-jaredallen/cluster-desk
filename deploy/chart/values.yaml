@@ -168,6 +168,9 @@ operations:
   workloadProtection: false
   # Shared Prometheus history is restricted to local or unrestricted administrators.
   resourceAdvice: false
+  # Reviewed image changes and stack writes require persistent receipts.
+  imageUpdates: false
+  applicationStacks: false
   # Configuration restarts also require persistent storage and separate patch permission.
   configRollouts: false
   # Retains bounded comparisons only for specifically annotated ConfigMaps.

@@ -209,6 +209,14 @@ func (s *Server) permitWrite(r *http.Request, pattern string) bool {
 	if strings.HasPrefix(pattern, "POST /api/v1/operations/evacuations/") {
 		return s.nodeMaintenance(r) && os.Getenv("CLUSTERDESK_EVACUATIONS") == "true"
 	}
+	if strings.HasPrefix(pattern, "POST /api/v1/namespaces/{ns}/image-updates/") {
+		return os.Getenv("CLUSTERDESK_IMAGE_UPDATES") == "true" &&
+			(s.Mode != "managed" || s.principal(r).role == "administrator" && s.managesNamespace(r, r.PathValue("ns")))
+	}
+	if strings.HasPrefix(pattern, "POST /api/v1/namespaces/{ns}/stacks/") {
+		return os.Getenv("CLUSTERDESK_APPLICATION_STACKS") == "true" &&
+			(s.Mode != "managed" || s.principal(r).role == "administrator" && s.managesNamespace(r, r.PathValue("ns")))
+	}
 	if strings.HasPrefix(pattern, "POST /api/v1/namespaces/{ns}/protection/") {
 		return os.Getenv("CLUSTERDESK_WORKLOAD_PROTECTION") == "true" &&
 			(s.Mode != "managed" || s.principal(r).role == "administrator" && s.managesNamespace(r, r.PathValue("ns")))

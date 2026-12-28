@@ -286,6 +286,12 @@ spec:
             {{- if .Values.operations.workloadProtection }}
             - {name: CLUSTERDESK_WORKLOAD_PROTECTION, value: "true"}
             {{- end }}
+            {{- if .Values.operations.applicationStacks }}
+            - {name: CLUSTERDESK_APPLICATION_STACKS, value: "true"}
+            {{- end }}
+            {{- if .Values.operations.imageUpdates }}
+            - {name: CLUSTERDESK_IMAGE_UPDATES, value: "true"}
+            {{- end }}
             {{- if .Values.operations.resourceAdvice }}
             - {name: CLUSTERDESK_RESOURCE_ADVICE, value: "true"}
             {{- end }}

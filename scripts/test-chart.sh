@@ -282,19 +282,19 @@ if helm template desk "$chart" -f "$values" --set observability.alertSilences=tr
   exit 1
 fi
 # Provider access and cluster-scoped storage changes require installation choices.
-if grep -Eq 'CLUSTERDESK_(STORAGE_|LONGHORN_|NODE_MAINTENANCE|EVACUATIONS|WORKLOAD_PROTECTION|RESOURCE_ADVICE|FLUX_RECONCILE|PROMETHEUS_URL|LOKI_URL|ALERTMANAGER_URL|ALERT_SILENCES)' "$out/rendered"; then
+if grep -Eq 'CLUSTERDESK_(STORAGE_|LONGHORN_|NODE_MAINTENANCE|EVACUATIONS|WORKLOAD_PROTECTION|RESOURCE_ADVICE|IMAGE_UPDATES|APPLICATION_STACKS|FLUX_RECONCILE|PROMETHEUS_URL|LOKI_URL|ALERTMANAGER_URL|ALERT_SILENCES)' "$out/rendered"; then
   echo 'Unexpected default optional integration'
   exit 1
 fi
 helm template desk "$chart" -f "$values" --set allowWrites=true \
   --set observability.alertmanagerURL=http://alerts.monitoring.svc:9093 --set observability.alertSilences=true \
-  --set delivery.reconcile=true --set observability.lokiURL=http://loki.monitoring.svc:3100 --set observability.prometheusURL=http://prometheus.monitoring.svc:9090 --set operations.nodeMaintenance=true,operations.evacuations=true,operations.workloadProtection=true,operations.resourceAdvice=true --set storage.clusterAdministration=true \
+  --set delivery.reconcile=true --set observability.lokiURL=http://loki.monitoring.svc:3100 --set observability.prometheusURL=http://prometheus.monitoring.svc:9090 --set operations.nodeMaintenance=true,operations.evacuations=true,operations.workloadProtection=true,operations.resourceAdvice=true,operations.applicationStacks=true,operations.imageUpdates=true --set storage.clusterAdministration=true \
   --set storage.longhornNamespace=provider-system --set storage.longhornManager=true,storage.longhornService=true --set 'storage.longhornOperations={volumes,protection}' --set storage.longhornDestructive=true --set storage.longhornFlux=true,storage.longhornFluxRelease=longhorn,storage.longhornFluxManifest=helmrelease.yaml \
   --set storage.prometheusURL=http://metrics.monitoring.svc:9090 >"$out/storage"
 grep -Fq 'CLUSTERDESK_ALERTMANAGER_URL, value: "http://alerts.monitoring.svc:9093"' "$out/storage"
 grep -Fq 'CLUSTERDESK_ALERT_SILENCES, value: "true"' "$out/storage"
 grep -Fq 'CLUSTERDESK_NODE_MAINTENANCE, value: "true"' "$out/storage"
-for setting in EVACUATIONS WORKLOAD_PROTECTION RESOURCE_ADVICE; do
+for setting in EVACUATIONS WORKLOAD_PROTECTION RESOURCE_ADVICE IMAGE_UPDATES APPLICATION_STACKS; do
   grep -Fq "CLUSTERDESK_${setting}, value: \"true\"" "$out/storage"
 done
 if helm template desk "$chart" -f "$values" --set operations.evacuations=true --set operations.nodeMaintenance=false >"$out/invalid" 2>&1; then
