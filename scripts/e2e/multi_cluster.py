@@ -209,6 +209,15 @@ def run(args, stack):
     local_uid = json.loads(east.k("get", "deployment", "fieldnotes", "-ojson",
                                   namespace=east.scopes[1]))["metadata"]["uid"]
     local = dict(source, sourceId="east", sourceNamespace=east.scopes[1], sourceUid=local_uid)
+    # Changing even the source revision after review must require a fresh review.
+    intent = {**target, **source}
+    stale = request(east, base + "review", intent)
+    require(stale["phase"] == "reviewed", str(stale.get("blockers", "Review blocked")))
+    west.k("annotate", "deployment/fieldnotes", "fixture-revision=changed")
+    request(east, base + "apply", dict(intent, reviewId=stale["reviewId"], confirmation="east/" + east.ns,
+                                       requestId="m8-" + secrets.token_hex(8)), expected=409)
+    require(east.read("deployment", "fieldnotes")["metadata"]["generation"] == 1, "Stale write")
+    print("Stale source blocked", flush=True)
     for proposed in (source, local):
         op = submit(east, {**target, **proposed})
         ready(east, "1.7.10")
@@ -219,12 +228,34 @@ def run(args, stack):
         ready(east, "1.7.9")
         require(original == [snapshot(lab) for lab in installations], "Bindings or identities changed")
         print("Promotion and verified reversal passed", proposed["sourceId"], flush=True)
+    # This destination requires its own marker. The new revision will serve
+    # the wrong value here despite passing all source readiness checks.
+    east.k("patch", "deployment/fieldnotes", "--type=json", "-p", json.dumps([
+        {"op": "add", "path": "/spec/progressDeadlineSeconds", "value": 15},
+        {"op": "replace", "path": "/spec/template/spec/containers/0/readinessProbe",
+         "value": {"exec": {"command": ["grep", "-Fxq", "1.7.9", "/tmp/www/index.html"]}, "periodSeconds": 2}},
+    ]))
+    ready(east, "1.7.9")
+    original[1] = snapshot(east)
+    op = submit(east, intent)
+    def failed():
+        observed = request(east, base + "operations/" + op)
+        return observed["phase"] == "failed" and observed.get("canReverse")
+    until("Failed rollout identified", failed, 75)
+    report = request(east, "fleet/search?q=fieldnotes")
+    affected = [(site["id"], app["uid"]) for site in report["sites"]
+                for app in site.get("applications", []) if not app["healthy"]]
+    require(affected == [("east", target["uid"])], "Ambiguous incident")
     west.config["peers"] = []
     docker("exec", "-i", west.server, "sh", "-ec", "cat >/fleet.json", body=json.dumps(west.config))
     report = request(east, "fleet/search?q=fieldnotes")
     require(report["partial"] and all(not x.get("applications") for x in report["sites"] if x["id"] == "west"),
             "Revoked data remained visible")
-    require(original == [snapshot(lab) for lab in installations], "Disconnect changed a workload")
+    require(failed(), "Disconnected receipt lost recovery evidence")
+    submit(east, dict(target, reverseOf=op))
+    ready(east, "1.7.9")
+    require(original == [snapshot(lab) for lab in installations], "Disconnect or recovery lost bindings")
+    print("Disconnected reversal of a failed rollout passed", flush=True)
     print("Revocation and retention passed", args.arch, flush=True)
 
 

@@ -203,8 +203,8 @@ func TestFleetLocalOnly(t *testing.T) {
 	key := s.profileKey(r)
 	s.federation.file = filepath.Join(t.TempDir(), "fleet.json")
 	writeFederation(t, s, federationConfig{ID: "east"})
-	if key == s.profileKey(r) {
-		t.Fatal("profile crossed installation boundary")
+	if key != s.profileKey(r) {
+		t.Fatal("enrolment changed the owner of existing operations")
 	}
 }
 
@@ -224,4 +224,31 @@ func TestFleetRevocationDuringRead(t *testing.T) {
 	if err := pair.east.fleetRemote(pair.request(), "west", "/api/v1/federation/summary", &body); err == nil || body["observation"] != "" {
 		t.Fatal("revoked response exposed data")
 	}
+}
+
+func TestFleetEnrollmentPreservesLocalState(t *testing.T) {
+	t.Setenv("CLUSTERDESK_FLEET_FILE", "")
+	s := deskFixture(t)
+	h := s.Handler()
+	profile := blankProfile()
+	deskOK(t, json.Unmarshal(deskCall(t, h, "PUT", "profile", json.RawMessage(`{"revision":"0","columns":[],"views":[],"favourites":[{"name":"Lab","url":"#/vms?namespace=lab"}]}`), 200), &profile))
+	s.federation.file = filepath.Join(t.TempDir(), "fleet.json")
+	writeFederation(t, s, federationConfig{ID: "east"})
+	read := func(handler http.Handler, n int) {
+		t.Helper()
+		got := blankProfile()
+		deskOK(t, json.Unmarshal(deskCall(t, handler, "GET", "profile", nil, 200), &got))
+		if len(got.Favourites) != n {
+			t.Fatalf("got %d favourites, want %d", len(got.Favourites), n)
+		}
+	}
+	read(h, 1)
+	other := deskFixture(t)
+	other.federation.file = filepath.Join(t.TempDir(), "fleet.json")
+	writeFederation(t, other, federationConfig{ID: "west"})
+	read(other.Handler(), 0)
+	profile.Favourites[0].Url = "#/clusters"
+	deskCall(t, h, "PUT", "profile", profile, 200)
+	s.federation.file = ""
+	read(h, 1)
 }

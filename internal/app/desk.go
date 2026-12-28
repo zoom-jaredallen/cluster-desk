@@ -182,16 +182,12 @@ func (s *Server) deskAdmin(r *http.Request) bool {
 func (s *Server) canQueue(r *http.Request) bool {
 	return s.Desk != nil && s.writable(r) && (s.Mode == "local" || s.Mode == "managed") && s.Modules.Enabled("vms")
 }
+
+// The profile and operation owners are local to this installation's database.
+// Enrolling or removing peers must never reassign existing tasks or receipts.
+// Browser preferences and cross-installation reads use the separate site ID.
 func (s *Server) profileKey(r *http.Request) string {
-	scope := s.Mode
-	if s.fleetFile() != "" {
-		if local, err := s.fleetLocal(); err == nil {
-			scope += "\x00installation:" + local.ID
-		} else {
-			scope += "\x00unavailable"
-		}
-	}
-	return deskDigest([]byte(scope + "\x00" + s.principal(r).actor))
+	return deskDigest([]byte(s.Mode + "\x00" + s.principal(r).actor))
 }
 func blankProfile() client.DeskProfile {
 	return client.DeskProfile{Revision: "0", Columns: []string{}, Views: []client.SavedInventoryView{}, Favourites: []client.Favourite{}}
@@ -229,7 +225,7 @@ func validBookmark(name, link string, vm bool) bool {
 	if e != nil || u.Host != "" || u.Fragment != "" || strings.HasPrefix(u.Path, "//") || vm && u.Path != "/vms" {
 		return false
 	}
-	if !vm && !slices.Contains([]string{"/vms", "/virtual-networks", "/nodes", "/namespaces", "/workloads", "/disks", "/certificates", "/dashboard", "/storage", "/helmreleases", "/logs", "/monitoring", "/gitops", "/activity", "/security-groups", "/load-balancers", "/ingresses", "/dns", "/configmaps", "/secrets", "/longhorn", "/marketplace", "/volumes", "/ssh-keys", "/drift", "/limits", "/rollouts", "/diagnostics", "/snapshots"}, u.Path) {
+	if !vm && !slices.Contains([]string{"/vms", "/virtual-networks", "/nodes", "/namespaces", "/workloads", "/disks", "/certificates", "/dashboard", "/clusters", "/storage", "/helmreleases", "/logs", "/monitoring", "/gitops", "/activity", "/security-groups", "/load-balancers", "/ingresses", "/dns", "/configmaps", "/secrets", "/longhorn", "/marketplace", "/volumes", "/ssh-keys", "/drift", "/limits", "/rollouts", "/diagnostics", "/snapshots"}, u.Path) {
 		return false
 	}
 	for k := range u.Query() {

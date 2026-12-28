@@ -273,11 +273,12 @@ func (q *promotionSession) reclaim(next promotionRecord) (string, error) {
 	if key == "" {
 		return "", nil
 	}
-	// The exact Kubernetes resourceVersion and UID will be tested
-	// again at admission. The attempt window cannot overlap an expired run.
+	// The head binds the same UID, container and generation. A status-only
+	// revision makes the previous JSON Patch resourceVersion test impossible.
+	// If the revision is unchanged, wait for the old admission window to expire.
 	a, b := existing.Review.Step, next.Review.Step
-	if a.Item.Owner == "standalone" && b.Item.Owner == "standalone" && !time.Now().Before(existing.Review.Expires) &&
-		existing.Admitted == 0 && a.Item.Component.ResourceVersion == b.Item.Component.ResourceVersion {
+	if a.Item.Owner == "standalone" && b.Item.Owner == "standalone" && existing.Admitted == 0 &&
+		(a.Item.Component.ResourceVersion != b.Item.Component.ResourceVersion || !time.Now().Before(existing.Review.Expires)) {
 		return key, nil
 	}
 	// Observation of Git receipts requires the original actor's Git scope.
@@ -488,6 +489,11 @@ func (q *promotionSession) observe(rec promotionRecord) (out promotionReport, ob
 		}
 		observation.Admitted = dep.Generation
 	} else {
+		if rec.Admitted == 0 && dep.Generation == step.BeforeGeneration &&
+			dep.ResourceVersion != step.Item.Component.ResourceVersion && actualImage == step.Item.Component.Image {
+			observation.Release = true
+			return rec.historical(out, "The destination revision changed before admission. Review it again."), observation
+		}
 		if rec.Rejected && promotionTargetMatches(dep, step) {
 			out.Phase, out.Message = "failed", "Kubernetes rejected the image patch. Verify the recorded admission or permission result."
 			observation.Release = true

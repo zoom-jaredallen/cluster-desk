@@ -141,7 +141,8 @@ func (e *promotionEngine) connect(r *http.Request, h *http.Client, ns, siteID st
 	}
 	q := &promotionSession{engine: e, r: r, http: h, ctx: ctx, ns: ns, siteID: siteID, access: access,
 		protected: reservedNamespace(ns) || policyNamespaceProtected(n)}
-	q.scope = sgDigest([]string{"promotion", siteID, s.imageUpdateScope(r, ns, string(n.UID))})
+	actor := s.principal(r)
+	q.scope = sgDigest([]string{"promotion", siteID, s.Cluster.Base, s.Mode, actor.actor, actor.role, ns, string(n.UID)})
 	q.updates = &imageUpdateSession{imageUpdateEngine: e.updates, r: r, core: api, deployments: appsAPI.Deployments(ns),
 		namespaceID: string(n.UID), workloadRequest: workloadRequest{ctx: ctx, ns: ns, clients: clients}}
 	return q, nil
