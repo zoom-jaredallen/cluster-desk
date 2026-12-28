@@ -5,7 +5,7 @@ import { Badge, Meter, Pair, Status } from "./components";
 import ClusterSwitcher from "./cluster-switcher";
 import { appKey, deploymentLink, fleetPeerLimit, peerConsole, readableSite, siteLabel, siteState, useFleetReport, type FleetTarget } from "./fleet-data";
 import { FleetSearch } from "./fleet-search";
-import { PromotionHistory, usePromotionLedger, type PromotionEvidence } from "./promotion-history";
+import { PromotionHistory, usePromotionLedger, type PromotionEvidence, type PromotionLedger } from "./promotion-history";
 import { PromotionReview } from "./promotion-review";
 import "./fleet-overview.css";
 
@@ -57,14 +57,6 @@ export default function FleetWorkspace({
   const local = useFleetReport("summary", revision, !!localId, { peers: [localId] });
   const remote = useFleetReport("summary", revision, !!remoteIds.length, { peers: remoteIds });
   const ledger = usePromotionLedger(sessionKey);
-  const recoverySearch = useFleetReport("search", revision, !!(recovery && localId), {
-    peers: [localId], namespace: recovery?.namespace, q: recovery?.uid,
-  });
-  const recoverySite = recoverySearch.data?.sites.find(site => site.id === localId && readableSite(site));
-  const recoveryApp = recoverySite?.applications?.find(app =>
-    app.uid === recovery?.uid && app.namespace === recovery.namespace &&
-    app.name === recovery.name && app.container === recovery.container
-  );
   const lastSite = registered.find(site => site.id === (inspected || validScope || localId));
   const observed = [...local.data?.sites ?? [], ...remote.data?.sites ?? []];
   const visible = registered.filter(site => !validScope || site.id === validScope).map(site => (
@@ -179,10 +171,10 @@ export default function FleetWorkspace({
             if (selected?.id === site) detail.current?.focus();
           }} />
           <div className="fleet-coverage" role="status">
-            {partial ? <><TriangleAlert size={16} aria-hidden /><strong>Partial coverage</strong><span>Availability and capacity cover only the observations shown.</span></>
-              : local.busy || remote.busy ? <><Clock3 size={16} aria-hidden /> Checking installation health…</>
+            {partial ? <><TriangleAlert size={16} aria-hidden /><span><strong>Partial coverage</strong> Availability and capacity cover only the observations shown.</span></>
+              : local.busy || remote.busy ? <><Clock3 size={16} aria-hidden /><span>Checking installation health…</span></>
               : registered.length === 1 ? <span>Only this installation is configured.</span>
-              : <><Clock3 size={16} aria-hidden /> Observations reflect the current access at each installation.</>}
+              : <><Clock3 size={16} aria-hidden /><span>Observations reflect the current access at each installation.</span></>}
           </div>
           {remoteIds.length > fleetPeerLimit && <p className="fleet-muted">
             Observations cover the first {fleetPeerLimit} peers. Select a single installation to check the others.
@@ -219,17 +211,10 @@ export default function FleetWorkspace({
           </section>
         </div>}
       </> : value === "compare" || value === "recovery" ? (
-        recovery ? (recoverySite && recoveryApp
-          ? <PromotionReview key={recovery.requestId} initialReceipt={recovery} target={{ site: recoverySite, app: recoveryApp }}
-              revision={revision} sites={registered} ledger={ledger}
-              chooseTarget={() => { setRecovery(undefined); setTarget(undefined); }} showHistory={() => choose("history")} />
-          : <section className="panel fleet-panel">
-              <h2>Restore destination</h2>
-              {recoverySearch.busy
-                ? <p role="status">Verifying the Deployment identity…</p>
-                : <p className="error" role="alert">{recoverySearch.error || "The Deployment in this receipt is unavailable."}</p>}
-              <button type="button" onClick={() => choose("history")}>Back to history</button>
-            </section>
+        recovery ? (
+          <RecoveryDestination key={recovery.requestId} receipt={recovery} localId={localId}
+            revision={revision} sites={registered} ledger={ledger}
+            chooseTarget={() => { setRecovery(undefined); setTarget(undefined); }} showHistory={() => choose("history")} />
         ) : target && targetStillRegistered ? target.site.id === localId
           ? <PromotionReview key={appKey(target)} target={target} revision={revision} sites={registered} ledger={ledger}
               chooseTarget={() => setTarget(undefined)} showHistory={() => choose("history")} />
@@ -254,6 +239,59 @@ export default function FleetWorkspace({
       }
     </div>)}
   </div>;
+}
+
+function RecoveryDestination({
+  receipt, localId, revision, sites, ledger, chooseTarget, showHistory,
+}: {
+  receipt: PromotionEvidence;
+  localId: string;
+  revision: number;
+  sites: FleetSite[];
+  ledger: PromotionLedger;
+  chooseTarget: () => void;
+  showHistory: () => void;
+}) {
+  const [pages, setPages] = useState<string[]>([]);
+  const [attempt, retry] = useState(0);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const enabled = !!localId && localId === receipt.destinationId;
+  const search = useFleetReport("search", revision + attempt, enabled, {
+    peers: [localId], namespace: receipt.namespace, q: receipt.uid, cursor: pages.at(-1),
+  });
+  const site = search.data?.localId === localId
+    ? search.data.sites.find(result => result.id === localId && readableSite(result))
+    : undefined;
+  const app = site?.applications?.find(app =>
+    app.uid === receipt.uid && app.namespace === receipt.namespace &&
+    app.name === receipt.name && app.container === receipt.container
+  );
+  const next = site?.cursor;
+  const canContinue = !!next && !pages.includes(next);
+
+  if (site && app) return <PromotionReview initialReceipt={receipt} target={{ site, app }}
+    revision={revision} sites={sites} ledger={ledger} chooseTarget={chooseTarget} showHistory={showHistory} />;
+
+  return <section className="panel fleet-panel">
+    <h2 tabIndex={-1} ref={heading}>Restore destination</h2>
+    {search.busy ? <p role="status">Verifying the Deployment identity…</p>
+      : canContinue ? <p>Page {pages.length + 1} did not contain this Deployment UID. Continue to the next results.</p>
+      : <p className="error" role="alert">{search.error || "The Deployment in this receipt is unavailable."}</p>}
+    <div className="fleet-line">
+      <button type="button" onClick={showHistory}>Back to history</button>
+      {!search.busy && enabled && (canContinue
+        ? <button type="button" onClick={() => {
+            heading.current?.focus();
+            setPages([...pages, next]);
+          }}>Next results</button>
+        : <button type="button" onClick={() => {
+            heading.current?.focus();
+            setPages([]);
+            retry(n => n + 1);
+          }}>Restart lookup</button>
+      )}
+    </div>
+  </section>;
 }
 
 function PeerLink({ site, localId }: { site: FleetSite; localId: string }) {

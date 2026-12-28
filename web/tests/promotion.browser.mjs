@@ -215,4 +215,44 @@ export function registerPromotionBrowserTests(helpers) {
     assert.equal(await network.getAttribute("aria-selected"), "true");
     assert.equal(new URLSearchParams(new URL(page.url()).hash.split("?")[1]).get("uid"), current.uid);
   });
+
+  test("M8-F20 finds a receipt destination on the second search page and rejects a replacement UID", async t => {
+    const requestId = "saved-promotion";
+    const lookupPages = [];
+    let replaced = true;
+    const { page } = await openFleet(t, helpers, {
+      localOnly: true,
+      async read(url, route) {
+        if (!url.pathname.endsWith("/search") || url.searchParams.get("q") !== current.uid) return;
+        assert.equal(url.searchParams.get("peers"), local.id);
+        assert.equal(url.searchParams.get("namespace"), current.namespace);
+        const cursor = url.searchParams.get("cursor");
+        lookupPages.push(cursor);
+        const applications = cursor ? [{ ...current, uid: replaced ? "replacement-uid" : current.uid }] : [];
+        await respond(route, {
+          localId: local.id, partial: !cursor,
+          sites: [{ ...local, applications, cursor: cursor ? undefined : "receipt-page-2" }],
+        });
+        return false;
+      },
+      async configure(page) {
+        await page.route("**/api/v1/namespaces/lab/promotions/operations/" + requestId, route => respond(route, {
+          ...report, phase: "verified", canReverse: true, requestId,
+        }));
+      },
+    });
+    await page.getByRole("tab", { name: "History", exact: true }).click();
+    await page.getByRole("textbox", { name: "Request ID", exact: true }).fill(requestId);
+    await page.getByRole("button", { name: "Look up receipt", exact: true }).click();
+    await page.getByRole("button", { name: "Open restore workspace" }).click();
+    const next = page.getByRole("button", { name: "Next results", exact: true });
+    await next.click();
+    await page.getByRole("alert").filter({ hasText: "The Deployment in this receipt is unavailable." }).waitFor();
+    assert.equal(await page.getByRole("button", { name: "Review restore", exact: true }).count(), 0);
+    replaced = false;
+    await page.getByRole("button", { name: "Restart lookup", exact: true }).click();
+    await next.click();
+    await page.getByRole("button", { name: "Review restore", exact: true }).waitFor();
+    assert.deepEqual(lookupPages, [null, "receipt-page-2", null, "receipt-page-2"]);
+  });
 }

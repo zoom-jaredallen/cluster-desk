@@ -1,14 +1,12 @@
 .fleet-workspace {
   min-width: 0;
-  max-width: 1540px;
 }
 
 .fleet-toolbar,
 .fleet-toolbar-actions,
 .fleet-line,
 .fleet-page-actions,
-.fleet-app-actions,
-.fleet-coverage {
+.fleet-app-actions {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -135,6 +133,7 @@
   border-spacing: 0;
   margin-top: 10px;
   font-variant-numeric: tabular-nums;
+  white-space: normal;
 }
 
 .fleet-installation-table thead {
@@ -152,6 +151,18 @@
 .fleet-installation-table tbody th {
   min-width: 160px;
   padding: 6px 7px;
+  background: transparent;
+  color: var(--ink);
+  font-size: 14px;
+  letter-spacing: normal;
+}
+
+.fleet-installation-table tbody th strong {
+  font-weight: 650;
+}
+
+.fleet-installation-table tbody tr:last-child:not(.fleet-selected-row) th {
+  border-bottom: 0;
 }
 
 .fleet-installation-table tbody th button {
@@ -170,9 +181,10 @@
 
 .fleet-installation-table tr.fleet-selected-row {
   background: var(--wash);
+  border-color: var(--info-line);
 }
 
-.fleet-installation-table tr.fleet-selected-row th button {
+.fleet-installation-table tbody th svg {
   color: var(--accent);
 }
 
@@ -200,11 +212,21 @@
 }
 
 .fleet-coverage {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
   margin-top: 10px;
   color: var(--muted);
 }
 
+.fleet-coverage svg {
+  align-self: start;
+  flex: 0 0 auto;
+  margin-top: 2px;
+}
+
 .fleet-coverage strong {
+  margin-inline-end: 4px;
   color: var(--warning-text);
 }
 
@@ -332,6 +354,23 @@
 @media (max-width: 1200px) {
   .fleet-app-actions {
     grid-column: 1 / -1;
+  }
+}
+
+@media (min-width: 961px) {
+  .fleet-installation-table tr.fleet-selected-row > :is(th, td) {
+    border-top: 1px solid var(--info-line);
+    border-bottom: 1px solid var(--info-line);
+  }
+
+  .fleet-installation-table tr.fleet-selected-row th {
+    border-left: 1px solid var(--info-line);
+    border-radius: 6px 0 0 6px;
+  }
+
+  .fleet-installation-table tr.fleet-selected-row td:last-child {
+    border-right: 1px solid var(--info-line);
+    border-radius: 0 6px 6px 0;
   }
 }
 

@@ -25,11 +25,16 @@ export const candidate = {
   image: "registry.example.test/fieldnotes:1.7.11", ready: 3, healthy: true,
 };
 export const respond = (route, json, status = 200) => route.fulfill({ status, json });
-export async function capture(page, file) {
+export async function capture(page, file, fullPage = true) {
   const directory = process.env.CLUSTERDESK_M8_CAPTURES;
   if (!directory) return;
   await mkdir(directory, { recursive: true });
-  await page.screenshot({ path: join(directory, file + ".png"), animations: "disabled", fullPage: true });
+  await page.evaluate(() => {
+    if (document.activeElement instanceof HTMLElement && document.activeElement.matches(".skip"))
+      document.activeElement.blur();
+    window.scrollTo({ top: 0, behavior: "instant" });
+  });
+  await page.screenshot({ path: join(directory, file + ".png"), animations: "disabled", fullPage });
 }
 export async function openFleet(t, { fixture, base }, options = {}) {
   const { page } = await fixture(t, { touch: options.width === 320 });
@@ -99,6 +104,12 @@ export function registerFleetBrowserTests(helpers) {
       release();
     }
     await page.getByText("Partial coverage", { exact: true }).waitFor();
+    const selectedStyle = await page.getByRole("rowheader").first().evaluate(cell => ({
+      background: getComputedStyle(cell).backgroundColor,
+      font: getComputedStyle(cell.querySelector("strong")).fontSize,
+      edge: getComputedStyle(cell).borderLeftWidth,
+    }));
+    assert.deepEqual(selectedStyle, { background: "rgba(0, 0, 0, 0)", font: "14px", edge: "1px" });
     await capture(page, "fleet-multiple-desktop-light");
     if (process.env.CLUSTERDESK_M8_CAPTURES) {
       await page.emulateMedia({ colorScheme: "dark" });
@@ -106,6 +117,12 @@ export function registerFleetBrowserTests(helpers) {
       await capture(page, "fleet-multiple-desktop-dark");
       await page.emulateMedia({ colorScheme: "light" });
     }
+    await page.setViewportSize({ width: 5120, height: 1024 });
+    const fleet = await page.getByRole("table", { name: "Installations" }).boundingBox();
+    assert.ok(fleet?.width > 4500, "Fleet table stretches across the available 5K workspace");
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 5120);
+    await capture(page, "fleet-multiple-5k", false);
+    await page.setViewportSize({ width: 1440, height: 900 });
     await page.getByRole("button", { name: "Inspect Harbour · we-41" }).focus();
     await page.keyboard.press("Enter");
     const remote = page.getByRole("link", { name: "Open peer console" });
