@@ -140,12 +140,35 @@ func (s *Server) evacuationGet(w http.ResponseWriter, r *http.Request, h *http.C
 		evacuationPause(&rec, evacuationReadFinding("source-node", "Source node", err))
 	} else {
 
-		q.observe(&rec)
+		if err := q.observeReceipt(&rec); err != nil {
+			return err
+		}
 		if rec.Run.Status != "stopped" && rec.Run.Status != "returned" && !rec.PendingCordon && !rec.PendingReturn && rec.Attempt == nil && rec.nextPending() < 0 {
 			q.finish(&rec)
 		}
 	}
 	return evacuationOutput(ctx, w, evacuationRunView(&rec))
+}
+
+// Reconcile a lost return response in the local journal once the exact node
+// proves the scheduling switch already happened. This releases the durable
+// maintenance lock without a second Kubernetes mutation or a second review.
+func (q *evacuationLive) observeReceipt(rec *evacuationRecord) error {
+	pending := rec.PendingReturn
+	q.observe(rec)
+	if !pending || rec.PendingReturn || rec.Run.Status != "returned" {
+		return nil
+	}
+	err := q.s.evacuationSave(rec, false)
+	if longhornHTTPCode(err) != http.StatusConflict {
+		return err
+	}
+	latest, reload := q.s.evacuationLoad(rec.Run.Id, rec.Run.Owner)
+	if reload != nil {
+		return reload
+	}
+	*rec = latest
+	return nil
 }
 
 func evacuationRunView(rec *evacuationRecord) client.EvacuationRun {
@@ -461,7 +484,9 @@ func (s *Server) evacuationApply(w http.ResponseWriter, r *http.Request, h *http
 			if err := evacuationRunVisibility(ctx, live.c); err != nil {
 				return err
 			}
-			live.observe(replay)
+			if err := live.observeReceipt(replay); err != nil {
+				return err
+			}
 		} else if longhornHTTPCode(err) == 403 {
 			return err
 		}
@@ -739,6 +764,10 @@ func (q *evacuationLive) finish(rec *evacuationRecord) {
 			evacuationPause(rec, evacuationFinding("source-workload-remains", "An application pod still occupies the source node.", "Inspect current workloads and complete recovery before taking the source offline."))
 			return
 		}
+	}
+	if len(q.source.Status.VolumesAttached) > 0 || len(q.source.Status.VolumesInUse) > 0 {
+		evacuationPause(rec, evacuationFinding("source-storage-pending", "The source node still reports attached or in-use storage.", "Wait for the source kubelet and CSI driver to confirm detachment before taking the worker offline."))
+		return
 	}
 	rec.Run.Status, rec.Run.NextAction = "ready-for-maintenance", "Begin host maintenance. Review return to service after the worker is Ready."
 	rec.Run.Findings = []client.OperationFinding{}

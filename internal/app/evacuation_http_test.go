@@ -2,6 +2,7 @@ package app
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -10,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"clusterdesk.local/clusterdesk/api/client"
 	"clusterdesk.local/clusterdesk/internal/kube"
@@ -17,10 +19,13 @@ import (
 	core "k8s.io/api/core/v1"
 	discovery "k8s.io/api/discovery/v1"
 	policy "k8s.io/api/policy/v1"
+	storage "k8s.io/api/storage/v1"
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
 type evacuationHTTPFixture struct {
+	storageAttached, storageDenied                                bool
+	dropReturn                                                    bool
 	t                                                             *testing.T
 	mu                                                            sync.Mutex
 	source, destination                                           core.Node
@@ -130,6 +135,10 @@ func (f *evacuationHTTPFixture) serve(w http.ResponseWriter, r *http.Request) {
 					f.cordons++
 				} else {
 					f.returns++
+					if f.dropReturn {
+						status(500, meta.StatusReasonInternalError)
+						return
+					}
 				}
 			}
 		}
@@ -153,6 +162,34 @@ func (f *evacuationHTTPFixture) serve(w http.ResponseWriter, r *http.Request) {
 			pods = append(pods, p)
 		}
 		respond(&core.PodList{TypeMeta: meta.TypeMeta{APIVersion: "v1", Kind: "PodList"}, Items: pods})
+	case path == "/api/v1/namespaces/test/persistentvolumeclaims/data":
+		respond(&core.PersistentVolumeClaim{TypeMeta: meta.TypeMeta{APIVersion: "v1", Kind: "PersistentVolumeClaim"}, ObjectMeta: meta.ObjectMeta{Name: "data", Namespace: "test", UID: "claim", ResourceVersion: "1"},
+			Spec: core.PersistentVolumeClaimSpec{VolumeName: "pv"}, Status: core.PersistentVolumeClaimStatus{Phase: core.ClaimBound}})
+	case path == "/api/v1/persistentvolumes/pv":
+		respond(&core.PersistentVolume{TypeMeta: meta.TypeMeta{APIVersion: "v1", Kind: "PersistentVolume"}, ObjectMeta: meta.ObjectMeta{Name: "pv", UID: "pv-uid", ResourceVersion: "1"},
+			Spec:   core.PersistentVolumeSpec{PersistentVolumeSource: core.PersistentVolumeSource{CSI: &core.CSIPersistentVolumeSource{Driver: longhornDriver, VolumeHandle: "disk"}}, ClaimRef: &core.ObjectReference{Namespace: "test", Name: "data", UID: "claim"}},
+			Status: core.PersistentVolumeStatus{Phase: core.VolumeBound}})
+	case path == "/apis/storage.k8s.io/v1/volumeattachments":
+		node := "source"
+		if f.storageAttached {
+			node = "target"
+		}
+		respond(&storage.VolumeAttachmentList{TypeMeta: meta.TypeMeta{APIVersion: "storage.k8s.io/v1", Kind: "VolumeAttachmentList"}, Items: []storage.VolumeAttachment{{
+			ObjectMeta: meta.ObjectMeta{Name: "mount", UID: "attach", ResourceVersion: "1"}, Spec: storage.VolumeAttachmentSpec{Attacher: longhornDriver, NodeName: node, Source: storage.VolumeAttachmentSource{PersistentVolumeName: new("pv")}},
+			Status: storage.VolumeAttachmentStatus{Attached: true}}}})
+	case path == "/apis/longhorn.io/v1beta2":
+		respond(&meta.APIResourceList{TypeMeta: meta.TypeMeta{APIVersion: "v1", Kind: "APIResourceList"}, GroupVersion: "longhorn.io/v1beta2", APIResources: []meta.APIResource{{Name: "volumes", Kind: "Volume", Namespaced: true, Verbs: meta.Verbs{"get"}}}})
+	case path == "/apis/longhorn.io/v1beta2/namespaces/longhorn-system/volumes/disk":
+		if f.storageDenied {
+			status(403, meta.StatusReasonForbidden)
+			return
+		}
+		node := "source"
+		if f.storageAttached {
+			node = "target"
+		}
+		respond(map[string]any{"apiVersion": "longhorn.io/v1beta2", "kind": "Volume", "metadata": map[string]string{"name": "disk", "namespace": "longhorn-system", "uid": "longhorn-volume", "resourceVersion": "1"},
+			"status": map[string]string{"robustness": "healthy", "state": "attached", "currentNodeID": node}})
 	case path == "/apis/apps/v1/namespaces/test/replicasets/app":
 		ready := 0
 		for _, p := range f.pods {
@@ -393,6 +430,29 @@ func TestEvacuationHTTP(t *testing.T) {
 	})
 }
 
+func TestEvacuationLostReturn(t *testing.T) {
+	f, s, h, _ := newEvacuationHTTPFixture(t)
+	f.pods = nil
+	start := client.EvacuationRequest{Action: "start", Node: "source", UID: "source-uid", RequestId: "start-fixture-no-pods"}
+	apply := evacuationHTTPReview(t, s, h, start, true)
+	var run client.EvacuationRun
+	evacuationHTTP(t, s, h, "apply", &apply, &run, 200)
+	f.dropReturn = true
+	back := client.EvacuationRequest{Action: "return-to-service", RunId: run.Id, Node: run.Node, UID: run.UID, RequestId: "return-fixture-lost"}
+	apply = evacuationHTTPReview(t, s, h, back, true)
+	evacuationHTTP(t, s, h, "apply", &apply, &run, 200)
+	if run.Status != "paused" {
+		t.Fatalf("a lost return response was treated as confirmed: %+v", run)
+	}
+	evacuationHTTP(t, s, h, run.Id, nil, &run, 200)
+	if run.Status != "returned" {
+		t.Fatalf("return state was not reconciled: %+v", run)
+	}
+	start.RequestId = "start-fixture-next-run"
+	evacuationHTTPReview(t, s, h, start, true)
+	f.counts(0, 1, 1)
+}
+
 func TestEvacuationWriteGates(t *testing.T) {
 	f, s, h, _ := newEvacuationHTTPFixture(t)
 	in := client.EvacuationRequest{Action: "start", Node: "source", UID: "source-uid", RequestId: "start-fixture-disabled"}
@@ -409,4 +469,53 @@ func TestEvacuationWriteGates(t *testing.T) {
 	evacuationHTTP(t, s, h, "preview?node=source&uid=source-uid", nil, nil, 403)
 	evacuationHTTP(t, s, h, "review", &in, nil, 403)
 	f.counts(0, 0, 0)
+}
+
+func TestEvacuationStoragePending(t *testing.T) {
+	t.Run("F14-B waits for verified attachment on the live replacement node", func(t *testing.T) {
+		f, s, h, _ := newEvacuationHTTPFixture(t)
+		f.source.Spec.Unschedulable = true
+		f.source.Annotations = map[string]string{evacuationCordonAnnotation: "run"}
+		replacement := evacuationControlledPod("replacement", "target")
+		replacement.Spec.Volumes = []core.Volume{{Name: "data", VolumeSource: core.VolumeSource{PersistentVolumeClaim: &core.PersistentVolumeClaimVolumeSource{ClaimName: "data"}}}}
+		f.pods[0] = replacement
+		rec := evacuationRecord{Run: client.EvacuationRun{Id: "run", Node: "source", UID: "source-uid", Status: "running"},
+			Attempt: &evacuationAttempt{Index: 0, At: time.Now().Unix(), Before: []string{"app-1-uid", "app-2-uid"}},
+			Moves: []evacuationMove{
+				{Step: client.EvacuationStep{Namespace: "test", Name: "app-1", UID: "app-1-uid", Controller: "app", ControllerUid: "owner", Destination: "target", Status: "submitted"},
+					NamespaceUID: "namespace", WorkloadUID: "owner", PodControllerKind: "ReplicaSet", PodControllerName: "app", PodControllerUID: "owner", Lineage: setupDigest([]any{"owner", int64(1)}), DestinationUID: "target-uid",
+					Volumes: []evacuationVolume{{Claim: "data", ClaimUID: "claim", Volume: "pv", VolumeUID: "pv-uid", Driver: longhornDriver, Handle: "disk", ProviderUID: "longhorn-volume", SingleWriter: true}}},
+				{Step: client.EvacuationStep{UID: "app-2-uid", Status: "pending"}},
+			},
+		}
+		observe := func() {
+			q, err := newEvacuationLive(context.Background(), s, h, "source", "source-uid")
+			if err != nil {
+				t.Fatal(err)
+			}
+			q.protection = func(namespace, workload, claim string) bool {
+				if namespace != "namespace" || workload != "owner" || claim != "claim" {
+					t.Errorf("unexpected verified protection inputs %q %q %q", namespace, workload, claim)
+					return false
+				}
+				return true
+			}
+			q.observe(&rec)
+		}
+		observe()
+		if rec.nextPending() != -1 || rec.Moves[0].Step.Status != "waiting-for-storage" || rec.Run.Findings[0].Code != "storage-pending" {
+			t.Fatalf("the next eviction bypassed missing destination attachment: %+v", rec)
+		}
+		f.storageDenied = true
+		observe()
+		if rec.nextPending() != -1 || rec.Moves[0].Step.Status != "waiting-for-storage" || rec.Run.Findings[0].Code != "longhorn-volume-denied" {
+			t.Fatalf("provider denial was presented as safe: %+v", rec)
+		}
+		f.storageDenied, f.storageAttached = false, true
+		observe()
+		if rec.nextPending() != 1 || rec.Moves[0].Step.Status != "completed" || rec.Moves[0].ReplacementUID != string(replacement.UID) {
+			t.Fatalf("verified replacement did not unblock the next move: %+v", rec)
+		}
+		f.counts(0, 0, 0)
+	})
 }
