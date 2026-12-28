@@ -265,7 +265,7 @@ func importStackRequest(ns string, in client.StackRequest, writable bool) (clien
 	out.Draft = &d
 	out.Order, err = stackOrder(d)
 	if err == nil {
-		out.Yaml, err = stackYAML(d)
+		out.Yaml, err = stackYAML(d, in.Action == "template")
 	}
 	if err != nil {
 		if in.Compose == "" {

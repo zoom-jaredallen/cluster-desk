@@ -32,7 +32,7 @@ volumes:
 		d.Components[1].Deployment.Namespace = "garden"
 		d.Components[1].Deployment.Environment[0] = client.ImageEnvironmentRef{Name: "PASSWORD", Kind: "Secret", Source: "db-auth", Key: "password"}
 		d.Volumes[0] = client.StackVolume{Slot: "data", Claim: "data-one", Create: true, Size: "1Gi", StorageClass: "local-path"}
-		doc, err := stackYAML(d)
+		doc, err := stackYAML(d, false)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -63,6 +63,41 @@ volumes:
 		d.Components[1].DependsOn, d.Components[1].Name = nil, "web"
 		if _, err := stackOrder(d); err == nil {
 			t.Fatal("accepted a duplicate workload name")
+		}
+	})
+}
+
+func TestStackLifecycleTemplate(t *testing.T) {
+	t.Run("M7-F17-D/exported template requires new namespace bindings", func(t *testing.T) {
+		d := fixtureStorageDraft(t)
+		d.Components[1].Deployment.Environment = []client.ImageEnvironmentRef{{Name: "PASSWORD", Kind: "Secret", Source: "garden-secret", Key: "garden-password"}}
+		ordinary, err := importStackRequest("garden", client.StackRequest{Draft: d}, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := importStackRequest("other", client.StackRequest{Yaml: ordinary.Yaml}, false); err == nil {
+			t.Fatal("ordinary YAML moved live bindings into another namespace")
+		}
+		export, err := importStackRequest("garden", client.StackRequest{Action: "template", Draft: d}, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, bad := range []string{"garden-secret", "garden-password", "claimName: data\n"} {
+			if strings.Contains(export.Yaml, bad) {
+				t.Fatalf("export retained a binding: %s", bad)
+			}
+		}
+		imported, err := importStackRequest("other", client.StackRequest{Yaml: export.Yaml}, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		result := imported.Draft
+		if result.Namespace != "other" || result.Volumes[0].Claim != "" ||
+			result.Components[1].Deployment.Environment[0].Source != "" || result.Components[1].Deployment.Namespace != "other" {
+			t.Fatalf("template reused destination bindings: %+v", result)
+		}
+		if _, err := planStack(*result, true); err == nil {
+			t.Fatal("an unbound imported template could be applied")
 		}
 	})
 }

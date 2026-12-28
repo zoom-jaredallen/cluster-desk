@@ -20,7 +20,9 @@ func stackAnnotation(v any) string {
 	return string(raw)
 }
 
-func stackDocuments(d stackDraft) ([]any, error) {
+const stackTemplateKey = "clusterdesk.local/stack-template"
+
+func stackDocuments(d stackDraft, portable bool) ([]any, error) {
 	o, err := planStack(d, false)
 	if err != nil {
 		return nil, err
@@ -31,6 +33,9 @@ func stackDocuments(d stackDraft) ([]any, error) {
 		dep.Annotations = map[string]string{}
 		if i == 0 {
 			dep.Annotations[stackSlotsKey] = stackAnnotation(d.Volumes)
+			if portable {
+				dep.Annotations[stackTemplateKey] = "1"
+			}
 		}
 		if len(c.DependsOn) > 0 {
 			dep.Annotations[stackDependsKey] = stackAnnotation(c.DependsOn)
@@ -58,8 +63,8 @@ func stackDocuments(d stackDraft) ([]any, error) {
 	return rows, nil
 }
 
-func stackYAML(d stackDraft) (string, error) {
-	rows, err := stackDocuments(d)
+func stackYAML(d stackDraft, portable bool) (string, error) {
+	rows, err := stackDocuments(d, portable)
 	if err != nil {
 		return "", err
 	}
@@ -90,7 +95,7 @@ func parseStackYAML(raw, ns string) (stackDraft, error) {
 	if len(raw) > stackInputLimit {
 		return stackDraft{}, kube.E(413, "Stack YAML exceeds 256 KiB.")
 	}
-	d := stackDraft{Version: 1, Namespace: ns, Volumes: []client.StackVolume{}}
+	d := stackDraft{Version: 1, Volumes: []client.StackVolume{}}
 	docs := map[string][]byte{}
 	deployments := []*apps.Deployment{}
 	services := map[string]*core.Service{}
@@ -115,7 +120,13 @@ func parseStackYAML(raw, ns string) (stackDraft, error) {
 			return stackDraft{}, bad
 		}
 		var id stackDocumentIdentity
-		if json.Unmarshal(obj, &id) != nil || id.Metadata.Namespace != ns {
+		if json.Unmarshal(obj, &id) != nil || !kube.Label(id.Metadata.Namespace) {
+			return stackDraft{}, bad
+		}
+		if d.Namespace == "" {
+			d.Namespace = id.Metadata.Namespace
+		}
+		if id.Metadata.Namespace != d.Namespace {
 			return stackDraft{}, bad
 		}
 		key := id.Kind + "/" + id.Metadata.Name
@@ -141,9 +152,11 @@ func parseStackYAML(raw, ns string) (stackDraft, error) {
 			return stackDraft{}, bad
 		}
 	}
+	portable := false
 	for i, dep := range deployments {
 		if i == 0 {
 			d.Name = dep.Labels[stackNameKey]
+			portable = dep.Annotations[stackTemplateKey] == "1"
 			if !readStackAnnotation(dep.Annotations[stackSlotsKey], &d.Volumes) {
 				return stackDraft{}, bad
 			}
@@ -154,11 +167,17 @@ func parseStackYAML(raw, ns string) (stackDraft, error) {
 		}
 		d.Components = append(d.Components, c)
 	}
-	d, err := normalizeStack(d, ns)
+	if d.Namespace != ns && !portable {
+		return stackDraft{}, kube.E(409, "The YAML belongs to another namespace. Download a redacted template to use it elsewhere.")
+	}
+	d, err := normalizeStack(d, d.Namespace)
 	if err != nil {
 		return stackDraft{}, err
 	}
-	rows, err := stackDocuments(d)
+	if portable && sgDigest(d) != sgDigest(stackTemplate(d, d.Namespace)) {
+		return stackDraft{}, kube.E(422, "A portable template must have empty destination bindings.")
+	}
+	rows, err := stackDocuments(d, portable)
 	if err != nil {
 		return stackDraft{}, err
 	}
@@ -173,6 +192,9 @@ func parseStackYAML(raw, ns string) (stackDraft, error) {
 			// the whole document to round-trip so unsupported edits are visible.
 			return stackDraft{}, bad
 		}
+	}
+	if portable {
+		d = stackTemplate(d, ns)
 	}
 	return d, nil
 }
