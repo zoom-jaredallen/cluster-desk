@@ -14918,6 +14918,12 @@
           },
           "claim": {
             "type": "string"
+          },
+          "sourceClaim": {
+            "type": "string"
+          },
+          "startupEligible": {
+            "type": "boolean"
           }
         }
       },

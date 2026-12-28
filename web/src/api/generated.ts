@@ -242,6 +242,8 @@ export type WorkloadProtectionOperation = {
   destinationNamespace?: string;
   destinationName?: string;
   claim?: string;
+  sourceClaim?: string;
+  startupEligible?: boolean;
 };
 
 export type WorkloadProtectionReview = {

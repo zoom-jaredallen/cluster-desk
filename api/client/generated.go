@@ -243,6 +243,8 @@ type WorkloadProtectionOperation struct {
 	DestinationNamespace string `json:"destinationNamespace,omitempty"`
 	DestinationName      string `json:"destinationName,omitempty"`
 	Claim                string `json:"claim,omitempty"`
+	SourceClaim          string `json:"sourceClaim,omitempty"`
+	StartupEligible      *bool  `json:"startupEligible,omitempty"`
 }
 
 type WorkloadProtectionReview struct {
