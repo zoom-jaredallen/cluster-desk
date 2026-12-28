@@ -1,10 +1,14 @@
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
-import { Braces, ChevronLeft, FileCode2, List, Plus, Upload } from "lucide-react";
-import type { ComponentSpec, ImageDeploymentDraftV1, StackDraft, StackFinding, StackReport, StackRequest } from "./api/generated";
-import { Drawer } from "./components";
+import { Braces, ChevronLeft, FileCode2, List, Plus, Search, Upload } from "lucide-react";
+import type {
+  ComponentSpec, ImageDeploymentDraftV1, ImageProfile, ImageProfiles, ImageResolution, StackDraft,
+  StackFinding, StackReport, StackRequest,
+} from "./api/generated";
+import { Drawer, Warnings } from "./components";
+import { digestPattern, parseReference } from "./image-deployment";
 import { ExchangeUnavailable } from "./json-request";
 import {
-  LifecycleNotice, LifecycleProblem, LifecycleReview, StackSteps, lifecyclePost,
+  LifecycleNotice, LifecycleProblem, LifecycleReview, StackSteps, lifecycleBase, lifecyclePost,
   lifecycleRead, operationPath, useLifecycleSubmit,
 } from "./stack-progress";
 
@@ -40,13 +44,87 @@ function SourceFindings({ findings }: { findings: StackFinding[] }) {
   </section>;
 }
 
-function ComponentFields({ component, draft, edit, imageOnly }: {
+function taggedReference(value: string) {
+  const image = value.trim();
+  const [first, ...path] = image.split("/");
+  const qualified = path.length > 0 && (/[.:]/.test(first) || first === "localhost");
+  const reference = parseReference(qualified ? image : "docker.io/" + (path.length ? image : "library/" + image));
+  return reference && !digestPattern.test(reference.reference) ? reference : undefined;
+}
+
+function registryHost(host: string) {
+  return host === "index.docker.io" || host === "registry-1.docker.io" ? "docker.io" : host;
+}
+
+function TaggedImagePin({ reference, namespace, pin }: {
+  reference: NonNullable<ReturnType<typeof taggedReference>>;
+  namespace: string;
+  pin: (result: ImageResolution) => void;
+}) {
+  const request = useLifecycleSubmit();
+  const [found, setFound] = useState<ImageProfile[]>([]);
+  const [continuation, setContinuation] = useState("");
+  const [searched, setSearched] = useState(false);
+  const [selected, setSelected] = useState("");
+  const base = lifecycleBase(namespace);
+  const profile = found.find(row => row.id === selected) ?? (found.length === 1 ? found[0] : undefined);
+
+  function readProfiles(next?: string) {
+    void request.run(async signal => {
+      const path = base + "/image-registries" + (next ? "?continue=" + encodeURIComponent(next) : "");
+      const page = await lifecycleRead<ImageProfiles>(path, signal);
+      const matches = page.items.filter(row => registryHost(row.host) === registryHost(reference.host) &&
+        (reference.repository === row.repository || reference.repository.startsWith(row.repository + "/")));
+      setFound(old => [...new Map([...(next ? old : []), ...matches].map(row => [row.id, row])).values()]);
+      setContinuation(page.continue ?? "");
+      setSearched(true);
+    });
+  }
+
+  function resolve() {
+    if (!profile) return;
+    void request.run(async signal => {
+      const result = await lifecyclePost<ImageResolution>(base + "/images/resolve", {
+        profile: profile.id, repository: reference.repository, reference: reference.reference,
+      }, signal);
+      const expected = profile.host + "/" + reference.repository + "@" + result.digest;
+      if (!digestPattern.test(result.digest) || result.image !== expected) {
+        throw Error("The registry returned an unexpected image. Check the tag or enter a digest manually.");
+      }
+      if (result.state === "incompatible") throw Error("The registry did not report a compatible Linux platform for this image.");
+      signal.throwIfAborted();
+      pin(result);
+    });
+  }
+
+  return <fieldset className="lifecycle-fieldset">
+    <legend>Pin the image tag</legend>
+    {request.error && <LifecycleProblem>{request.error}</LifecycleProblem>}
+    {!searched && <button type="button" disabled={request.busy} onClick={() => readProfiles()}><Search size={16} /> Find approved registries</button>}
+    {searched && !found.length && <p>{continuation ? "No matching profile in this page." : "No approved registry profile matches this image. Enter a digest manually."}</p>}
+    {!!found.length && <div className="lifecycle-fields">
+      <label>Registry profile<select value={profile?.id ?? ""} disabled={request.busy} onChange={event => setSelected(event.target.value)}>
+        <option value="">Choose a profile</option>
+        {found.map(row => <option key={row.id} value={row.id}>{row.id} · {row.host}/{row.repository}</option>)}
+      </select></label>
+      <button type="button" disabled={!profile || request.busy} onClick={resolve}>Resolve and pin image</button>
+    </div>}
+    {continuation && <button type="button" disabled={request.busy} onClick={() => readProfiles(continuation)}>Load more registry profiles</button>}
+    {searched && <button type="button" disabled={request.busy} onClick={() => { setSelected(""); readProfiles(); }}>Refresh registry profiles</button>}
+    {request.busy && <p role="status">Checking registry metadata…</p>}
+  </fieldset>;
+}
+
+function ComponentFields({ component, draft, edit, pinImage, imageOnly }: {
   component: ComponentSpec;
   draft: StackDraft;
   edit: (next: ComponentSpec) => void;
+  pinImage: (expected: string, image: string) => void;
   imageOnly: boolean;
 }) {
   const current = component.deployment ?? emptyDeployment(draft.namespace, component.name);
+  const [evidence, setEvidence] = useState<ImageResolution>();
+  const tag = taggedReference(current.image);
   const patch = (changes: Partial<ImageDeploymentDraftV1>) => edit({
     ...component,
     image: changes.image ?? component.image,
@@ -57,7 +135,10 @@ function ComponentFields({ component, draft, edit, imageOnly }: {
   return <>
     <div className="lifecycle-fields">
       <label>Deployment name<input value={component.name} onChange={event => patch({ name: event.target.value })} readOnly={imageOnly} /></label>
-      <label>Image<input value={current.image} onChange={event => patch({ image: event.target.value, selection: undefined })} placeholder="registry.example.test/app@sha256:…" spellCheck={false} /></label>
+      <label>Image<input value={current.image} onChange={event => {
+        setEvidence(undefined);
+        patch({ image: event.target.value, selection: undefined });
+      }} placeholder="registry.example.test/app@sha256:…" spellCheck={false} /></label>
       {!imageOnly && <>
         <label>Replicas<input type="number" min={0} value={current.replicas} onChange={event => patch({ replicas: Number(event.target.value) })} /></label>
         <label>CPU request<input value={current.cpuRequest} onChange={event => patch({ cpuRequest: event.target.value })} placeholder="100m" /></label>
@@ -68,6 +149,16 @@ function ComponentFields({ component, draft, edit, imageOnly }: {
         <label>Image pull Secret<input value={current.pullSecret ?? ""} onChange={event => patch({ pullSecret: event.target.value || undefined })} /></label>
       </>}
     </div>
+    {tag && <TaggedImagePin key={current.image} reference={tag} namespace={draft.namespace} pin={result => {
+      setEvidence(result);
+      pinImage(current.image, result.image);
+    }} />}
+    {evidence?.image === current.image && <>
+      <p role="status">Image pinned. {evidence.platforms?.length
+        ? "Linux platforms reported: " + evidence.platforms.map(platform => platform.toUpperCase()).join(", ") + "."
+        : "Linux platforms could not be verified."}</p>
+      <Warnings items={evidence.warnings ?? []} summary="Image platform warnings" />
+    </>}
     {imageOnly ? <p className="muted">Use an immutable image reference. This review changes the selected image.</p> : <>
       <p className="muted">A Service created here is internal (ClusterIP). Pin the image by digest before reviewing deployment.</p>
       <fieldset className="lifecycle-fieldset">
@@ -263,6 +354,17 @@ export function StackEditor({ base, namespace, writable, mode: initialMode, init
     setSelected(id);
   }
 
+  function pinImage(id: string, expected: string, image: string) {
+    setDraft(previous => ({
+      ...previous,
+      components: previous.components.map(row => row.id === id && row.deployment?.image === expected
+        ? { ...row, image, deployment: { ...row.deployment, image, selection: undefined } }
+        : row),
+    }));
+    setDirty(true);
+    onDirty(true);
+  }
+
   function removeComponent() {
     change({ ...draft, components: draft.components.filter(row => row.id !== component.id).map(row => ({
       ...row, dependsOn: row.dependsOn?.filter(id => id !== component.id),
@@ -321,6 +423,7 @@ export function StackEditor({ base, namespace, writable, mode: initialMode, init
         {component && <section className="panel lifecycle-panel">
           <h2>{component.name || "Component settings"}</h2>
           <ComponentFields key={component.id} component={component} draft={draft} imageOnly={imageOnly}
+            pinImage={(expected, image) => pinImage(component.id, expected, image)}
             edit={next => change({ ...draft, components: draft.components.map(row => row.id === next.id ? next : row) })} />
           {!imageOnly && <button onClick={removeComponent}>Remove component</button>}
         </section>}

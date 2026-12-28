@@ -327,4 +327,59 @@ export function lifecycleTests({ fixture, base }) {
     await capture(page, "template-rebind-light-390");
     assert.equal(state.requests.filter(r => r.verb === "apply").length, 0);
   });
+
+  test("M7-F17 Compose image pinning contacts an approved registry only on demand", async t => {
+    const { page, go, state } = await open(t, { width: 390, theme: "dark" });
+    const tagged = "registry.example.test/lab/web:1.7.9";
+    const pinned = pin("web", "b");
+    const requests = [];
+    await page.route("**/api/v1/namespaces/lab/stacks/import", route => route.fulfill({
+      json: {
+        namespace: "lab", phase: "draft", writable: true,
+        draft: { ...draft, components: [{ ...components[2], image: tagged, deployment: { ...components[2].deployment, image: tagged } }] },
+      },
+    }));
+    await page.route("**/api/v1/namespaces/lab/image-registries*", route => {
+      requests.push("profiles");
+      return route.fulfill({ json: { items: [
+        { id: "other", host: "registry.example.test", repository: "unrelated" },
+        { id: "lab-images", host: "registry.example.test", repository: "lab" },
+      ] } });
+    });
+    await page.route("**/api/v1/namespaces/lab/images/resolve", async route => {
+      requests.push("resolve");
+      assert.deepEqual(route.request().postDataJSON(), { profile: "lab-images", repository: "lab/web", reference: "1.7.9" });
+      return route.fulfill({ json: {
+        image: pinned, digest: "sha256:" + "b".repeat(64), platforms: ["amd64", "arm64"], state: "complete", warnings: [],
+      } });
+    });
+    await go();
+    await btn(page, "Import Compose").click();
+    await page.getByLabel("Compose source").fill(compose);
+    await btn(page, "Convert Compose").click();
+    const image = page.getByLabel("Image", { exact: true });
+    assert.equal(await image.inputValue(), tagged);
+    assert.deepEqual(requests, []);
+    await btn(page, "Find approved registries").click();
+    const profile = page.getByLabel("Registry profile");
+    assert.equal(await profile.inputValue(), "lab-images");
+    assert.deepEqual(requests, ["profiles"]);
+    await btn(page, "Resolve and pin image").click();
+    await page.getByText("Image pinned. Linux platforms reported: AMD64, ARM64.").waitFor();
+    assert.equal(await image.inputValue(), pinned);
+    assert.deepEqual(requests, ["profiles", "resolve"]);
+    assert.equal(state.requests.filter(row => row.verb === "review" || row.verb === "apply").length, 0);
+    await image.fill("registry.example.test/lab/web:1.7.10");
+    assert.equal(await page.getByText("Image pinned. Linux platforms reported: AMD64, ARM64.").count(), 0);
+    await btn(page, "Find approved registries").waitFor();
+    assert.deepEqual(requests, ["profiles", "resolve"]);
+    await image.fill(pin("web", "c"));
+    await btn(page, "Review deployment").click();
+    await page.getByRole("dialog", { name: "Review deployment" }).waitFor();
+    const review = state.requests.find(row => row.verb === "review");
+    assert.equal(review.body.draft.components[0].image, pin("web", "c"));
+    assert.equal(review.body.draft.components[0].deployment.selection, undefined);
+    assert.deepEqual(requests, ["profiles", "resolve"]);
+  });
+
 }
