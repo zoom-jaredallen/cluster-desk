@@ -50,6 +50,11 @@ func (q *imageUpdateSession) planUpdate(in client.ImageUpdateRequest) (imageUpda
 		return rec, "", imageUpdateConflict()
 	}
 	version := deskDigest(raw)
+	for _, step := range prior.Steps {
+		if err := q.require("apps", "deployments", "get", step.Item.Target.Name); err != nil {
+			return rec, "", err
+		}
+	}
 	if in.Action == "retry" {
 		for i, step := range prior.Steps {
 			if step.Item.State != "verified" {
@@ -71,9 +76,6 @@ func (q *imageUpdateSession) planUpdate(in client.ImageUpdateRequest) (imageUpda
 	}
 	for _, old := range prior.Steps {
 		t := old.Item.Target
-		if err := q.require("apps", "deployments", "get", t.Name); err != nil {
-			return rec, "", err
-		}
 		if old.Attempted && old.Item.State != "verified" {
 			q.observeUpdate(&old)
 		}

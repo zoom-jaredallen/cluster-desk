@@ -28,10 +28,11 @@ import (
 const imageUpdateTestPath = "/api/v1/namespaces/lab/image-updates"
 
 type updateFixture struct {
-	afterDryRun func(string)
-	engine      *imageUpdateEngine
-	proposal    *proposalFixture
-	dropPatch   bool
+	deniedGetName string
+	afterDryRun   func(string)
+	engine        *imageUpdateEngine
+	proposal      *proposalFixture
+	dropPatch     bool
 
 	t                                             *testing.T
 	server                                        Server
@@ -174,7 +175,10 @@ func (f *updateFixture) kubernetes(w http.ResponseWriter, r *http.Request) {
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 			f.t.Error(err)
 		}
-		out(map[string]any{"apiVersion": "authorization.k8s.io/v1", "kind": "SelfSubjectAccessReview", "status": map[string]any{"allowed": f.deniedName == "" || f.deniedName != req.Spec.ResourceAttributes.Name || req.Spec.ResourceAttributes.Verb != "patch"}})
+		attr := req.Spec.ResourceAttributes
+		denied := f.deniedName != "" && attr.Name == f.deniedName && attr.Verb == "patch" ||
+			f.deniedGetName != "" && attr.Name == f.deniedGetName && attr.Verb == "get"
+		out(map[string]any{"apiVersion": "authorization.k8s.io/v1", "kind": "SelfSubjectAccessReview", "status": map[string]any{"allowed": !denied}})
 	case "/api/v1/nodes":
 		nodes := []core.Node{}
 		for _, arch := range []string{"amd64", "arm64"} {
@@ -656,6 +660,15 @@ func TestImageUpdateRetryRechecksVerifiedPredecessors(t *testing.T) {
 		final := f.call("POST", "/apply", in, 200)
 		if final.Phase != "completed" || f.writes != 3 {
 			t.Fatalf("a healthy predecessor could not resume: %+v, writes=%d", final, f.writes)
+		}
+	})
+	t.Run("blocked review still authorizes subsequent rows", func(t *testing.T) {
+		f := paused(t)
+		failRollout(f.deps["first"])
+		f.deniedGetName = "third"
+		f.call("POST", "/review", map[string]string{"action": "retry", "operationId": "request-update"}, 403)
+		if f.writes != 1 {
+			t.Fatalf("blocked review wrote an image, writes=%d", f.writes)
 		}
 	})
 	t.Run("preflight rejects replaced predecessor after review", func(t *testing.T) {
