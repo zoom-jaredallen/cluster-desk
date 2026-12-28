@@ -1,5 +1,7 @@
 # Cluster operations
 
+For reviewed evacuation, use [Plan maintenance](resilience-and-infrastructure.md). The optional workflow moves one Pod at a time and checks storage and Service endpoints before the next move.
+
 For a failing Deployment, start with [Health, Configuration and Network](application-intelligence.md).
 
 Use the Workloads module in a full console session. These views query Kubernetes on demand using the existing client-go transport. No additional controller is required.

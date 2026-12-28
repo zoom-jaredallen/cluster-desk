@@ -10,6 +10,10 @@
 
 **Spec** — [Project roadmap](../../development/roadmap.md#next-four-milestones) · [Product principles](../../../PRODUCT.md) · Planning base `fb97392`. The [three interactive studies](../../development/resilience-and-infrastructure/index.html) and [design review](../../development/resilience-and-infrastructure/README.md) cover a paused drain. The owner approved A with integrated application recovery (B) and placement (C). Run the tests below on the integrated revision.
 
+## Implementation status
+
+The owner approved the integrated worker workflow. The [acceptance record](../../evidence/resilience-and-infrastructure.md) distinguishes observed results, simulations and the [remaining provider work](../../evidence/resilience-and-infrastructure.md#limits). Checked tasks cover the supported Deployment and eviction profiles. Cross-provider qualification remains separate. In particular, unsupported storage and guests block a drain. Additional StatefulSet claim mappings, database exporter profiles and automatic VM migration have no qualification claim.
+
 ## Global constraints
 
 Apply the [shared delivery rules](../../development/roadmap.md#shared-delivery-rules) to every task, including file ownership, design selection, permission checks, review and receipt semantics, performance limits and recovery. Paths use the [API shorthand](../../development/roadmap.md#shared-api-and-failure-contract). File names in the ownership table are proposed additions under the indicated directories unless marked existing. Place Go cases beside each implementation in a matching `_test.go` file and browser cases in `web/tests/`.
@@ -40,9 +44,9 @@ F13 starts with a single Deployment and claim. F19 can run independently. Start 
 
 **Contract and access.** `GET N/protection` lists workload UID, covered objects, exclusions, latest successful backup, latest tested point, consistency and policy status. `POST N/protection/{review,apply}` takes action (backup, schedule, suspend, verify or restore), source, policy, repository reference, point and destination as applicable. `GET N/protection/operations/{id}` returns progress. Require scoped reads of workloads, volumes, config references and Jobs. Separate Job creation, CronJob changes, snapshot permissions and destination resource creation. Authorize both namespaces independently. Only the approved worker mounts repository credentials. Restrict its image, commands, service account, mounts and destinations through admission.
 
-- [ ] **F13-A** Start with `TestProtectionCoverage`. Implement `buildProtectionPlan(in protectionInput) (protectionPlan, error)` for selected Deployments, services, safe configuration and filesystem PVCs. Add qualified StatefulSet claim mappings separately. Inventory excluded volumes, external resources, blocked mounts and required Secret references. Strip runtime identity, raw credentials and unrelated metadata.
-- [ ] **F13-B** Write a versioned recovery manifest with image digests, bindings, per-volume checksums and exact snapshot IDs. Use on-demand Jobs, compatible CSI staging or an existing approved S3/MinIO repository. Distinguish crash consistency from a verified application-native export. Support only reviewed exporter profiles. Test `TestRestoreFreshTargets` against a fresh namespace and new claims before offering workload start.
-- [ ] **F13-C** Add schedules with overlap prevention, retention previews, last-success age and explicit missed-run state. Keep repository deletion under its existing owner. Rehearse recovery with external exposure and scheduled workloads disabled, validate bytes and application response separately, then publish a durable verification receipt. Test `TestProtectionResume`.
+- [x] **F13-A** Start with `TestProtectionCoverage`. Implement `buildProtectionPlan(in protectionInput) (protectionPlan, error)` for selected Deployments, services, safe configuration and filesystem PVCs. Add qualified StatefulSet claim mappings separately. Inventory excluded volumes, external resources, blocked mounts and required Secret references. Strip runtime identity, raw credentials and unrelated metadata.
+- [x] **F13-B** Write a versioned recovery manifest with image digests, bindings, per-volume checksums and exact snapshot IDs. Use on-demand Jobs, compatible CSI staging or an existing approved S3/MinIO repository. Distinguish crash consistency from a verified application-native export. Support only reviewed exporter profiles. Test `TestRestoreFreshTargets` against a fresh namespace and new claims before offering workload start.
+- [x] **F13-C** Add schedules with overlap prevention, retention previews, last-success age and explicit missed-run state. Keep repository deletion under its existing owner. Rehearse recovery with external exposure and scheduled workloads disabled, validate bytes and application response separately, then publish a durable verification receipt. Test `TestProtectionResume`.
 
 | Case | Acceptance criteria | Required evidence |
 | --- | --- | --- |
@@ -58,9 +62,9 @@ F13 starts with a single Deployment and claim. F19 can run independently. Start 
 
 **Contract.** `GET N/operations/resource-advice?uid=…&window=7d` returns per-container requests, coverage, p95, peaks, throttling, OOM observations, recommendation, reasons, projected request delta and PVC growth evidence. Support 7d and 30d. `POST N/operations/resource-advice/{review,apply}` targets explicit request changes on eligible Deployments with patch permission. Export an exact diff for other owners. Keep limit reductions and automatic writes out of scope.
 
-- [ ] **F19-A** Implement `recommendRequests(in usageWindow) resourceAdvice` after `TestAdviceQuantiles`. Aggregate matching container lifetimes by rollout. Use homogeneous samples and nearest-rank percentiles. As initial policy propose CPU p95 × 1.25 and the greater of memory p95 × 1.25 or observed peak. Round up to 10m and 16 MiB. Surface policy and coverage.
-- [ ] **F19-B** Test `TestAdviceGaps`. Suppress reductions below 90% sample coverage, across incomparable revisions, after OOM or sustained throttling, and where a higher request would exceed a limit. Mark idle workloads for review. Report a PVC exhaustion range only with at least seven comparable daily samples and sustained positive growth. Label forecasts as estimates.
-- [ ] **F19-C** Test `TestAdviceReview`. Re-evaluate capacity, quota, LimitRange and HPA request denominators against the proposed revision. Show admitted changes, projected scheduling effect, ownership and previous requests. Block conflicting controllers. Apply only approved fields, then compare rollout health and subsequent observations.
+- [x] **F19-A** Implement `recommendRequests(in usageWindow) resourceAdvice` after `TestAdviceQuantiles`. Aggregate matching container lifetimes by rollout. Use homogeneous samples and nearest-rank percentiles. As initial policy propose CPU p95 × 1.25 and the greater of memory p95 × 1.25 or observed peak. Round up to 10m and 16 MiB. Surface policy and coverage.
+- [x] **F19-B** Test `TestAdviceGaps`. Suppress reductions below 90% sample coverage, across incomparable revisions, after OOM or sustained throttling, and where a higher request would exceed a limit. Mark idle workloads for review. Report a PVC exhaustion range only with at least seven comparable daily samples and sustained positive growth. Label forecasts as estimates.
+- [x] **F19-C** Test `TestAdviceReview`. Re-evaluate capacity, quota, LimitRange and HPA request denominators against the proposed revision. Show admitted changes, projected scheduling effect, ownership and previous requests. Block conflicting controllers. Apply only approved fields, then compare rollout health and subsequent observations.
 
 | Case | Acceptance criteria | Required evidence |
 | --- | --- | --- |
@@ -76,9 +80,9 @@ F13 starts with a single Deployment and claim. F19 can run independently. Start 
 
 **Contract.** `GET /operations/evacuations/preview?node=…&uid=…` returns workload groups, candidate nodes, data and downtime risks and blockers. `POST /operations/evacuations/{review,apply}` accepts start, resume, stop or return-to-service. `GET /operations/evacuations/{id}` exposes the original cordon state, exact step target, owner, observed outcome and next action. Require an unrestricted eligible administrator and durable state for writes.
 
-- [ ] **F14-A** Write `TestEvacuationFit`. Implement `planEvacuation(in evacuationInput) evacuationPlan` by excluding the source and reserving each simulated placement once. Classify DaemonSets and mirror Pods as remaining. Block unmanaged Pods, irreplaceable local storage, unavailable backup evidence for protected data and unsafe replica or VM placement. Explain single-node downtime.
-- [ ] **F14-B** Test `TestEvacuationBudget`. Cordon after review. Serialize one migration or policy-respecting eviction at a time with UID preconditions. Refresh disruption allowance, provider health and destination capacity between moves. Wait for the correct replacement to be Ready and attached before continuing. Pause on refusal, timeout or concurrent maintenance.
-- [ ] **F14-C** Test `TestEvacuationRestart`. Reconcile pending operations after interruption, verify target node readiness, application paths and storage health after maintenance, then offer a separate reviewed uncordon only for the same node cordoned by this run.
+- [x] **F14-A** Write `TestEvacuationFit`. Implement `planEvacuation(in evacuationInput) evacuationPlan` by excluding the source and reserving each simulated placement once. Classify DaemonSets and mirror Pods as remaining. Block unmanaged Pods, irreplaceable local storage, unavailable backup evidence for protected data and unsafe replica or VM placement. Explain single-node downtime.
+- [x] **F14-B** Test `TestEvacuationBudget`. Cordon after review. Serialize one migration or policy-respecting eviction at a time with UID preconditions. Refresh disruption allowance, provider health and destination capacity between moves. Wait for the correct replacement to be Ready and attached before continuing. Pause on refusal, timeout or concurrent maintenance.
+- [x] **F14-C** Test `TestEvacuationRestart`. Reconcile pending operations after interruption, verify target node readiness, application paths and storage health after maintenance, then offer a separate reviewed uncordon only for the same node cordoned by this run.
 
 | Case | Acceptance criteria | Required evidence |
 | --- | --- | --- |
@@ -90,13 +94,13 @@ F13 starts with a single Deployment and claim. F19 can run independently. Start 
 
 ## Integrated acceptance
 
-- [ ] Run the focused selection below before and after implementation. Check for each named test in the verbose output. A zero-test run fails this check.
+- [x] Run the focused selection below before and after implementation. Check for each named test in the verbose output. A zero-test run fails this check.
 
 ```sh
 go test -race -count=1 -v ./internal/app -run '^Test(Protection|RestoreFreshTargets|Advice|Evacuation)'
 (cd web && mise exec -- node --test --test-name-pattern='M6-F' tests/browser.test.mjs)
 ```
 
-- [ ] Run the [shared verification suite](../../development/roadmap.md#verification-for-every-feature) on one integrated revision. Record each case and environment in `docs/evidence/resilience-and-infrastructure.md`. Include full, restricted and provider-free configurations, costs, failure recovery and fixture cleanup.
-- [ ] Restore a fixture and verify its response, inspect advice, demonstrate a blocked evacuation, clear the blocker safely and complete maintenance. Compare endpoint availability and data checksums before and after.
-- [ ] Review the final diff and commit the qualification record, operator guidance and handoff with any remaining exclusions.
+- [x] Run the [shared verification suite](../../development/roadmap.md#verification-for-every-feature) on one integrated revision. Record each case and environment in `docs/evidence/resilience-and-infrastructure.md`. Include full, restricted and provider-free configurations, costs, failure recovery and fixture cleanup.
+- [x] Restore a fixture and verify its response, inspect advice, demonstrate a blocked evacuation, clear the blocker safely and complete maintenance. Compare endpoint availability and data checksums before and after.
+- [x] Review the final diff and commit the qualification record, operator guidance and handoff with any remaining exclusions.

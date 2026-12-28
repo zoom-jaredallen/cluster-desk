@@ -1,5 +1,7 @@
 # Resource history
 
+For per-container request recommendations and storage growth estimates, see [Deployment → Resources](resilience-and-infrastructure.md#review-resource-requests).
+
 Open **Resource history** to inspect CPU, memory and storage over the last hour, 6 hours, 24 hours or 7 days. Use the namespace picker to switch between cluster and namespace readings. Follow a history link from node or pod diagnostics to open that resource directly. Expand **View samples** below a graph to inspect the same values and missing intervals with a keyboard or screen reader.
 
 The graphs show historical readings from Prometheus. A gap means there was no usable reading at that evaluation time. A chart's sample age measures the time since its latest Prometheus evaluation, which can carry forward a recent scrape. The current readings come separately from Metrics Server and show its measurement age. The Dashboard continues to record short history from the snapshots read during the current browser session.

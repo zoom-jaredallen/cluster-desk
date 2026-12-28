@@ -1,5 +1,7 @@
 # Recover a Marketplace application
 
+For a directly managed Deployment, use [Workloads → Recovery](resilience-and-infrastructure.md#rehearse-a-recovery). Marketplace releases use the process below.
+
 Use **Marketplace → Applications → select release → Backups** for Cluster Desk installations of NGINX, Pi-hole and Home Assistant. This feature is separate from [Cluster Desk's own database backups](s3-backups.md). It creates Jobs on demand and a CronJob only when scheduled.
 
 ## Connect storage
