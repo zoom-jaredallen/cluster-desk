@@ -159,11 +159,12 @@ func TestImageUpdateStackReceipt(t *testing.T) {
 	dep := f.deps["web"]
 	dep.Labels = map[string]string{stackNameKey: "notes", stackComponentKey: "web"}
 	dep.Annotations = map[string]string{stackOwnerKey: "stack-owner", stackOperationKey: "create-web"}
-	current := dep.Spec.Template.Spec.Containers[0].Image
+	current := strings.Replace(dep.Spec.Template.Spec.Containers[0].Image, ":1.7.9@", "@", 1)
+	dep.Spec.Template.Spec.Containers[0].Image = current
 	cluster := sgDigest([]string{f.server.Cluster.Base, "", "local", "lab", "ns-uid"})
 	key := stackJournal + cluster + "/" + sgDigest([]string{"local", ""}) + "/create"
 	head := stackHeads + cluster + "/notes"
-	draft := stackDraft{Version: 1, Name: "notes", Namespace: "lab", Components: []client.ComponentSpec{{Id: "web", Name: "web", Image: current, Container: "main", Deployment: &client.ImageDeploymentDraftV1{Image: current}}}}
+	draft := stackDraft{Version: 1, Name: "notes", Namespace: "lab", Components: []client.ComponentSpec{{Id: "web", Name: "web", Image: current, Container: "main", Deployment: &client.ImageDeploymentDraftV1{Image: current, Selection: &client.ImageSelection{Profile: "lab", Repository: "team/notes", Reference: "1.7.9", ExpectedDigest: registryHash(f.oldDoc)}}}}}
 	run := stackRun{ID: "create", Owner: "stack-owner", NamespaceUID: "ns-uid", Draft: draft, Action: "create", Phase: "complete", Steps: []stackStep{{StackStep: client.StackStep{Kind: "Deployment", Name: "web", ComponentId: "web", UID: string(dep.UID)}, Marker: "create-web", Submitted: true}}}
 	db := f.server.Desk.db
 	err := db.Update(func(tx state.Tx) error {
@@ -190,5 +191,73 @@ func TestImageUpdateStackReceipt(t *testing.T) {
 	out := f.call("POST", "/review", map[string]any{"action": "reverse", "operationId": "request-update"}, 200)
 	if out.Phase != "blocked" {
 		t.Error("replacement stack marker allowed reverse review")
+	}
+}
+
+func TestImageUpdateUnorderedDigest(t *testing.T) {
+	f := newUpdateFixture(t, "web")
+	dep := f.deps["web"]
+	dep.Spec.Template.Spec.Containers[0].Image = strings.Replace(dep.Spec.Template.Spec.Containers[0].Image, ":1.7.9@", "@", 1)
+	r := f.call("POST", "/check", map[string]any{"targets": updateTargets("web")}, 200)
+	if r.Items[0].State != "blocked" || !strings.Contains(r.Items[0].Reason, "version") {
+		t.Fatal("a digest alone cannot establish a current version")
+	}
+}
+
+func TestImageUpdateRecoveryCapacity(t *testing.T) {
+	f := newUpdateFixture(t)
+	q := &imageUpdateSession{imageUpdateEngine: newImageUpdateEngine(&f.server), scope: "fixture"}
+	now := time.Now()
+	err := q.db.Update(func(tx state.Tx) error {
+		for i := range 256 {
+			id := "r-" + strconv.Itoa(i)
+			r := imageUpdateRecord{ID: id, Review: id, Created: now, Updated: now}
+			if err := putRecord(tx, state.Meta, q.key(id), r); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec := imageUpdateRecord{ID: "extra", Review: "extra", Created: now, Updated: now}
+	if q.reserve(rec, "") == nil {
+		t.Fatal("new batch consumed recovery capacity")
+	}
+	rec.Parent = "r-0"
+	_, raw, err := q.load(rec.Parent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := q.reserve(rec, deskDigest(raw)); err != nil {
+		t.Fatal("cannot recover at capacity", err)
+	}
+	parent, _, err := q.load(rec.Parent)
+	if err != nil || parent.Successor != rec.ID {
+		t.Fatal("lost original receipt")
+	}
+}
+
+func TestImageUpdateDuringStackWrite(t *testing.T) {
+	f := newUpdateFixture(t, "web")
+	in := f.confirm("update", "", "web")
+	f.server.Desk.lifecycleWrites.Lock()
+	f.call("POST", "/apply", in, 409)
+	f.server.Desk.lifecycleWrites.Unlock()
+	if f.writes != 0 {
+		t.Fatal("image patch interleaved with a stack operation")
+	}
+	f.call("POST", "/apply", in, 200)
+	if f.writes != 1 {
+		t.Fatal("unable to continue reviewed update after stack write")
+	}
+	sf := newStackFixture(t)
+	intent := sf.review(client.StackRequest{Draft: stackTestDraft(t)}, "new")
+	sf.s.Desk.lifecycleWrites.Lock()
+	sf.call("POST", "apply", intent, 409)
+	sf.s.Desk.lifecycleWrites.Unlock()
+	if len(sf.writes) != 0 {
+		t.Fatal("stack write interleaved with an image operation")
 	}
 }

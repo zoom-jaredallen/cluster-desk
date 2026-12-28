@@ -172,6 +172,10 @@ func (e *imageUpdateEngine) handle(w http.ResponseWriter, r *http.Request, h *ht
 	case "review":
 		out, err = q.review(in)
 	case "apply":
+		if !s.Desk.lifecycleWrites.TryLock() {
+			return kube.E(409, "A stack or image change is active. Reopen the receipt before retrying.")
+		}
+		defer s.Desk.lifecycleWrites.Unlock()
 		out, err = q.apply(in)
 	case "status":
 		out, err = q.status(r.PathValue("id"))
@@ -411,6 +415,8 @@ func (q *imageUpdateSession) reserve(rec imageUpdateRecord, previousVersion stri
 			return imageUpdateConflict()
 		}
 		var expired []string
+		var superseded string
+		var oldest time.Time
 		count := 0
 		if err := tx.EachPrefix(state.Meta, imageUpdatePrefix, func(key string, b []byte) error {
 			var prior imageUpdateRecord
@@ -424,13 +430,24 @@ func (q *imageUpdateSession) reserve(rec imageUpdateRecord, previousVersion stri
 				expired = append(expired, key)
 			} else {
 				count++
+				if prior.Terminal && prior.Successor != "" && key != q.key(rec.Parent) && (superseded == "" || prior.Updated.Before(oldest)) {
+					oldest, superseded = prior.Updated, key
+				}
 			}
 			return nil
 		}); err != nil {
 			return err
 		}
-		if count >= 256 {
-			return kube.E(429, "The image update journal is full. Resolve pending operations before starting another batch.")
+		// Reserve continuation space. Allow an old, entirely pending 256-entry
+		// journal one recovery transaction. It creates a superseded receipt
+		// that subsequent continuations can compact under pressure.
+		if count >= 224 && rec.Parent == "" {
+			return kube.E(429, "New image batches are paused to preserve recovery space. Continue an existing operation or wait for receipt expiry.")
+		}
+		if count >= 256 && superseded != "" {
+			expired = append(expired, superseded)
+		} else if count > 256 {
+			return kube.E(429, "The image update journal is full. Reopen a pending operation to check its current status.")
 		}
 		for _, key := range expired {
 			if err := tx.Delete(state.Meta, key); err != nil {

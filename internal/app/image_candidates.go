@@ -378,6 +378,14 @@ func (q *imageCandidateChecks) decide(dep *apps.Deployment, target client.ImageT
 		policy = "patch"
 	}
 	current := ref.tag
+	if current == "" && (policy == "patch" || policy == "minor") {
+		current = q.stackVersion(dep, *result)
+		if current == "" {
+			blockImageUpdate(result, "No verified version tag is recorded for this digest. Choose an explicit tag or digest.")
+			return row
+		}
+		result.CurrentTag = current
+	}
 	if current == "" {
 		current = ref.digest
 	}
@@ -430,7 +438,7 @@ func (q *imageCandidateChecks) decide(dep *apps.Deployment, target client.ImageT
 		result.Change = "restore"
 	case result.CurrentDigest == en.digest:
 		result.Change, result.State = "unchanged", "current"
-	case ref.tag != "" && chosen.reference == ref.tag && result.CurrentDigest != "":
+	case result.CurrentTag != "" && chosen.reference == result.CurrentTag && result.CurrentDigest != "":
 		result.Change, result.Reason = "moved-tag", "This tag points to a different digest."
 	case ref.tag != "" && chosen.reference == ref.tag:
 		result.Change, result.Reason = "unverified", "The deployed digest is unknown."

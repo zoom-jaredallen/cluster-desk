@@ -9,7 +9,7 @@ import (
 	"os"
 	"slices"
 	"strings"
-	"sync"
+
 	"time"
 
 	"clusterdesk.local/clusterdesk/api/client"
@@ -32,14 +32,14 @@ const (
 )
 
 type stackEngine struct {
-	s        *Server
-	db       state.Store
-	durable  bool
-	tickets  applicationTickets
-	applying sync.Mutex
+	s       *Server
+	db      state.Store
+	durable bool
+	tickets applicationTickets
 }
 
 type stackStep struct {
+	ImageTag, TaggedImage string
 	client.StackStep
 	Marker              string
 	Submitted, Deleting bool
@@ -117,10 +117,10 @@ func (e *stackEngine) handle(endpoint string) func(http.ResponseWriter, *http.Re
 			if r.Header.Get("X-ClusterDesk-Request") != "1" || !kube.Label(in.RequestId) || in.ReviewId == "" || in.Confirmation == "" {
 				return kube.E(400, "Review and confirm the exact destination using a unique request ID.")
 			}
-			if !e.applying.TryLock() {
-				return kube.E(409, "A stack write is active. Reopen the receipt before retrying.")
+			if !e.s.Desk.lifecycleWrites.TryLock() {
+				return kube.E(409, "A stack or image change is active. Reopen the receipt before retrying.")
 			}
-			defer e.applying.Unlock()
+			defer e.s.Desk.lifecycleWrites.Unlock()
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 		defer cancel()

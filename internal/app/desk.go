@@ -26,6 +26,8 @@ import (
 )
 
 type Desk struct {
+	// Stack and image writers can both advance the same active component receipt.
+	lifecycleWrites      sync.Mutex
 	updates              *consoleUpdates
 	appearanceTickets    applicationTickets
 	releases             releaseFeed

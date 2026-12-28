@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"strings"
 
+	"clusterdesk.local/clusterdesk/api/client"
 	"clusterdesk.local/clusterdesk/internal/state"
 	apps "k8s.io/api/apps/v1"
 )
@@ -72,10 +73,52 @@ func (step imageUpdateStep) syncStackImage(tx state.Tx, apply bool) error {
 		if !apply {
 			return nil
 		}
+		for n := range run.Steps {
+			part := &run.Steps[n]
+			if part.Kind == "Deployment" && part.ComponentId == c.Id {
+				part.ImageTag, part.TaggedImage = step.Item.CandidateTag, step.Item.CandidateImage
+			}
+		}
 		c.Image = step.Item.CandidateImage
 		c.Deployment.Image = c.Image
 		c.Deployment.Selection = nil
 		return putRecord(tx, state.Meta, b.Key, run)
 	}
 	return imageUpdateConflict()
+}
+
+// A digest is immutable, but it has no semantic ordering. Only the verified
+// selection for this exact stack component can give it a comparable version.
+func (q *imageUpdateSession) stackVersion(dep *apps.Deployment, item client.ImageCandidate) string {
+	step := imageUpdateStep{Item: item}
+	if q.db == nil || q.bindStackImage(dep, &step) != nil || step.Stack == nil {
+		return ""
+	}
+	link := step.Stack
+	tag := ""
+	err := q.db.View(func(tx state.Tx) error {
+		var run stackRun
+		if string(tx.Get(state.Meta, link.Head)) != link.Key || json.Unmarshal(tx.Get(state.Meta, link.Key), &run) != nil {
+			return imageUpdateConflict()
+		}
+		for _, part := range run.Steps {
+			if part.ComponentId == link.Component && part.Kind == "Deployment" && part.UID == item.Target.UID && part.TaggedImage == item.Component.Image {
+				tag = part.ImageTag
+			}
+		}
+		for _, component := range run.Draft.Components {
+			if component.Id != link.Component || component.Deployment == nil || component.Deployment.Image != item.Component.Image {
+				continue
+			}
+			sel := component.Deployment.Selection
+			if sel != nil && sel.Repository == item.Component.Repository && sel.Profile == item.Target.Profile && (sel.ExpectedDigest == "" || sel.ExpectedDigest == item.Component.Digest) && imageTagPattern.MatchString(sel.Reference) {
+				tag = sel.Reference
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return ""
+	}
+	return tag
 }
