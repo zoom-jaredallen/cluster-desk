@@ -5,6 +5,8 @@ import (
 	"clusterdesk.local/clusterdesk/internal/modules"
 	"clusterdesk.local/clusterdesk/internal/state"
 	"encoding/json"
+	"fmt"
+
 	batch "k8s.io/api/batch/v1"
 	"net/http"
 	"net/http/httptest"
@@ -17,6 +19,9 @@ import (
 
 	apps "k8s.io/api/apps/v1"
 	core "k8s.io/api/core/v1"
+	netv1 "k8s.io/api/networking/v1"
+	"k8s.io/apimachinery/pkg/types"
+
 	"k8s.io/apimachinery/pkg/api/resource"
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/util/intstr"
@@ -183,6 +188,25 @@ func TestProtectionResume(t *testing.T) {
 			t.Fatalf("posts %d, report %+v", count, data)
 		}
 	})
+	t.Run("F13-C reconcile an expired Job before a new backup", func(t *testing.T) {
+		abandoned := protectionRequest{Action: "backup", Name: "notes", UID: "notes-id", RequestID: strings.Repeat("e", 32), Repository: "desk-repo-default"}
+		review := configRequest[protectionReview](t, h, "POST", api+"/review", "owner", abandoned, 200)
+		apply := protectionConfirmation{RequestID: abandoned.RequestID, ReviewID: review.ReviewID, Confirm: review.Confirm}
+		configRequest[map[string]any](t, h, "POST", api+"/apply", "owner", apply, 502)
+		mu.Lock()
+		job = nil
+		mu.Unlock()
+		// The next operation reconciles the missed receipt without requiring a GET.
+		fresh := abandoned
+		fresh.RequestID = strings.Repeat("f", 32)
+		review = configRequest[protectionReview](t, h, "POST", api+"/review", "owner", fresh, 200)
+		apply = protectionConfirmation{RequestID: fresh.RequestID, ReviewID: review.ReviewID, Confirm: review.Confirm}
+		configRequest[map[string]any](t, h, "POST", api+"/apply", "owner", apply, 502)
+		receipt := configRequest[protectionItem](t, h, "GET", api+"/operations/"+abandoned.RequestID, "owner", nil, 200)
+		if receipt.State != "failed" {
+			t.Fatalf("expired Job remains nonterminal: %+v", receipt)
+		}
+	})
 	t.Run("F13-C explicit missed and suspended state", func(t *testing.T) {
 		now := time.Date(2026, 12, 28, 4, 0, 0, 0, time.UTC)
 		cron := &batch.CronJob{ObjectMeta: meta.ObjectMeta{CreationTimestamp: meta.NewTime(now.Add(-25 * time.Hour))}, Spec: batch.CronJobSpec{Schedule: "0 2 * * *"}}
@@ -213,10 +237,187 @@ func TestRestoreFreshTargets(t *testing.T) {
 	if protectionPrivateMatches(app, mutated) {
 		t.Fatal("admitted host network was accepted")
 	}
+	mutated = app.DeepCopy()
+	mutated.Spec.Template.Spec.Containers[0].ReadinessProbe.HTTPGet.Path = "/different"
+	if protectionPrivateMatches(app, mutated) {
+		t.Fatal("admitted probe replacement was accepted")
+	}
+	mutated = app.DeepCopy()
+	mutated.Spec.Template.Spec.Volumes[0].PersistentVolumeClaim = nil
+	mutated.Spec.Template.Spec.Volumes[0].EmptyDir = &core.EmptyDirVolumeSource{}
+	if protectionPrivateMatches(app, mutated) {
+		t.Fatal("admitted volume replacement was accepted")
+	}
 	d.Spec.Template.Spec.Containers[0].Env = []core.EnvVar{{Name: "TOKEN", Value: "private-sentinel"}}
 	p, err = buildProtectionPlan(protectionInput{Deployment: d, Claims: map[string]*core.PersistentVolumeClaim{c.Name: c}})
 	raw, _ := json.Marshal(p.Manifest)
 	if err != nil || p.Manifest.Pod != nil || strings.Contains(string(raw), "private-sentinel") {
 		t.Fatalf("credential handling = %s, error %v", raw, err)
+	}
+}
+
+func TestRestoreFreshTargetsReadinessReceipt(t *testing.T) {
+	d, c := protectionFixture()
+	plan, err := buildProtectionPlan(protectionInput{Deployment: d, NamespaceUID: "lab-id", Claims: map[string]*core.PersistentVolumeClaim{c.Name: c}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	stage := protectionRecord{Manifest: plan.Manifest, Scope: applicationScope{Namespace: "lab", NamespaceUID: "lab-id"}, Request: protectionRequest{RequestID: strings.Repeat("a", 32), Action: "verify", DestinationName: "notes-drill", DestinationNamespace: "drill", StorageClass: "local-path"}, DestinationUID: "drill-id", ReviewID: "bytes-review", ClaimUID: "fresh-claim", Bytes: protectionBytes{Snapshot: strings.Repeat("a", 64), Tree: strings.Repeat("b", 64)}}
+	rec := stage
+	rec.Request.Action, rec.Request.RequestID, rec.ReviewID, rec.RestoredClaimOwner = "restore", strings.Repeat("b", 32), "startup-review", stage.ReviewID
+	rec.State = "running"
+	claim, _, _ := stage.destinationObjects()
+	_, application, policy := rec.destinationObjects()
+	admit := func(v meta.Object, uid types.UID) {
+		v.SetUID(uid)
+		v.SetResourceVersion("1")
+		v.SetManagedFields([]meta.ManagedFieldsEntry{{Manager: protectionManager}})
+	}
+	admit(claim, "fresh-claim")
+	admit(application, "private-deployment")
+	admit(policy, "deny-policy")
+	claim.Status.Phase, claim.Spec.VolumeName = core.ClaimBound, "fresh-volume"
+	application.Generation = 1
+	for _, tc := range []struct {
+		name   string
+		status apps.DeploymentStatus
+		state  string
+	}{
+		{"F13-B bytes with application still pending", apps.DeploymentStatus{ObservedGeneration: 1, Replicas: 1, UpdatedReplicas: 1}, "running"},
+		{"F13-B valid bytes with failed startup", apps.DeploymentStatus{ObservedGeneration: 1, Conditions: []apps.DeploymentCondition{{Type: apps.DeploymentProgressing, Status: core.ConditionFalse, Reason: "ProgressDeadlineExceeded"}}}, "failed"},
+		{"F13-B independent HTTP readiness", apps.DeploymentStatus{ObservedGeneration: 1, Replicas: 1, UpdatedReplicas: 1, ReadyReplicas: 1, AvailableReplicas: 1}, "complete"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app := application.DeepCopy()
+			app.Status = tc.status
+			upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				var data any
+				switch r.URL.Path {
+				case "/api/v1/namespaces/drill":
+					data = &core.Namespace{ObjectMeta: meta.ObjectMeta{Name: "drill", UID: "drill-id", Labels: map[string]string{protectionRehearsal: "true"}}}
+				case "/apis/apps/v1/namespaces/drill/deployments/notes-drill":
+					data = app
+				case "/api/v1/namespaces/drill/persistentvolumeclaims/notes-drill-data":
+					data = claim
+				case "/apis/networking.k8s.io/v1/namespaces/drill/networkpolicies":
+					data = &netv1.NetworkPolicyList{Items: []netv1.NetworkPolicy{*policy}}
+				case "/api/v1/namespaces/drill/services":
+					data = &core.ServiceList{Items: []core.Service{}}
+				case "/apis/networking.k8s.io/v1/namespaces/drill/networkpolicies/notes-drill":
+					data = policy
+				default:
+					t.Errorf("unexpected observation %s", r.URL.Path)
+					rolloutFixtureError(w, 404, "NotFound")
+					return
+				}
+				_ = json.NewEncoder(w).Encode(data)
+			}))
+			defer upstream.Close()
+			attempt := rec
+			attempt.observeProtection(t.Context(), kube.NewClients(upstream.URL, upstream.Client()))
+			if attempt.State != tc.state || attempt.Bytes != stage.Bytes {
+				t.Fatalf("unexpected receipt %s (%s)", attempt.State, attempt.Detail)
+			}
+		})
+	}
+}
+
+func TestProtectionRetention(t *testing.T) {
+	db, err := state.Open("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	now := protectionNow()
+	scope := applicationScope{Cluster: "cluster", Namespace: "lab", NamespaceUID: "live-ns", Actor: "operator"}
+	deployment := protectionRef{Name: "notes", UID: "live-deployment"}
+	makePoint := func(i int, action string, when time.Time) protectionRecord {
+		return protectionRecord{Scope: scope, Manifest: protectionManifest{Workload: deployment, Claim: &protectionClaim{UID: "live-claim"}},
+			Request: protectionRequest{RequestID: fmt.Sprintf("%032x", i), Action: action}, State: "complete", Created: when, Finished: when,
+			Bytes: protectionBytes{Snapshot: strings.Repeat("a", 64), Tree: strings.Repeat("b", 64)}}
+	}
+	seed := func(rec protectionRecord) error {
+		return db.Update(func(tx state.Tx) error {
+			return putRecord(tx, state.Meta, protectionRecordKey(rec.Scope, rec.Request.RequestID), rec)
+		})
+	}
+	origin := makePoint(1, "backup", now.Add(-5*time.Hour))
+	bytes := makePoint(2, "verify", now.Add(-4*time.Hour))
+	bytes.PointID = origin.Request.RequestID
+	app := makePoint(3, "restore", now.Add(-3*time.Hour))
+	app.PointID = bytes.Request.RequestID
+	schedule := makePoint(4, "schedule", now.Add(-7*24*time.Hour))
+	latest := makePoint(5, "scheduled-backup", now.Add(-time.Hour))
+	for _, p := range []protectionRecord{origin, bytes, app, schedule, latest} {
+		if err := seed(p); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i := 6; i <= protectionLimit; i++ {
+		p := makePoint(i, "scheduled-backup", now.Add(time.Duration(i-2*protectionLimit)*time.Hour))
+		if err := seed(p); err != nil {
+			t.Fatal(err)
+		}
+	}
+	suspend := makePoint(protectionLimit+1, "suspend", now)
+	suspend.State = "review"
+	suspend.Expires = now.Add(time.Minute)
+	if err := protectionSave(db, suspend, true); err != nil {
+		t.Fatal(err)
+	}
+	followup := makePoint(protectionLimit+2, "verify", now)
+	followup.State = "review"
+	followup.PointID = latest.Request.RequestID
+	followup.Expires = now.Add(time.Minute)
+	if err := protectionSave(db, followup, true); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := protectionRecords(db, scope, deployment.UID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) >= protectionLimit {
+		t.Fatalf("journal exceeded limit with %d terminal records", len(rows))
+	}
+	for _, p := range []protectionRecord{origin, bytes, app, schedule, latest} {
+		if _, err := protectionLoad(db, scope, p.Request.RequestID, true); err != nil {
+			t.Fatalf("dropped required %s: %v", p.Request.Action, err)
+		}
+	}
+}
+
+func TestProtectionVerifiedFreshness(t *testing.T) {
+	db, err := state.Open("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	s := &Server{Desk: &Desk{db: db}, Cluster: &kube.Connection{Base: "cluster"}}
+	now := protectionNow()
+	for _, tc := range []struct {
+		name         string
+		point, ready time.Duration
+		generation   int64
+		eligible     bool
+	}{
+		{"current revision and recent backup", -time.Hour, -time.Minute, 8, true},
+		{"old backup with recent readiness", -8 * 24 * time.Hour, -time.Minute, 8, false},
+		{"recent backup of an older rollout", -time.Hour, -time.Minute, 7, false},
+		{"rehearsal too old", -8 * 24 * time.Hour, -8 * 24 * time.Hour, 8, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rec := protectionRecord{Scope: applicationScope{Cluster: "cluster", Namespace: "lab", NamespaceUID: "ns"}, Request: protectionRequest{Action: "restore", RequestID: strings.Repeat("a", 32)}, State: "complete", Manifest: protectionManifest{Workload: protectionRef{UID: "deployment"}, Claim: &protectionClaim{UID: "claim"}},
+				SourceGeneration: tc.generation, PointAt: now.Add(tc.point), Finished: now.Add(tc.ready), Bytes: protectionBytes{Snapshot: strings.Repeat("a", 64), Tree: strings.Repeat("b", 64)}}
+			if err := protectionSave(db, rec, false); err != nil {
+				t.Fatal(err)
+			}
+			if got := s.verifiedProtection("ns", "deployment", "claim", 8); got != tc.eligible {
+				t.Fatalf("verified = %t, want %t", got, tc.eligible)
+			}
+			if s.verifiedProtection("ns", "deployment", "other", 8) {
+				t.Fatal("unrelated claim accepted")
+			}
+		})
 	}
 }

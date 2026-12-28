@@ -219,7 +219,7 @@ func (rec protectionRecord) createWorker(ctx context.Context, k *kube.Clients, a
 
 func sameProtectionWorker(a, b core.PodSpec) bool {
 	if a.ServiceAccountName != b.ServiceAccountName || ptr.Deref(b.AutomountServiceAccountToken, true) || b.HostIPC || b.HostPID || b.HostNetwork ||
-		b.NodeName != "" || b.RuntimeClassName != nil || len(b.EphemeralContainers) > 0 || len(a.Containers) != len(b.Containers) ||
+		b.NodeName != "" || b.RuntimeClassName != nil || ptr.Deref(b.ShareProcessNamespace, false) || len(b.EphemeralContainers) > 0 || len(a.Containers) != len(b.Containers) ||
 		len(a.InitContainers) != len(b.InitContainers) || len(a.Volumes) != len(b.Volumes) {
 		return false
 	}
@@ -228,7 +228,7 @@ func sameProtectionWorker(a, b core.PodSpec) bool {
 		for i, v := range vs {
 			x := want[i]
 			if v.Name != x.Name || v.Image != x.Image || !slices.Equal(v.Command, x.Command) || len(v.Args) > 0 || len(v.EnvFrom) > 0 || setupDigest(v.Env) != setupDigest(x.Env) ||
-				setupDigest(v.SecurityContext) != setupDigest(x.SecurityContext) || len(v.VolumeMounts) != len(x.VolumeMounts) {
+				setupDigest(v.SecurityContext) != setupDigest(x.SecurityContext) || len(v.VolumeMounts) != len(x.VolumeMounts) || v.LivenessProbe != nil || v.ReadinessProbe != nil || v.StartupProbe != nil || v.Lifecycle != nil || (set == 0 && v.TerminationMessagePath != x.TerminationMessagePath) {
 				return false
 			}
 			for j, m := range v.VolumeMounts {
@@ -239,10 +239,7 @@ func sameProtectionWorker(a, b core.PodSpec) bool {
 		}
 	}
 	for i, v := range b.Volumes {
-		x := a.Volumes[i]
-		if v.Name != x.Name || v.HostPath != nil || v.NFS != nil || v.CSI != nil || v.Secret != nil && (x.Secret == nil || x.Secret.SecretName != v.Secret.SecretName) ||
-			v.PersistentVolumeClaim != nil && (x.PersistentVolumeClaim == nil || *v.PersistentVolumeClaim != *x.PersistentVolumeClaim) ||
-			v.Projected != nil && (x.Projected == nil || setupDigest(v.Projected.Sources) != setupDigest(x.Projected.Sources)) {
+		if !protectionVolumeMatches(a.Volumes[i], v) {
 			return false
 		}
 	}

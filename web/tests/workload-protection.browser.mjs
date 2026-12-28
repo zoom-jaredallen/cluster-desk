@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 const now = "2026-12-28T04:30:00Z";
 const workload = { namespace: "lab", kind: "Deployment", name: "fieldnotes", uid: "app", resourceVersion: "42", state: "included" };
-const point = { id: "a".repeat(32), action: "backup", state: "complete", detail: "Off-cluster snapshot recorded.", snapshot: "b".repeat(64), checksum: "c".repeat(64), createdAt: now, completedAt: now };
+const point = { sourceClaim:"fieldnotes-data", startupEligible:true, id: "a".repeat(32), action: "backup", state: "complete", detail: "Off-cluster snapshot recorded.", snapshot: "b".repeat(64), checksum: "c".repeat(64), createdAt: now, completedAt: now };
 const button = (p, name) => p.getByRole("button", { name, exact: true });
 
 export function protectionTests({ fixture, base }) {

@@ -20,6 +20,8 @@ import (
 
 const protectionPrefix = "workload-protection/v1/"
 const protectionLimit = 256
+const protectionRecoveryReserve = 24
+const protectionHistoryAge = 30 * 24 * time.Hour
 const protectionEvidenceAge = 7 * 24 * time.Hour
 
 var protectionLock sync.Mutex
@@ -54,6 +56,8 @@ type protectionItem struct {
 	DestinationNamespace string     `json:"destinationNamespace,omitempty"`
 	DestinationName      string     `json:"destinationName,omitempty"`
 	Claim                string     `json:"claim,omitempty"`
+	SourceClaim          string     `json:"sourceClaim,omitempty"`
+	StartupEligible      bool       `json:"startupEligible,omitempty"`
 }
 type protectionReview struct {
 	Operation protectionItem `json:"operation"`
@@ -98,7 +102,7 @@ type protectionRecord struct {
 	PointID, ReviewID, Confirm, DestinationUID, ClaimUID, TargetUID, TargetDigest string
 	RestoredClaimOwner                                                            string
 	ScheduleUID, ScheduleVersion, ScheduleOwner                                   string
-	Created, Expires, Finished                                                    time.Time
+	Created, Expires, Finished, PointAt                                           time.Time
 	State, Detail                                                                 string
 	Bytes                                                                         protectionBytes
 }
@@ -121,6 +125,10 @@ func (rec protectionRecord) summary() protectionItem {
 	if rec.ClaimUID != "" {
 		v.Claim = rec.claimName()
 	}
+	if rec.Manifest.Claim != nil {
+		v.SourceClaim = rec.Manifest.Claim.Name
+	}
+	v.StartupEligible = rec.Manifest.Pod != nil
 	return v
 }
 func (rec protectionRecord) terminal() bool { return rec.State == "complete" || rec.State == "failed" }
@@ -149,31 +157,118 @@ func protectionSave(db state.Store, rec protectionRecord, initial bool) error {
 			if tx.Get(state.Meta, key) != nil {
 				return kube.E(409, "This request ID is in use. Check the original protection operation.")
 			}
-			count := 0
-			now := protectionNow()
-			remove := []string{}
-			if err := tx.EachPrefix(state.Meta, protectionPrefix, func(k string, b []byte) error {
-				var p protectionRecord
-				if json.Unmarshal(b, &p) == nil && (p.State == "review" && !now.Before(p.Expires) || p.terminal() && p.State == "failed" && now.Sub(p.Finished) > 30*24*time.Hour) {
-					remove = append(remove, k)
-				} else {
-					count++
-				}
-				return nil
-			}); err != nil {
+			if err := reserveProtectionReceipt(tx, rec, protectionNow()); err != nil {
 				return err
-			}
-			if count >= protectionLimit {
-				return kube.E(409, "The recovery journal is full. Preserve recovery points and contact the installation owner.")
-			}
-			for _, k := range remove {
-				if err := tx.Delete(state.Meta, k); err != nil {
-					return err
-				}
 			}
 		}
 		return putRecord(tx, state.Meta, key, rec)
 	}))
+}
+
+// Keep every in-flight row, schedule owner and latest successful receipt of
+// each type. A kept receipt retains its point ancestry for restore and audit.
+// Additional completed rows are journal history; dropping one leaves the
+// actual repository snapshot and any destination resources untouched.
+func reserveProtectionReceipt(tx state.Tx, in protectionRecord, now time.Time) error {
+	rows := map[string]protectionRecord{}
+	latest := map[string]string{}
+	keep := map[string]bool{}
+	remove := []string{}
+	retainPoint := func(rec protectionRecord) {
+		if rec.PointID != "" {
+			keep[protectionRecordKey(rec.Scope, rec.PointID)] = true
+		}
+	}
+	if err := tx.EachPrefix(state.Meta, protectionPrefix, func(key string, b []byte) error {
+		var rec protectionRecord
+		if err := json.Unmarshal(b, &rec); err != nil {
+			rows[key] = rec
+			keep[key] = true
+			return nil
+		}
+		if rec.State == "review" && !now.Before(rec.Expires) {
+			remove = append(remove, key)
+			return nil
+		}
+		rows[key] = rec
+		retain := !rec.terminal() || rec.Request.Action == "schedule" && rec.State == "complete" || rec.ClaimUID != "" && rec.State == "failed" && now.Sub(rec.Finished) < protectionHistoryAge
+		if retain {
+			keep[key] = true
+			retainPoint(rec)
+		}
+		if rec.State != "complete" || !rec.Bytes.valid() {
+			return nil
+		}
+		kind := rec.Request.Action
+		if kind == "scheduled-backup" {
+			kind = "backup"
+		}
+		if kind != "backup" && kind != "verify" && kind != "restore" {
+			return nil
+		}
+		group := protectionScopeKey(rec.Scope) + rec.Manifest.Workload.UID + "/" + kind
+		old := latest[group]
+		if old == "" || rec.Created.After(rows[old].Created) || rec.Created.Equal(rows[old].Created) && key > old {
+			latest[group] = key
+		}
+		return nil
+	}); err != nil {
+		return err
+	}
+	retainPoint(in)
+	for _, key := range latest {
+		keep[key] = true
+	}
+	// Each step in the ancestry is a successful immutable operation. A bounded
+	// walk also handles malformed legacy cycles without freeing referenced rows.
+	for key := range keep {
+		for current := key; current != ""; {
+			rec, ok := rows[current]
+			if !ok || rec.PointID == "" {
+				break
+			}
+			next := protectionRecordKey(rec.Scope, rec.PointID)
+			if keep[next] {
+				break
+			}
+			keep[next] = true
+			current = next
+		}
+	}
+	limit := protectionLimit - protectionRecoveryReserve
+	if in.Request.Action == "suspend" || in.Request.Action == "verify" || in.Request.Action == "restore" {
+		limit = protectionLimit
+	}
+	evictable := []string{}
+	count := len(rows)
+	for key, rec := range rows {
+		if keep[key] || !rec.terminal() {
+			continue
+		}
+		if now.Sub(rec.Finished) > protectionHistoryAge {
+			remove = append(remove, key)
+			count--
+			continue
+		}
+		evictable = append(evictable, key)
+	}
+	slices.SortFunc(evictable, func(a, b string) int { return rows[a].Finished.Compare(rows[b].Finished) })
+	for _, key := range evictable {
+		if count < limit {
+			break
+		}
+		remove = append(remove, key)
+		count--
+	}
+	if count >= limit {
+		return kube.E(409, "Recovery evidence reached this installation's journal capacity. Preserve the outstanding operations and recovery points.")
+	}
+	for _, key := range remove {
+		if err := tx.Delete(state.Meta, key); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func protectionRecords(db state.Store, scope applicationScope, uid string) ([]protectionRecord, error) {
@@ -198,8 +293,8 @@ func protectionClaimUID(c *protectionClaim) string {
 	return c.UID
 }
 
-func (s *Server) verifiedProtection(namespaceUID, workloadUID, claimUID string) bool {
-	if s.Desk == nil || s.Desk.db == nil || s.Cluster == nil || namespaceUID == "" || workloadUID == "" || claimUID == "" {
+func (s *Server) verifiedProtection(namespaceUID, workloadUID, claimUID string, workloadGeneration int64) bool {
+	if s.Desk == nil || s.Desk.db == nil || s.Cluster == nil || namespaceUID == "" || workloadUID == "" || claimUID == "" || workloadGeneration <= 0 {
 		return false
 	}
 	now := protectionNow()
@@ -209,6 +304,7 @@ func (s *Server) verifiedProtection(namespaceUID, workloadUID, claimUID string) 
 			var rec protectionRecord
 			if json.Unmarshal(b, &rec) == nil && rec.Scope.Cluster == s.Cluster.Base && rec.Scope.NamespaceUID == namespaceUID && rec.Manifest.Workload.UID == workloadUID &&
 				rec.Manifest.Claim != nil && rec.Manifest.Claim.UID == claimUID && rec.Request.Action == "restore" && rec.State == "complete" && rec.Bytes.valid() &&
+				rec.SourceGeneration == workloadGeneration && !rec.PointAt.IsZero() && !rec.PointAt.After(rec.Finished) && now.Sub(rec.PointAt) <= protectionEvidenceAge &&
 				!rec.Finished.After(now) && now.Sub(rec.Finished) <= protectionEvidenceAge {
 				found = true
 			}
@@ -262,14 +358,18 @@ func (s *Server) workloadProtection(w http.ResponseWriter, r *http.Request, h *h
 		out.Policy = protectionPolicy{State: "none", Detail: "No backup schedule is configured."}
 	}
 	if err == nil {
-		out.Policy = protectionPolicyState(cron, out.ObservedAt)
+		if _, ownerErr := s.ownedProtectionSchedule(scope, cron); ownerErr == nil {
+			out.Policy = protectionPolicyState(cron, out.ObservedAt)
+		} else {
+			out.Warnings = append(out.Warnings, "An existing CronJob occupies the schedule name. Its ownership cannot be confirmed.")
+		}
 	}
 	if err != nil && !protectionMissing(err) {
 		out.Warnings = append(out.Warnings, "The backup schedule cannot be read.")
 	}
 	currentBackup := false
 	if s.Desk != nil && s.Desk.db != nil {
-		if cron != nil && protectionLock.TryLock() {
+		if cron != nil && out.Policy.State != "unknown" && protectionLock.TryLock() {
 			err := s.observeScheduled(r.Context(), k, scope, cron)
 			protectionLock.Unlock()
 			if err != nil {
@@ -445,11 +545,13 @@ func (s *Server) prepareProtection(r *http.Request, h *http.Client, k *kube.Clie
 			return nil, kube.E(409, "Choose a completed recovery point for this Deployment.")
 		}
 		rec.Bytes, rec.Manifest, rec.PointID, rec.SourceGeneration = point.Bytes, point.Manifest, in.Point, point.SourceGeneration
+		rec.PointAt = point.PointAt
 		switch in.Action {
 		case "verify":
 			if point.Request.Action != "backup" && point.Request.Action != "scheduled-backup" {
 				return nil, kube.E(409, "Choose a completed backup to verify.")
 			}
+			rec.PointAt = point.Created
 			if rec.Manifest.Claim != nil && !kube.Name(in.StorageClass) || rec.Manifest.Claim == nil && in.StorageClass != "" {
 				return nil, kube.E(400, "Choose a storage class only for a backup that contains a claim.")
 			}
@@ -848,8 +950,8 @@ func (rec *protectionRecord) observeProtection(ctx context.Context, k *kube.Clie
 		}
 		job, err := b.Jobs(want.Namespace).Get(ctx, want.Name, meta.GetOptions{})
 		if err != nil {
-			if protectionMissing(err) && rec.State == "running" {
-				rec.Detail = "Receipt is unavailable. Check retained Jobs, repository and claims before retrying."
+			if protectionMissing(err) && (rec.State == "running" || !protectionNow().Before(rec.Expires)) {
+				rec.finish("failed", "No active Job or byte receipt is available. Check retained repository points and claims before retrying.")
 			}
 			return
 		}

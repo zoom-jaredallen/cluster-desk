@@ -337,16 +337,39 @@ func protectionPrivateMatches(want, got *apps.Deployment) bool {
 		return false
 	}
 	for i, v := range b.Volumes {
-		if v.Name != a.Volumes[i].Name || v.HostPath != nil || v.Projected != nil || v.CSI != nil || v.NFS != nil || v.PersistentVolumeClaim != nil && (a.Volumes[i].PersistentVolumeClaim == nil || v.PersistentVolumeClaim.ClaimName != a.Volumes[i].PersistentVolumeClaim.ClaimName) {
+		if !protectionVolumeMatches(a.Volumes[i], v) {
 			return false
 		}
 	}
-	for _, p := range b.Containers[0].Ports {
-		if p.HostPort != 0 || p.HostIP != "" {
+	x, y := a.Containers[0], b.Containers[0]
+	if y.ReadinessProbe == nil || y.ReadinessProbe.HTTPGet == nil || y.ReadinessProbe.Exec != nil || y.ReadinessProbe.TCPSocket != nil || y.ReadinessProbe.GRPC != nil ||
+		setupDigest(y.ReadinessProbe.HTTPGet) != setupDigest(x.ReadinessProbe.HTTPGet) || y.StartupProbe != nil || y.LivenessProbe != nil || y.Lifecycle != nil ||
+		setupDigest(x.Env) != setupDigest(y.Env) || setupDigest(x.EnvFrom) != setupDigest(y.EnvFrom) || setupDigest(x.VolumeMounts) != setupDigest(y.VolumeMounts) ||
+		setupDigest(a.ImagePullSecrets) != setupDigest(b.ImagePullSecrets) || b.ShareProcessNamespace != nil && *b.ShareProcessNamespace {
+		return false
+	}
+	for i, port := range y.Ports {
+		if port.HostPort != 0 || port.HostIP != "" || port.Name != x.Ports[i].Name || port.ContainerPort != x.Ports[i].ContainerPort {
 			return false
 		}
 	}
 	return true
+}
+
+func protectionVolumeMatches(want, got core.Volume) bool {
+	x, y := want.DeepCopy(), got.DeepCopy()
+	for _, v := range []*core.Volume{x, y} {
+		if v.Secret != nil && v.Secret.DefaultMode == nil {
+			v.Secret.DefaultMode = ptr.To(int32(0644))
+		}
+		if v.ConfigMap != nil && v.ConfigMap.DefaultMode == nil {
+			v.ConfigMap.DefaultMode = ptr.To(int32(0644))
+		}
+		if v.Projected != nil && v.Projected.DefaultMode == nil {
+			v.Projected.DefaultMode = ptr.To(int32(0644))
+		}
+	}
+	return setupDigest(x) == setupDigest(y)
 }
 
 func (rec protectionRecord) validateRestoredClaim(ctx context.Context, k *kube.Clients, verified protectionRecord) error {

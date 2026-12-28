@@ -39,6 +39,7 @@ function Protection({ namespace, name, uid, writable }: Props) {
   const available = writable && data?.writable && !report.busy;
   const actionsBlocked = !available || data?.state === "unknown" || !!data?.backupBlockers.length;
   const operations = data?.operations.map((op) => operation.data?.id === op.id ? operation.data : op) || [];
+  if (data?.latestBackup && !operations.some((op) => op.id === data.latestBackup?.id)) operations.push(data.latestBackup);
   if (operation.data && !operations.some((op) => op.id === operation.data?.id)) operations.unshift(operation.data);
   function update() { reload((n) => n + 1); if (tracking) refresh((n) => n + 1); }
   function follow(id: string) { track(id); reload((n) => n + 1); refresh((n) => n + 1); }
@@ -88,7 +89,7 @@ function Protection({ namespace, name, uid, writable }: Props) {
               <strong>{labels[op.action]}</strong><span>{op.detail}</span>
               <small>{timestamp(op.completedAt ?? op.createdAt)}{op.destinationNamespace ? ` · ${op.destinationNamespace}/${op.destinationName}` : ""}</small>
               {op.snapshot && <details><summary>Snapshot and checksum</summary><small>Snapshot <code>{op.snapshot}</code></small><small>Restic tree <code>{op.checksum}</code></small></details>}
-              {op.state === "complete" && available && ["backup", "scheduled-backup", "verify"].includes(op.action) &&
+              {op.state === "complete" && available && (["backup", "scheduled-backup"].includes(op.action) || op.action === "verify" && op.startupEligible) &&
                 <button onClick={() => choose({ action: next, point: op })}>{labels[next]}</button>}
               {(op.state === "running" || op.state === "submitting") && <button onClick={() => { track(op.id); refresh((n) => n + 1); }}>Check progress</button>}
             </li>;
@@ -96,7 +97,7 @@ function Protection({ namespace, name, uid, writable }: Props) {
         </ul>
       </section>
     </div>}
-    {intent && <ProtectionDrawer {...intent} {...{ root, name, uid, follow }} needsStorage={!!data?.covered.some((ref) => ref.kind === "PersistentVolumeClaim")}
+    {intent && <ProtectionDrawer {...intent} {...{ root, name, uid, follow }} needsStorage={!!intent.point?.sourceClaim}
       close={() => choose(undefined)} />}
   </section>;
 }
@@ -138,6 +139,17 @@ function ProtectionDrawer({ action, point, root, name, uid, needsStorage, close,
     } catch (error) { setError(error instanceof Error ? error.message : "Request failed."); }
     finally { setBusy(false); }
   }
+  async function checkOutcome() {
+    setBusy(true); setError("");
+    try {
+      const result = await requestJSON<WorkloadProtectionOperation>(`${root}/operations/${id}`, { method: "GET", failure });
+      if (result.state === "submitting" || result.state === "review") {
+        setSubmitted(false);
+        setError(result.detail || "The reviewed request can be submitted again before it expires.");
+      } else { follow(id); close(); }
+    } catch (error) { setError(error instanceof Error ? error.message : "Request failed."); }
+    finally { setBusy(false); }
+  }
   return <Drawer title={labels[action]} onClose={close} dismissible={!busy}>
     {error && <p role="alert">{error}</p>}
     <form className="protection-form" onSubmit={submit}>
@@ -159,7 +171,7 @@ function ProtectionDrawer({ action, point, root, name, uid, needsStorage, close,
       </>}
       <div className="protection-actions">
         <button type="button" onClick={close} disabled={busy}>Cancel</button>
-        {submitted ? <button type="button" className="primary" disabled={busy} onClick={() => { follow(id); close(); }}>Check submitted request</button> :
+        {submitted ? <button type="button" className="primary" disabled={busy} onClick={() => void checkOutcome()}>Check submitted request</button> :
           <button className="primary" disabled={busy || !!review && confirm !== review.confirm}>{review ? "Apply " : "Review "}{verb}</button>}
       </div>
     </form>
