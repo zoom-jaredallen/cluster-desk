@@ -1,0 +1,27 @@
+.workload-protection,
+.protection-grid,
+.protection-facts,
+.protection-form {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+.protection-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 23rem), 1fr)); }
+.protection-facts { grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); margin-block: 16px; }
+.protection-heading,
+.protection-status,
+.protection-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.protection-heading > div:first-child { flex: 1 1 12rem; }
+.protection-facts dl { margin: 0; padding: 12px; border: 1px solid var(--line); border-radius: 8px; }
+.protection-facts dt { display: flex; align-items: center; gap: 8px; }
+.protection-facts dd { margin: 6px 0 0; }
+.protection-facts small,
+.protection-list small { display: block; color: var(--muted); margin-top: 4px; }
+.protection-list { margin: 12px 0 0; padding: 0; list-style: none; }
+.protection-list li { display: grid; gap: 5px; border-top: 1px solid var(--line); padding: 12px 0; overflow-wrap: anywhere; }
+.protection-list button { justify-self: start; }
+.protection-list code { overflow-wrap: anywhere; }
+.protection-form label { display: grid; gap: 6px; }
+.protection-form input, .protection-form select { width: 100%; min-width: 0; }
+.protection-form li + li { margin-top: 6px; }
+.protection-form .protection-actions { justify-content: flex-end; }
