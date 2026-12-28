@@ -494,11 +494,31 @@ func TestImageUpdateGitDelivery(t *testing.T) {
 	}
 	git.applied, git.document, git.image = git.merge, git.patch, git.next
 	git.readyImage(git.next)
+	git.failed = true
+	if failed := f.call("GET", "/operations/git-update", nil, 200); failed.Items[0].State != "blocked" {
+		t.Fatalf("failed reconciliation reported as healthy: %+v", failed)
+	}
+	git.failed = false
 	if observed := f.call("GET", "/operations/git-update", nil, 200); observed.Phase != "completed" || observed.Items[0].State != "verified" {
 		t.Fatalf("verified reconciliation was not reflected: %+v", observed)
 	}
 	if git.pulls != 1 || f.writes != 0 {
 		t.Fatal("opened a duplicate proposal or patched Kubernetes")
+	}
+	// Finalize the verified forward request, then model a new PR branch on
+	// the merged main revision. The fixture stores one active ref at a time.
+	f.call("POST", "/apply", in, 200)
+	git.base, git.ref, git.branch, git.pr = git.merge, "", "", ""
+	git.tip, git.merge = strings.Repeat("d", 40), strings.Repeat("e", 40)
+	reverse := f.call("POST", "/apply", f.confirm("reverse", "git-update"), 200)
+	pin := f.registryHost + "/team/notes@" + registryHash(f.oldDoc)
+	if reverse.Items[0].State != "waiting-for-git" || git.pulls != 2 || git.patch != proposalYAML(pin) || f.writes != 0 {
+		t.Fatalf("reverse did not create a separate digest-only proposal: %+v", reverse)
+	}
+	git.pr, git.head, git.applied, git.document, git.image = "MERGED", git.merge, git.merge, git.patch, pin
+	git.readyImage(pin)
+	if got := f.call("GET", "/operations/request-reverse", nil, 200); got.Phase != "completed" {
+		t.Fatalf("reverse not reconciled: %+v", got)
 	}
 }
 
