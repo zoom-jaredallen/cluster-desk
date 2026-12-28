@@ -4,12 +4,13 @@ import { test } from "node:test";
 import { candidate, capture, current, local, openFleet, respond, west } from "./fleet.browser.mjs";
 
 const pin = letter => "registry.example.test/fieldnotes@sha256:" + letter.repeat(64);
-const expires = new Date(Date.now() + 10 * 60_000).toISOString();
+// Generate timestamps on response. The full browser suite can run longer than a review.
+const expiry = () => new Date(Date.now() + 120_000).toISOString();
 const origin = {
   sourceId: west.id, namespace: candidate.namespace, name: candidate.name, uid: candidate.uid,
   resourceVersion: "42", container: candidate.container, image: pin("b"),
   indexDigest: "sha256:" + "b".repeat(64), platforms: ["linux/arm64", "linux/amd64"],
-  destinationId: local.id, expiresAt: expires, proof: "sensitive-attestation-fixture",
+  destinationId: local.id, get expiresAt() { return expiry(); }, proof: "sensitive-attestation-fixture",
 };
 const report = {
   destinationId: local.id, namespace: current.namespace, name: current.name, uid: current.uid,
@@ -19,7 +20,7 @@ const report = {
 };
 const reviewed = {
   ...report, source: origin, phase: "reviewed", reviewId: "review-fixed", confirmation: "ea-73/lab",
-  expiresAt: expires,
+  get expiresAt() { return expiry(); },
 };
 
 async function prepare(page) {
@@ -30,6 +31,45 @@ async function prepare(page) {
 }
 
 export function registerPromotionBrowserTests(helpers) {
+  test("M8-F16 independent sessions and Back never recover a previous promotion draft", async t => {
+    let writes = 0;
+    const [first, other] = await Promise.all([
+      openFleet(t, helpers, {
+        async configure(page) {
+          await page.route("**/api/v1/namespaces/lab/promotions/**", route => {
+            if (!route.request().url().endsWith("/review")) writes++;
+            return respond(route, reviewed);
+          });
+        },
+      }),
+      openFleet(t, helpers, { localOnly: true }),
+    ]);
+    const { page } = first;
+    await prepare(page);
+    const input = page.getByRole("textbox", { name: "Destination confirmation" });
+    await input.fill("ea-73/lab");
+    await other.page.getByText("Only this installation is configured.").waitFor();
+    assert.equal(await other.page.getByText("we-41", { exact: true }).count(), 0);
+    assert.equal(await other.page.getByRole("dialog").count(), 0);
+    await page.goto(helpers.base() + "/#/dashboard");
+    await input.waitFor({ state: "detached" });
+    const idle = first.calls.length;
+    await page.getByRole("heading", { name: "Dashboard", exact: true }).first().waitFor();
+    assert.equal(first.calls.length, idle);
+    await page.goBack();
+    await page.getByRole("tab", { name: "Clusters" }).waitFor();
+    assert.equal(await input.count(), 0);
+    await prepare(page);
+    await input.fill("ea-73/lab");
+    await page.route("**/api/v1/session", route => respond(route,
+      { authenticated: false, mode: "cluster", loginURL: "/auth/login" }));
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await input.waitFor({ state: "detached" });
+    assert.equal(await page.getByRole("tab", { name: "Clusters" }).count(), 0);
+    assert.equal(writes, 0);
+    assert.equal(await other.page.getByRole("tab", { name: "Clusters" }).count(), 1);
+  });
+
   test("M8-F20 Git stacks export only a reviewed comparison without credentials or submission", async t => {
     const { page } = await openFleet(t, helpers, {
       async configure(page) {
