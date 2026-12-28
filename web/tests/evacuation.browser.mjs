@@ -160,6 +160,70 @@ export function evacuationTests({ storageFixture, base }) {
     await p.getByText("No destinations reported.").waitFor();
     assert.deepEqual(posts, []);
   });
+  for (const [section, label, route] of [
+    ["Recovery", "Check recovery", "protection"],
+    ["Resources", "Compare requests", "operations/resource-advice"],
+  ]) {
+    test("M6-F14-A opens the exact Deployment in " + section, async (t) => {
+      const { p, posts } = await open(t);
+      const app = {
+        kind: "Deployment",
+        name: "fieldnotes",
+        uid: "app",
+        namespace: "garden",
+        resourceVersion: "42",
+      };
+      await p.route("**/modules/workloads*", (r) =>
+        r.fulfill({
+          json: {
+            module: "workloads",
+            warnings: [],
+            items: [{ ...app, fields: {}, status: "Ready", detail: "" }],
+          },
+        }),
+      );
+      await p.route("**/workloads/deployments/fieldnotes", (r) =>
+        r.fulfill({
+          json: {
+            ...app,
+            containers: [{ name: "web", image: "fixture" }],
+            actions: ["scale"],
+            replicas: 2,
+            revisions: [],
+          },
+        }),
+      );
+      const requested = [];
+      for (const suffix of ["protection", "operations/resource-advice"]) {
+        await p.route("**/garden/" + suffix + "?*", (r) => {
+          const url = new URL(r.request().url());
+          requested.push([suffix, url.searchParams.get("uid")]);
+          return r.fulfill({ status: 403, json: { message: "Unavailable for this session." } });
+        });
+      }
+      await tab(p, section).click({ timeout: 4000 });
+      assert.deepEqual(requested, []);
+      await p.getByRole("link", { name: label, exact: true }).click({ timeout: 4000 });
+      await p.getByRole("tab", { name: section, selected: true }).waitFor({ timeout: 5000 });
+      await p.getByText("Unavailable for this session.", { exact: false }).first().waitFor({ timeout: 5000 });
+      assert.deepEqual(requested, [[route, "app"]]);
+      assert.deepEqual(posts, []);
+    });
+  }
+  test("M6-F14-C a stopped run can review releasing its own cordon", async (t) => {
+    const { p, posts } = await open(t, {
+      run: {
+        ...run,
+        status: "stopped",
+        steps: run.steps.map((s) => ({ ...s, status: "pending" })),
+        nextAction: "Review the remaining moves.",
+      },
+    });
+    await button(p, "Review return to service").click({ timeout: 4000 });
+    await p.getByRole("dialog").waitFor({ timeout: 3500 });
+    assert.equal(posts[0].body.action, "return-to-service");
+    assert.equal(posts[0].body.runId, run.id);
+  });
   test("M6-F14-B typed approval, storage hold and no automatic follow-up eviction", async (t) => {
     const { p, posts } = await open(t);
     await button(p, "Review evacuation").click();

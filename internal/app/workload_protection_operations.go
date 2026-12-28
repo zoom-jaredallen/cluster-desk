@@ -440,6 +440,25 @@ func protectionPolicyState(cron *batch.CronJob, now time.Time) protectionPolicy 
 	return p
 }
 
+// Recover a retained point after deletion of the source Deployment. Only a
+// definite 404 qualifies. The original namespace, caller and the destination
+// permissions must still be available. A new object at the name is a conflict.
+func (s *Server) protectionActionPlan(ctx context.Context, k *kube.Clients, scope applicationScope, in protectionRequest) (protectionPlan, error) {
+	p, err := resolveProtection(ctx, k, scope, in.Name, in.UID)
+	if !resourceMissing(err) || (in.Action != "verify" && in.Action != "restore") || !configRolloutID(in.Point) {
+		return p, err
+	}
+	point, loadErr := protectionLoad(s.Desk.db, scope, in.Point, true)
+	if loadErr != nil {
+		return protectionPlan{}, loadErr
+	}
+	if point.State != "complete" || !point.Bytes.valid() || point.Manifest.NamespaceUID != scope.NamespaceUID || point.Manifest.Workload.Name != in.Name || point.Manifest.Workload.UID != in.UID {
+		return protectionPlan{}, err
+	}
+	// Bind absence into the plan digest so a change during review fails closed.
+	return protectionPlan{Manifest: point.Manifest, Generation: point.SourceGeneration, Unknown: true, Warnings: []string{"The source Deployment is absent. Recovering the archived revision only."}}, nil
+}
+
 func (s *Server) reviewProtection(w http.ResponseWriter, r *http.Request, h *http.Client) error {
 	w.Header().Set("Cache-Control", "no-store")
 	if !s.protectionCanWrite(r) {
@@ -457,7 +476,7 @@ func (s *Server) reviewProtection(w http.ResponseWriter, r *http.Request, h *htt
 	if err != nil {
 		return err
 	}
-	p, err := resolveProtection(r.Context(), k, scope, in.Name, in.UID)
+	p, err := s.protectionActionPlan(r.Context(), k, scope, in)
 	if err != nil {
 		return err
 	}
@@ -474,6 +493,9 @@ func (s *Server) reviewProtection(w http.ResponseWriter, r *http.Request, h *htt
 	changes, err := s.prepareProtection(r, h, k, &rec)
 	if err != nil {
 		return err
+	}
+	if p.Unknown && (in.Action == "restore" || in.Action == "verify") {
+		changes = append(slices.Clone(p.Warnings), changes...)
 	}
 	if err := s.executeProtection(r.Context(), k, &rec, true); err != nil {
 		return err
@@ -736,7 +758,7 @@ func (s *Server) applyProtection(w http.ResponseWriter, r *http.Request, h *http
 	if !protectionNow().Before(rec.Expires) {
 		return kube.E(409, "The protection review expired. Inspect any resources from the original request before opening another review.")
 	}
-	p, err := resolveProtection(r.Context(), k, scope, rec.Request.Name, rec.Request.UID)
+	p, err := s.protectionActionPlan(r.Context(), k, scope, rec.Request)
 	if err != nil {
 		return err
 	}

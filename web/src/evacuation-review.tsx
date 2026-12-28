@@ -512,6 +512,16 @@ export default function Evacuation({ detail, revision, refresh, back }: Props) {
                   {run ? "Recheck status" : "Refresh"}
                 </button>
               )}
+              {stopped &&
+                p.writesEnabled &&
+                run.cordonOwned &&
+                !run.originallyCordoned &&
+                p.cordoned &&
+                !run.steps.some((s) => s.status.startsWith("waiting-")) && (
+                  <button disabled={locked} onClick={() => void submit("return-to-service")}>
+                    {labels["return-to-service"]}
+                  </button>
+                )}
               {action && (
                 <button className="primary" disabled={locked} onClick={() => void submit(action)}>
                   {labels[action]}

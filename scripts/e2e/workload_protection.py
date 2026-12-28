@@ -137,7 +137,9 @@ def trial(lab):
             {
                 "apiGroups": [""],
                 "resources": ["persistentvolumeclaims"],
-                "resourceNames": ["fieldnotes-data" if ns == lab.ns else "copy-data"],
+                "resourceNames": ["fieldnotes-data"]
+                if ns == lab.ns
+                else ["copy-data", "rescue-data"],
                 "verbs": ["get"],
             },
         ]
@@ -330,9 +332,42 @@ def trial(lab):
         flush=True,
     )
 
+    if lab.args.exercise_source_loss:
+        # Only this disposable server and the synthetic Deployment are targeted.
+        lab.k("delete", "deployment", "fieldnotes", "--wait=true", "--timeout=60s")
+        target = dict(destinationName="rescue", destinationNamespace=dest)
+        point = operation(
+            "verify",
+            repository=REPO,
+            point=backup["id"],
+            storageClass="local-path",
+            **target,
+        )
+        operation("restore", point=point["id"], **target)
+        recovered = lab.k(
+            "exec",
+            "deployment/rescue",
+            "--",
+            "sh",
+            "-ec",
+            "cd /usr/share/nginx/html; sha256sum sample; wget -qO- http://127.0.0.1:8080/",
+            namespace=dest,
+        )
+        require(
+            recovered.split()[0] == hashlib.sha256(bytes(4 << 20)).hexdigest()
+            and recovered.strip().endswith("fieldnotes-v18"),
+            "Archive-only restore failed",
+        )
+        require(
+            lab.read("pvc", "fieldnotes-data")["metadata"]["uid"] == claim,
+            "Original claim changed",
+        )
+        print("F13 recovery after source Deployment deletion verified", flush=True)
+
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
+    parser.add_argument("--exercise-source-loss", action="store_true")
     parser.add_argument("--binary", type=Path, required=True)
     parser.add_argument("--arch", choices=["amd64", "arm64"], required=True)
     with ExitStack() as resources:

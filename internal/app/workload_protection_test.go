@@ -69,6 +69,7 @@ func TestProtectionResume(t *testing.T) {
 	t.Setenv("CLUSTERDESK_WORKLOAD_PROTECTION", "true")
 	d, c := protectionFixture()
 	var job *batch.Job
+	var missingSource bool
 	posts := 0
 	var mu sync.Mutex
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -80,6 +81,10 @@ func TestProtectionResume(t *testing.T) {
 		case path == "/api/v1/namespaces/lab":
 			send(map[string]any{"kind": "Namespace", "apiVersion": "v1", "metadata": map[string]string{"name": "lab", "uid": "lab-id", "resourceVersion": "1"}, "status": map[string]string{"phase": "Active"}})
 		case path == "/apis/apps/v1/namespaces/lab/deployments/notes":
+			if missingSource {
+				rolloutFixtureError(w, 404, "NotFound")
+				return
+			}
 			send(d)
 		case path == "/api/v1/namespaces/lab/persistentvolumeclaims/notes-data":
 			send(c)
@@ -187,6 +192,21 @@ func TestProtectionResume(t *testing.T) {
 		if count != 1 || data.LatestBackup == nil || data.LatestBackup.Snapshot != receipt.Snapshot {
 			t.Fatalf("posts %d, report %+v", count, data)
 		}
+	})
+	t.Run("F13-B archived recovery after source loss still requires the original actor, point, identity and a separate destination", func(t *testing.T) {
+		mu.Lock()
+		missingSource = true
+		mu.Unlock()
+		defer func() { mu.Lock(); missingSource = false; mu.Unlock() }()
+		body := protectionRequest{Action: "verify", Name: "notes", UID: "notes-id", RequestID: strings.Repeat("8", 32), Point: strings.Repeat("c", 32), DestinationName: "private", DestinationNamespace: "lab"}
+		// The valid archived point reaches destination validation even after source deletion.
+		configRequest[map[string]any](t, h, "POST", api+"/review", "owner", body, 400)
+		configRequest[map[string]any](t, h, "POST", api+"/review", "other", body, 404)
+		body.UID = "replacement"
+		configRequest[map[string]any](t, h, "POST", api+"/review", "owner", body, 404)
+		body.UID = "notes-id"
+		body.Action = "backup"
+		configRequest[map[string]any](t, h, "POST", api+"/review", "owner", body, 404)
 	})
 	t.Run("F13-C reconcile an expired Job before a new backup", func(t *testing.T) {
 		abandoned := protectionRequest{Action: "backup", Name: "notes", UID: "notes-id", RequestID: strings.Repeat("e", 32), Repository: "desk-repo-default"}
