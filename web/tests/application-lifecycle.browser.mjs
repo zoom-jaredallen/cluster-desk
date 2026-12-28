@@ -155,8 +155,10 @@ export function lifecycleTests({ fixture, base }) {
         return send({ phase: "draft", draft: body.draft ?? draft, yaml, findings });
       }
       if (verb === "review") {
+        const pods = (body.draft ?? draft).components.reduce((n, c) => n + c.deployment.replicas, 0);
         return send({
-          phase: "reviewed", reviewId: "stack-review", expiresAt: expired(), confirmation: "deploy fieldnotes",
+          message: `Admission dry run passed for the pending changes. Pending requests cover ${pods} Pods, ${pods * 100}m CPU and ${pods * 64}Mi memory. Unscoped namespace quotas were checked.`,
+          phase: "reviewed", reviewId: "stack-review", expiresAt: expired(), confirmation: "lab/fieldnotes",
           draft: body.draft ?? draft, order: ["database", "api", "web"],
           steps: [{ kind: "PersistentVolumeClaim", name: "garden-data", state: "planned", retained: true }],
         });
@@ -197,6 +199,7 @@ export function lifecycleTests({ fixture, base }) {
     assert.equal(await page.getByLabel("Replicas", { exact: true }).inputValue(), "3");
     await btn(page, "Review deployment").click();
     const review = page.getByRole("dialog", { name: "Review deployment" });
+    await review.getByText(/5 Pods, 500m CPU and 320Mi memory/).waitFor();
     await review.getByText("garden-data", { exact: true }).waitFor();
     await review.getByText("Retained", { exact: true }).waitFor();
     assert.equal(state.requests.filter(r => r.verb === "apply").length, 0);
@@ -214,14 +217,14 @@ export function lifecycleTests({ fixture, base }) {
     await page.getByLabel("Compose source").fill(compose);
     await btn(page, "Convert Compose").click();
     await btn(page, "Review deployment").click();
-    await page.getByLabel("Confirmation phrase").fill("deploy fieldnotes");
+    await page.getByLabel("Confirmation phrase").fill("lab/fieldnotes");
     await btn(page, "Deploy stack").click();
     await page.getByText("Admission denied").waitFor();
     await capture(page, "stack-failed-light-1440");
     const original = state.stack.requestId;
     await page.reload();
     await btn(page, "Review resume").click();
-    await page.getByLabel("Confirmation phrase").fill("deploy fieldnotes");
+    await page.getByLabel("Confirmation phrase").fill("lab/fieldnotes");
     await btn(page, "Resume stack").click();
     await page.getByText("Complete", { exact: true }).first().waitFor();
     assert.equal(state.requests.filter(r => r.verb === "review").at(-1).body.operationId, original);
