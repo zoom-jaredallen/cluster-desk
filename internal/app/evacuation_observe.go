@@ -24,6 +24,9 @@ func evacuationPause(rec *evacuationRecord, f client.OperationFinding) {
 }
 
 func (q *evacuationLive) observe(rec *evacuationRecord) {
+	if rec.SourceRetired {
+		return
+	}
 	if !rec.Run.OriginallyCordoned {
 		rec.Run.CordonOwned = q.ownsLiveCordon(rec)
 	}
@@ -125,7 +128,7 @@ func (q *evacuationLive) observe(rec *evacuationRecord) {
 		return
 	}
 	owner := q.readOwner(p)
-	if owner.uid != step.ControllerUid || owner.namespaceUID != move.NamespaceUID || owner.lineage != move.Lineage || len(owner.findings) > 0 {
+	if owner.uid != step.ControllerUid || owner.namespaceUID != move.NamespaceUID || owner.lineage != move.Lineage || owner.generation != move.WorkloadGeneration || len(owner.findings) > 0 {
 		rec.wait("waiting-for-replacement", "The replacement is Ready. Its original controller has yet to confirm stable available replicas.", "replacement-controller", "Wait for the same controller to confirm available replicas. Review concurrent changes.")
 		return
 	}
@@ -200,7 +203,7 @@ func (q *evacuationLive) verifyAttachment(move *evacuationMove, v evacuationVolu
 	if !diagnosticIdentity(pv, "", v.Volume) || string(pv.UID) != v.VolumeUID || pv.DeletionTimestamp != nil || pv.Status.Phase != core.VolumeBound || pv.Spec.CSI == nil || pv.Spec.CSI.Driver != v.Driver || pv.Spec.CSI.VolumeHandle != v.Handle || pv.Spec.ClaimRef == nil || pv.Spec.ClaimRef.Namespace != move.Step.Namespace || pv.Spec.ClaimRef.Name != v.Claim || string(pv.Spec.ClaimRef.UID) != v.ClaimUID {
 		return identity
 	}
-	if !q.protection(move.NamespaceUID, move.WorkloadUID, v.ClaimUID) {
+	if move.WorkloadGeneration <= 0 || !q.protection(move.NamespaceUID, move.WorkloadUID, v.ClaimUID, move.WorkloadGeneration) {
 		return evacuationFinding("restore-evidence", "Verified recovery evidence is no longer available for this claim.", "Recheck the application's tested recovery point.")
 	}
 	_, attached, finding := q.longhorn(v, p.Spec.NodeName)

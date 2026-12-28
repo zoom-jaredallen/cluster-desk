@@ -17,6 +17,7 @@ import (
 type evacuationCandidate = client.EvacuationCandidate
 
 type evacuationOwner struct {
+	generation                         int64
 	kind, name, uid, revision          string
 	workloadUID, namespaceUID, lineage string
 	replicas                           int32
@@ -57,6 +58,7 @@ type evacuationPlan struct {
 }
 
 type evacuationMove struct {
+	WorkloadGeneration                                                           int64
 	Step                                                                         client.EvacuationStep
 	Revision, NamespaceUID, ControllerRevision, DestinationUID, ReplacementUID   string
 	WorkloadUID, PodControllerKind, PodControllerName, PodControllerUID, Lineage string
@@ -163,7 +165,7 @@ func planEvacuation(in evacuationInput) evacuationPlan {
 		move := evacuationMove{
 			Step:     client.EvacuationStep{Namespace: p.Namespace, Kind: "Pod", Name: p.Name, UID: string(p.UID), Controller: owner.name, ControllerUid: owner.uid, Destination: destination.Name, Status: "pending", Detail: "Awaiting a reviewed move."},
 			Revision: p.ResourceVersion, NamespaceUID: owner.namespaceUID, ControllerRevision: owner.revision,
-			DestinationUID: string(destination.UID), WorkloadUID: owner.workloadUID, Lineage: owner.lineage, Volumes: evidence.volumes, Services: evidence.services, Migration: owner.migrate,
+			DestinationUID: string(destination.UID), WorkloadUID: owner.workloadUID, WorkloadGeneration: owner.generation, Lineage: owner.lineage, Volumes: evidence.volumes, Services: evidence.services, Migration: owner.migrate,
 		}
 		if ref := meta.GetControllerOf(p); ref != nil {
 			move.PodControllerKind, move.PodControllerName, move.PodControllerUID = ref.Kind, ref.Name, string(ref.UID)

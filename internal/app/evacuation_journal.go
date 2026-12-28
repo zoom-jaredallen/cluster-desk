@@ -19,6 +19,7 @@ const evacuationRequestLimit = 512
 var evacuationRequestID = regexp.MustCompile(`^[A-Za-z0-9_-]{16,80}$`)
 
 type evacuationRecord struct {
+	SourceRetired                bool
 	Run                          client.EvacuationRun
 	Scope                        string
 	Version                      int
@@ -101,7 +102,7 @@ func evacuationActive(rec evacuationRecord) bool {
 	case "returned":
 		return false
 	case "stopped", "ready-for-maintenance":
-		return rec.Attempt != nil || rec.PendingCordon || rec.PendingReturn || rec.Run.CordonOwned
+		return !rec.SourceRetired && (rec.Attempt != nil || rec.PendingCordon || rec.PendingReturn || rec.Run.CordonOwned)
 	}
 	return true
 }
@@ -185,7 +186,7 @@ func (s *Server) evacuationSave(rec *evacuationRecord, create bool) error {
 					return kube.E(409, "Another node maintenance run is active. Finish or recover it before starting another.")
 				}
 				at, err := time.Parse(time.RFC3339Nano, prior.Run.UpdatedAt)
-				if err == nil && time.Since(at) > evacuationRetention {
+				if err == nil && time.Since(at) > evacuationRetention && prior.Attempt == nil {
 					expired = append(expired, k)
 				} else {
 					count++

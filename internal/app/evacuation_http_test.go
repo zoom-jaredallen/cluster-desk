@@ -24,6 +24,8 @@ import (
 )
 
 type evacuationHTTPFixture struct {
+	sourceReadUnavailable                                         bool
+	omittedEndpoint                                               string
 	storageAttached, storageDenied                                bool
 	dropReturn                                                    bool
 	t                                                             *testing.T
@@ -100,6 +102,10 @@ func (f *evacuationHTTPFixture) serve(w http.ResponseWriter, r *http.Request) {
 	case path == "/api/v1/nodes":
 		respond(&core.NodeList{TypeMeta: meta.TypeMeta{APIVersion: "v1", Kind: "NodeList"}, Items: []core.Node{f.source, f.destination}})
 	case path == "/api/v1/nodes/source":
+		if f.sourceReadUnavailable {
+			status(503, meta.StatusReasonServiceUnavailable)
+			return
+		}
 		p := f.source.DeepCopy()
 		p.TypeMeta = meta.TypeMeta{APIVersion: "v1", Kind: "Node"}
 		if r.Method == "PATCH" {
@@ -221,7 +227,7 @@ func (f *evacuationHTTPFixture) serve(w http.ResponseWriter, r *http.Request) {
 	case path == "/apis/discovery.k8s.io/v1/namespaces/test/endpointslices":
 		eps := []discovery.Endpoint{}
 		for _, p := range f.pods {
-			if p.Spec.NodeName == "source" || f.readyEndpoints {
+			if p.Name != f.omittedEndpoint && (p.Spec.NodeName == "source" || f.readyEndpoints) {
 				eps = append(eps, discovery.Endpoint{Addresses: []string{"10.0.0.1"}, TargetRef: &core.ObjectReference{APIVersion: "v1", Kind: "Pod", Namespace: "test", Name: p.Name, UID: p.UID}, Conditions: discovery.EndpointConditions{Ready: new(true)}})
 			}
 		}
@@ -398,10 +404,24 @@ func TestEvacuationHTTP(t *testing.T) {
 		}
 		f.counts(3, 1, 0)
 		f.pods[1].Status.Conditions = []core.PodCondition{{Type: core.PodReady, Status: core.ConditionTrue}}
+		f.omittedEndpoint = run.Steps[0].Replacement
 		evacuationHTTP(t, s, h, run.Id, nil, &run, 200)
+		if run.Status != "paused" || run.Steps[1].Status != "completed" || len(run.Findings) != 1 || run.Findings[0].Code != "endpoint-pending" {
+			t.Fatalf("the last replacement became ready while an earlier Service path was unready: %+v", run)
+		}
+		f.omittedEndpoint = ""
+		resume.RequestId = "resume-fixture-final-check"
+		apply = evacuationHTTPReview(t, s, h, resume, true)
+		evacuationHTTP(t, s, h, "apply", &apply, &run, 200)
 		if run.Status != "ready-for-maintenance" || run.Steps[1].Status != "completed" {
 			t.Fatalf("run never became ready %+v", run)
 		}
+		f.omittedEndpoint = run.Steps[0].Replacement
+		evacuationHTTP(t, s, h, run.Id, nil, &run, 200)
+		if run.Status != "paused" || len(run.Findings) != 1 || run.Findings[0].Code != "endpoint-pending" {
+			t.Fatalf("already-ready run ignored a lost Service endpoint: %+v", run)
+		}
+		f.omittedEndpoint = ""
 		back := client.EvacuationRequest{Action: "return-to-service", RunId: run.Id, Node: run.Node, UID: run.UID, RequestId: "return-fixture-node"}
 		apply = evacuationHTTPReview(t, s, h, back, true)
 		evacuationHTTP(t, s, h, "apply", &apply, &run, 200)
@@ -483,7 +503,7 @@ func TestEvacuationStoragePending(t *testing.T) {
 			Attempt: &evacuationAttempt{Index: 0, At: time.Now().Unix(), Before: []string{"app-1-uid", "app-2-uid"}},
 			Moves: []evacuationMove{
 				{Step: client.EvacuationStep{Namespace: "test", Name: "app-1", UID: "app-1-uid", Controller: "app", ControllerUid: "owner", Destination: "target", Status: "submitted"},
-					NamespaceUID: "namespace", WorkloadUID: "owner", PodControllerKind: "ReplicaSet", PodControllerName: "app", PodControllerUID: "owner", Lineage: setupDigest([]any{"owner", int64(1)}), DestinationUID: "target-uid",
+					NamespaceUID: "namespace", WorkloadUID: "owner", WorkloadGeneration: 1, PodControllerKind: "ReplicaSet", PodControllerName: "app", PodControllerUID: "owner", Lineage: setupDigest([]any{"owner", int64(1)}), DestinationUID: "target-uid",
 					Volumes: []evacuationVolume{{Claim: "data", ClaimUID: "claim", Volume: "pv", VolumeUID: "pv-uid", Driver: longhornDriver, Handle: "disk", ProviderUID: "longhorn-volume", SingleWriter: true}}},
 				{Step: client.EvacuationStep{UID: "app-2-uid", Status: "pending"}},
 			},
@@ -493,8 +513,8 @@ func TestEvacuationStoragePending(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			q.protection = func(namespace, workload, claim string) bool {
-				if namespace != "namespace" || workload != "owner" || claim != "claim" {
+			q.protection = func(namespace, workload, claim string, generation int64) bool {
+				if namespace != "namespace" || workload != "owner" || claim != "claim" || generation != 1 {
 					t.Errorf("unexpected verified protection inputs %q %q %q", namespace, workload, claim)
 					return false
 				}
@@ -518,4 +538,41 @@ func TestEvacuationStoragePending(t *testing.T) {
 		}
 		f.counts(0, 0, 0)
 	})
+}
+
+func TestEvacuationStopReplacedSource(t *testing.T) {
+	f, s, h, _ := newEvacuationHTTPFixture(t)
+	f.evictCode = 500
+	start := client.EvacuationRequest{Action: "start", Node: "source", UID: "source-uid", RequestId: "start-fixture-retired"}
+	apply := evacuationHTTPReview(t, s, h, start, true)
+	var run client.EvacuationRun
+	evacuationHTTP(t, s, h, "apply", &apply, &run, 200)
+	if !run.CordonOwned || run.Steps[0].Status != "submitted" {
+		t.Fatalf("expected an in-flight owned evacuation: %+v", run)
+	}
+	f.sourceReadUnavailable = true
+	stop := client.EvacuationRequest{Action: "stop", RunId: run.Id, Node: run.Node, UID: run.UID, RequestId: "stop-fixture-unavailable"}
+	apply = evacuationHTTPReview(t, s, h, stop, true)
+	evacuationHTTP(t, s, h, "apply", &apply, &run, 200)
+	active, err := s.evacuationActiveRun()
+	if err != nil || active.Id != run.Id {
+		t.Fatalf("unconfirmed absence cleared the active operation: %+v %v", active, err)
+	}
+	f.sourceReadUnavailable = false
+	f.source.UID = "foreign-uid"
+	f.source.Annotations = map[string]string{"unrelated": "preserve"}
+	f.source.Spec.Unschedulable = true
+	stop.RequestId = "stop-fixture-replaced"
+	apply = evacuationHTTPReview(t, s, h, stop, true)
+	evacuationHTTP(t, s, h, "apply", &apply, &run, 200)
+	active, err = s.evacuationActiveRun()
+	if err != nil || active.Id != "" || run.CordonOwned || run.Status != "stopped" || run.Steps[0].Status != "submitted" {
+		t.Fatalf("verified replacement did not release ownership while preserving history: %+v %+v %v", run, active, err)
+	}
+	back := client.EvacuationRequest{Action: "return-to-service", RunId: run.Id, Node: run.Node, UID: run.UID, RequestId: "return-fixture-replaced"}
+	evacuationHTTP(t, s, h, "review", &back, nil, 409)
+	f.counts(1, 1, 0)
+	if !f.source.Spec.Unschedulable || f.source.Annotations["unrelated"] != "preserve" {
+		t.Fatal("the replacement node was changed")
+	}
 }

@@ -29,20 +29,21 @@ const evacuationNodeLimit = 100
 const evacuationCordonAnnotation = "clusterdesk.local/evacuation-run"
 
 type evacuationLive struct {
-	claimUsers  map[string]int
-	protection  func(string, string, string) bool
-	s           *Server
-	ctx         context.Context
-	c           *kube.Clients
-	h           *http.Client
-	api         coreclient.CoreV1Interface
-	app         appsclient.AppsV1Interface
-	source      *core.Node
-	namespaces  map[string]*core.Namespace
-	controllers map[[4]string]evacuationOwner
-	policies    map[string]diagnosticList[policy.PodDisruptionBudget]
-	services    map[string]diagnosticList[core.Service]
-	attachments *diagnosticList[storage.VolumeAttachment]
+	sourceRetired bool
+	claimUsers    map[string]int
+	protection    func(string, string, string, int64) bool
+	s             *Server
+	ctx           context.Context
+	c             *kube.Clients
+	h             *http.Client
+	api           coreclient.CoreV1Interface
+	app           appsclient.AppsV1Interface
+	source        *core.Node
+	namespaces    map[string]*core.Namespace
+	controllers   map[[4]string]evacuationOwner
+	policies      map[string]diagnosticList[policy.PodDisruptionBudget]
+	services      map[string]diagnosticList[core.Service]
+	attachments   *diagnosticList[storage.VolumeAttachment]
 }
 
 func newEvacuationLive(ctx context.Context, s *Server, h *http.Client, name, uid string) (*evacuationLive, error) {
@@ -55,10 +56,15 @@ func newEvacuationLive(ctx context.Context, s *Server, h *http.Client, name, uid
 	q.api = api
 	q.source, err = api.Nodes().Get(ctx, name, meta.GetOptions{})
 	if err != nil {
-		return nil, diagnosticReadError(err, "Could not read the selected node.")
+		q.sourceRetired = storageReadState(err, false) == "missing"
+		return q, diagnosticReadError(err, "Could not read the selected node.")
 	}
-	if !diagnosticIdentity(q.source, "", name) || string(q.source.UID) != uid {
-		return nil, kube.E(409, "The selected node identity changed. Refresh the node inventory.")
+	if !diagnosticIdentity(q.source, "", name) {
+		return q, kube.E(502, "The selected node response could not be verified.")
+	}
+	if string(q.source.UID) != uid {
+		q.sourceRetired = true
+		return q, kube.E(409, "The selected node identity changed. Refresh the node inventory.")
 	}
 	return q, nil
 }
@@ -324,6 +330,7 @@ func (q *evacuationLive) loadController(nsName string, ref meta.OwnerReference) 
 			return fail(fixed)
 		}
 		owner.replicas, owner.revision = *obj.Spec.Replicas, obj.ResourceVersion
+		owner.generation = obj.Generation
 		owner.lineage = setupDigest([]any{obj.UID, obj.Generation, obj.Status.CurrentRevision})
 	case "ReplicaSet":
 		obj, err := q.app.ReplicaSets(nsName).Get(q.ctx, ref.Name, meta.GetOptions{})
@@ -343,6 +350,7 @@ func (q *evacuationLive) loadController(nsName string, ref meta.OwnerReference) 
 			return fail(fixed)
 		}
 		owner.replicas, owner.revision = *obj.Spec.Replicas, obj.ResourceVersion
+		owner.generation = obj.Generation
 		owner.lineage = setupDigest([]any{obj.UID, obj.Generation})
 		if parent := meta.GetControllerOf(obj); parent != nil {
 			if parent.APIVersion != "apps/v1" || parent.Kind != "Deployment" || parent.Name == "" || parent.UID == "" {
@@ -366,6 +374,7 @@ func (q *evacuationLive) loadController(nsName string, ref meta.OwnerReference) 
 			}
 			owner.kind, owner.name, owner.uid = "Deployment", dep.Name, string(dep.UID)
 			owner.workloadUID, owner.revision = string(dep.UID), setupDigest([]string{obj.ResourceVersion, dep.ResourceVersion})
+			owner.generation = dep.Generation
 			owner.lineage = setupDigest([]any{owner.lineage, dep.UID, dep.Generation})
 		} else if len(obj.OwnerReferences) > 0 {
 			return fail(protected)
@@ -553,8 +562,8 @@ func (q *evacuationLive) volume(ns, name string, owner evacuationOwner) (evacuat
 	if claim.Spec.VolumeMode != nil && *claim.Spec.VolumeMode != core.PersistentVolumeFilesystem {
 		return v, evacuationFinding("storage-mode", "This claim uses an unqualified volume mode.", "Verify filesystem storage and recovery before evacuation.")
 	}
-	if !q.protection(owner.namespaceUID, owner.workloadUID, string(claim.UID)) {
-		return v, evacuationFinding("restore-evidence", "The workload and claim have no verified recovery point.", "Run and verify a restore for this workload and claim before evacuation.")
+	if owner.generation <= 0 || !q.protection(owner.namespaceUID, owner.workloadUID, string(claim.UID), owner.generation) {
+		return v, evacuationFinding("restore-evidence", "The current workload generation and claim have no recent verified recovery point.", "Run and verify a restore for this workload and claim before evacuation.")
 	}
 	v.ClaimUID, v.Volume, v.VolumeUID = string(claim.UID), pv.Name, string(pv.UID)
 	v.Driver, v.Handle = pv.Spec.CSI.Driver, pv.Spec.CSI.VolumeHandle

@@ -132,6 +132,9 @@ func (s *Server) evacuationGet(w http.ResponseWriter, r *http.Request, h *http.C
 	if err := evacuationRunVisibility(ctx, kube.NewClients(s.Cluster.Base, h)); err != nil {
 		return err
 	}
+	if rec.SourceRetired {
+		return evacuationOutput(ctx, w, evacuationRunView(&rec))
+	}
 	q, err := newEvacuationLive(ctx, s, h, rec.Run.Node, rec.Run.UID)
 	if err != nil {
 		if longhornHTTPCode(err) == 403 {
@@ -203,11 +206,12 @@ func evacuationDecode(w http.ResponseWriter, r *http.Request) (client.Evacuation
 }
 
 type evacuationAction struct {
-	Review   client.EvacuationReview
-	Live     *evacuationLive
-	Record   evacuationRecord
-	Plan     evacuationPlan
-	Position int
+	SourceRetired bool
+	Review        client.EvacuationReview
+	Live          *evacuationLive
+	Record        evacuationRecord
+	Plan          evacuationPlan
+	Position      int
 }
 
 func (a *evacuationAction) stamp() string {
@@ -224,7 +228,7 @@ func (a *evacuationAction) stamp() string {
 			moves = []evacuationMove{a.Plan.moves[a.Position]}
 		}
 	}
-	return setupDigest([]any{nodeRevision, a.Record.Version, a.Record.Moves, a.Record.Attempt, a.Record.Run.Status, a.Record.Run.CordonOwned, moves})
+	return setupDigest([]any{nodeRevision, a.Record.Version, a.Record.Moves, a.Record.Attempt, a.Record.Run.Status, a.Record.Run.CordonOwned, a.SourceRetired, moves})
 }
 
 func (s *Server) prepareEvacuation(ctx context.Context, r *http.Request, h *http.Client, in client.EvacuationRequest) (evacuationAction, error) {
@@ -246,8 +250,18 @@ func (s *Server) prepareEvacuation(ctx context.Context, r *http.Request, h *http
 	if err != nil {
 		// Stopping changes the journal only and remains possible if a host
 		// disappears. The recorded step and cordon ownership stay visible.
-		if in.Action != "stop" || longhornHTTPCode(err) == 403 {
+		code := longhornHTTPCode(err)
+		if in.Action != "stop" || code == http.StatusForbidden || code == http.StatusUnauthorized {
 			return a, err
+		}
+		if q != nil && q.sourceRetired {
+			if err := q.checkPermission("get", "nodes", "", "", in.Node); err != nil {
+				return a, err
+			}
+			if err := evacuationRunVisibility(ctx, q.c); err != nil {
+				return a, err
+			}
+			a.SourceRetired = true
 		}
 	} else {
 		a.Live = q
@@ -275,7 +289,7 @@ func (s *Server) prepareEvacuation(ctx context.Context, r *http.Request, h *http
 			break
 		}
 		if !q.source.Spec.Unschedulable {
-			if err := q.checkWrite("patch", "nodes", "", "", in.Node); err != nil {
+			if err := q.checkPermission("patch", "nodes", "", "", in.Node); err != nil {
 				return a, err
 			}
 		}
@@ -286,10 +300,14 @@ func (s *Server) prepareEvacuation(ctx context.Context, r *http.Request, h *http
 	case "stop":
 		review.Impact = "Pause new moves. A submitted Kubernetes action may still finish. Keep the cordon and all recorded outcomes."
 		review.Eligible = a.Record.Run.Status != "returned"
+		if a.SourceRetired {
+			review.Impact = "Release the maintenance lock for the removed node identity and retain submitted steps for inspection."
+			review.Recovery = "Inspect any submitted moves through their workload controllers. Review the current node as a separate identity."
+		}
 	case "resume":
 		review.Impact = "Reconcile the exact in-flight step and advance at most one next eviction after current disruption, storage and readiness checks."
 		rec := &a.Record
-		if rec.Run.Status == "returned" || rec.PendingReturn || rec.Attempt != nil {
+		if rec.Run.Status == "returned" || rec.SourceRetired || rec.PendingReturn || rec.Attempt != nil {
 			review.Findings = append(review.Findings, rec.Run.Findings...)
 			if len(review.Findings) == 0 {
 				review.Findings = append(review.Findings, evacuationFinding("run-state", "This run cannot advance in its current state.", "Refresh the operation and inspect the pending step."))
@@ -306,6 +324,10 @@ func (s *Server) prepareEvacuation(ctx context.Context, r *http.Request, h *http
 		}
 		if err := q.checkCordon(rec); err != nil {
 			review.Findings = append(review.Findings, evacuationFinding("cordon-changed", "The original cordon state could not be verified.", "Inspect the node and operation before resuming."))
+			break
+		}
+		if f := q.completedFinding(rec); f.Code != "" {
+			review.Findings = append(review.Findings, f)
 			break
 		}
 		a.Plan = q.plan()
@@ -329,7 +351,7 @@ func (s *Server) prepareEvacuation(ctx context.Context, r *http.Request, h *http
 			break
 		}
 		if rec.PendingCordon {
-			if err := q.checkWrite("patch", "nodes", "", "", in.Node); err != nil {
+			if err := q.checkPermission("patch", "nodes", "", "", in.Node); err != nil {
 				return a, err
 			}
 		}
@@ -343,7 +365,7 @@ func (s *Server) prepareEvacuation(ctx context.Context, r *http.Request, h *http
 		if len(review.Findings) > 0 {
 			break
 		}
-		if err := q.checkWrite("patch", "nodes", "", "", in.Node); err != nil {
+		if err := q.checkPermission("patch", "nodes", "", "", in.Node); err != nil {
 			return a, err
 		}
 		review.Eligible = true
@@ -383,7 +405,7 @@ func evacuationRunVisibility(ctx context.Context, c *kube.Clients) error {
 	return nil
 }
 
-func (q *evacuationLive) checkWrite(verb, resource, subresource, ns, name string) error {
+func (q *evacuationLive) checkPermission(verb, resource, subresource, ns, name string) error {
 	allowed, err := q.c.Review(q.ctx, auth.ResourceAttributes{Version: "v1", Verb: verb, Resource: resource, Subresource: subresource, Namespace: ns, Name: name})
 	if err != nil {
 		return diagnosticReadError(err, "Kubernetes could not verify the requested maintenance permission.")
@@ -412,7 +434,7 @@ func (q *evacuationLive) checkEvictions(moves []evacuationMove) error {
 		if seen[m.Step.Namespace] {
 			continue
 		}
-		if err := q.checkWrite("create", "pods", "eviction", m.Step.Namespace, ""); err != nil {
+		if err := q.checkPermission("create", "pods", "eviction", m.Step.Namespace, ""); err != nil {
 			return err
 		}
 		seen[m.Step.Namespace] = true
@@ -523,6 +545,13 @@ func (s *Server) evacuationApply(w http.ResponseWriter, r *http.Request, h *http
 	switch in.Action {
 	case "stop":
 		rec.Run.Status, rec.Run.NextAction = "stopped", "Inspect remaining and submitted steps. Review resume or return to service when ready."
+		if a.SourceRetired {
+			rec.SourceRetired = true
+			rec.Run.CordonOwned, rec.PendingCordon, rec.PendingReturn = false, false, false
+			f := evacuationFinding("source-node-retired", "The original node identity no longer exists.", "Inspect any submitted moves through their workload controllers.")
+			rec.Run.NextAction = f.NextStep
+			rec.Run.Findings = append(rec.Run.Findings, f)
+		}
 	case "return-to-service":
 		rec.PendingReturn = true
 	case "resume":
@@ -665,6 +694,10 @@ func (q *evacuationLive) advance(rec *evacuationRecord, index int, reviewed evac
 		evacuationPause(rec, evacuationFinding("cordon-changed", "The reviewed cordon no longer matches the source.", "Inspect the node and stop or recover the operation."))
 		return q.s.evacuationSave(rec, false)
 	}
+	if f := q.completedFinding(rec); f.Code != "" {
+		evacuationPause(rec, f)
+		return q.s.evacuationSave(rec, false)
+	}
 	plan := q.plan()
 	pos := slices.IndexFunc(plan.moves, func(m evacuationMove) bool { return evacuationSameMove(rec.Moves[index], m) })
 	if !plan.preview.Eligible || pos < 0 || setupDigest(plan.moves[pos]) != setupDigest(reviewed) {
@@ -765,6 +798,10 @@ func (q *evacuationLive) finish(rec *evacuationRecord) {
 			return
 		}
 	}
+	if f := q.completedFinding(rec); f.Code != "" {
+		evacuationPause(rec, f)
+		return
+	}
 	if len(q.source.Status.VolumesAttached) > 0 || len(q.source.Status.VolumesInUse) > 0 {
 		evacuationPause(rec, evacuationFinding("source-storage-pending", "The source node still reports attached or in-use storage.", "Wait for the source kubelet and CSI driver to confirm detachment before taking the worker offline."))
 		return
@@ -775,7 +812,7 @@ func (q *evacuationLive) finish(rec *evacuationRecord) {
 
 func (q *evacuationLive) returnFindings(rec *evacuationRecord) []client.OperationFinding {
 	out := []client.OperationFinding{}
-	if rec.Run.OriginallyCordoned || !rec.ownsCordon(q.source) || externallyManaged(q.source.ObjectMeta) || len(q.source.OwnerReferences) > 0 || rec.PendingCordon {
+	if rec.SourceRetired || rec.Run.OriginallyCordoned || !rec.ownsCordon(q.source) || externallyManaged(q.source.ObjectMeta) || len(q.source.OwnerReferences) > 0 || rec.PendingCordon {
 		return append(out, evacuationFinding("original-cordon", "This run does not own the current cordon on the original node.", "Use the existing scheduling owner to review this node."))
 	}
 	if rec.Attempt != nil || rec.Run.Status != "ready-for-maintenance" && rec.Run.Status != "stopped" && !rec.PendingReturn {
@@ -794,6 +831,15 @@ func (q *evacuationLive) returnFindings(rec *evacuationRecord) []client.Operatio
 			return append(out, evacuationFinding("return-pod-health", "A pod on the returning node has not recovered.", "Check node-local services and workload readiness before uncordoning."))
 		}
 	}
+	if f := q.completedFinding(rec); f.Code != "" {
+		return append(out, f)
+	}
+	return out
+}
+
+// Completion records what was observed at each move. Before another
+// disruption, shutdown or uncordon, prove those same paths still work.
+func (q *evacuationLive) completedFinding(rec *evacuationRecord) client.OperationFinding {
 	for i := range rec.Moves {
 		m := &rec.Moves[i]
 		if m.Step.Status != "completed" {
@@ -801,21 +847,31 @@ func (q *evacuationLive) returnFindings(rec *evacuationRecord) []client.Operatio
 		}
 		p, err := q.api.Pods(m.Step.Namespace).Get(q.ctx, m.Step.Replacement, meta.GetOptions{})
 		if err != nil {
-			return append(out, evacuationReadFinding("return-replacement", "Replacement pod", err))
+			return evacuationReadFinding("completed-replacement", "Previously verified replacement", err)
+		}
+		unready := evacuationFinding("completed-workload-health", "An earlier replacement or application controller changed or has become unavailable.", "Verify the earlier workload and its live owner before continuing.")
+		if !diagnosticIdentity(p, m.Step.Namespace, m.Step.Replacement) || !evacuationReady(p) || p.Spec.NodeName != m.Step.Destination || string(p.UID) != m.ReplacementUID {
+			return unready
 		}
 		owner := q.readOwner(p)
-		if !diagnosticIdentity(p, m.Step.Namespace, m.Step.Replacement) || !evacuationReady(p) || p.Spec.NodeName != m.Step.Destination || string(p.UID) != m.ReplacementUID ||
-			owner.uid != m.Step.ControllerUid || owner.namespaceUID != m.NamespaceUID || owner.lineage != m.Lineage || len(owner.findings) > 0 {
-			return append(out, evacuationFinding("return-workload-health", "An earlier replacement or application controller changed or has not recovered.", "Verify the replacement workload and its live owner before returning the node."))
+		if owner.uid != m.Step.ControllerUid || owner.namespaceUID != m.NamespaceUID || owner.lineage != m.Lineage || owner.generation != m.WorkloadGeneration || len(owner.findings) > 0 {
+			return unready
+		}
+		destination, err := q.api.Nodes().Get(q.ctx, p.Spec.NodeName, meta.GetOptions{})
+		if err != nil {
+			return evacuationReadFinding("completed-node", "Previously verified replacement node", err)
+		}
+		if !diagnosticIdentity(destination, "", p.Spec.NodeName) || string(destination.UID) != m.DestinationUID || destination.Name == q.source.Name || len(evacuationNodeFindings(q.source, destination)) > 0 {
+			return evacuationFinding("completed-node-health", "An earlier replacement's destination changed or became unavailable.", "Verify the destination node identity and readiness before continuing.")
 		}
 		for _, v := range m.Volumes {
 			if f := q.verifyAttachment(m, v, p); f.Code != "" {
-				return append(out, f)
+				return f
 			}
 		}
 		if f := q.endpointFinding(m, p); f.Code != "" {
-			return append(out, f)
+			return f
 		}
 	}
-	return out
+	return client.OperationFinding{}
 }
