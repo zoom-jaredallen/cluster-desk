@@ -4,14 +4,19 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
+	"clusterdesk.local/clusterdesk/api/client"
+	"clusterdesk.local/clusterdesk/internal/gitvm"
 	"clusterdesk.local/clusterdesk/internal/kube"
 	"clusterdesk.local/clusterdesk/internal/state"
 	apps "k8s.io/api/apps/v1"
@@ -23,6 +28,10 @@ import (
 const imageUpdateTestPath = "/api/v1/namespaces/lab/image-updates"
 
 type updateFixture struct {
+	engine    *imageUpdateEngine
+	proposal  *proposalFixture
+	dropPatch bool
+
 	t                                             *testing.T
 	server                                        Server
 	upstream                                      *httptest.Server
@@ -118,7 +127,13 @@ func newUpdateFixture(t *testing.T, names ...string) *updateFixture {
 
 func (f *updateFixture) register() {
 	f.mux = http.NewServeMux()
-	f.server.registerImageUpdates(func(pattern string, _ bool, handler func(http.ResponseWriter, *http.Request, *http.Client) error) {
+	f.engine = newImageUpdateEngine(&f.server)
+	if f.proposal != nil {
+		f.engine.gitConfig = func() (client.GitConnection, gitvm.Git) {
+			return client.GitConnection{Configured: true}, f.proposal.q.git
+		}
+	}
+	f.engine.registerRoutes(func(pattern string, _ bool, handler func(http.ResponseWriter, *http.Request, *http.Client) error) {
 		f.mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
 			if err := handler(w, r, f.upstream.Client()); err != nil {
 				fail(w, err)
@@ -131,6 +146,18 @@ func (f *updateFixture) kubernetes(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	w.Header().Set("Content-Type", "application/json")
+	if f.proposal != nil && r.URL.Path != "/api/v1/namespaces/lab" && r.URL.Path != "/api/v1/nodes" {
+		reply, err := f.proposal.kubernetes(r)
+		if err != nil {
+			f.t.Error(err)
+			w.WriteHeader(500)
+			return
+		}
+		defer reply.Body.Close()
+		w.WriteHeader(reply.StatusCode)
+		_, _ = io.Copy(w, reply.Body)
+		return
+	}
 	out := func(v any) {
 		if err := json.NewEncoder(w).Encode(v); err != nil {
 			f.t.Error(err)
@@ -246,8 +273,25 @@ func (f *updateFixture) kubernetes(w http.ResponseWriter, r *http.Request) {
 				next.Status.ReadyReplicas = 0
 				next.Status.Conditions = []apps.DeploymentCondition{{Type: apps.DeploymentProgressing, Status: core.ConditionFalse, Reason: "ProgressDeadlineExceeded"}}
 			}
+			fieldManager := r.URL.Query().Get("fieldManager")
+			if fieldManager != "" {
+				next.ManagedFields = []meta.ManagedFieldsEntry{{
+					Manager: fieldManager, Operation: meta.ManagedFieldsOperationUpdate, APIVersion: "apps/v1", FieldsType: "FieldsV1",
+					FieldsV1: meta.NewFieldsV1(`{"f:spec":{"f:template":{"f:spec":{"f:containers":{"k:{\"name\":\"main\"}":{"f:image":{}}}}}}}`),
+				}}
+			}
 			f.deps[name] = next
 			f.writes++
+			if f.dropPatch {
+				f.dropPatch = false
+				connection, _, err := http.NewResponseController(w).Hijack()
+				if err != nil {
+					f.t.Error(err)
+					return
+				}
+				connection.Close()
+				return
+			}
 		}
 		out(next)
 	}
@@ -314,6 +358,27 @@ func (f *updateFixture) confirm(action, id string, names ...string) map[string]a
 }
 
 func TestImageCandidateOrder(t *testing.T) {
+	t.Run("M7-F15-A policy ordering", func(t *testing.T) {
+		tags := []string{"opaque-99", "1.7.9", "1.7.10", "v1.8.2", "1.9.0-rc.1", "2.0.0"}
+		for _, tc := range []struct {
+			name  string
+			input candidateInput
+			want  string
+		}{
+			{"pinned", candidateInput{policy: "pinned", current: "1.7.9", tags: tags}, "1.7.9"},
+			{"minor", candidateInput{policy: "minor", current: "1.7.9", tags: tags}, "v1.8.2"},
+			{"prerelease", candidateInput{policy: "minor", current: "1.7.9", tags: tags, prerelease: true}, "1.9.0-rc.1"},
+			{"opaque", candidateInput{policy: "minor", current: "opaque-1", tags: tags}, "opaque-1"},
+			{"explicit", candidateInput{policy: "explicit", current: "1.7.9", tags: tags, explicit: "opaque-99"}, "opaque-99"},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				if got := selectCandidate(tc.input).reference; got != tc.want {
+					t.Fatalf("selected %q, want %q", got, tc.want)
+				}
+			})
+		}
+	})
+
 	t.Run("M7-F15-A", func(t *testing.T) {
 		f := newUpdateFixture(t, "first")
 		out := f.call("POST", "/check", map[string]any{"targets": updateTargets("first")}, 200)
@@ -383,6 +448,7 @@ func TestImageUpdateReverse(t *testing.T) {
 		f.call("POST", "/apply", f.confirm("update", "", "first"), 200)
 		f.deps["first"].Spec.Template.Spec.Containers[1].Image = "example.org/sidecar:2"
 		f.deps["first"].ResourceVersion = "3"
+		f.deps["first"].Generation = 3
 		out := f.call("POST", "/apply", f.confirm("reverse", "request-update"), 200)
 		dep := f.deps["first"]
 		if out.Phase != "completed" || f.writes != 2 || dep.Spec.Template.Spec.Containers[0].Image != f.registryHost+"/team/notes@"+registryHash(f.oldDoc) ||
@@ -390,4 +456,130 @@ func TestImageUpdateReverse(t *testing.T) {
 			t.Fatalf("%+v writes=%d", out, f.writes)
 		}
 	})
+}
+
+func TestImageUpdateGitDelivery(t *testing.T) {
+	t.Setenv("CLUSTERDESK_GIT_WORKLOAD_DIRECTORY", "apps")
+	f := newUpdateFixture(t)
+	git := newProposalFixture(t)
+	f.proposal = git
+	git.old = f.registryHost + "/team/notes:1.7.9@" + registryHash(f.oldDoc)
+	git.next = f.registryHost + "/team/notes:1.7.10@" + registryHash(f.newDoc)
+	git.document, git.image = proposalYAML(git.old), git.old
+	git.readyImage(git.old)
+	f.register()
+	targets := []map[string]string{{"name": "notes", "uid": git.uid, "container": "web", "profile": "lab", "policy": "patch"}}
+	in := map[string]any{"targets": targets}
+	review := f.call("POST", "/review", in, 200)
+	if review.Phase != "reviewed" || git.pulls != 0 || git.commits != 0 {
+		t.Fatalf("review wrote to Git: %+v", review)
+	}
+	in["reviewId"], in["confirmation"], in["requestId"] = review.ReviewId, review.Confirmation, "git-update"
+	draft := f.call("POST", "/apply", in, 200)
+	if len(draft.Items) != 1 || draft.Items[0].State != "waiting-for-git" || git.pulls != 1 || git.commits != 1 || git.patch != proposalYAML(git.next) {
+		t.Fatalf("expected exact draft: %+v", draft)
+	}
+	git.pr, git.head = "MERGED", git.merge
+	if merged := f.call("GET", "/operations/git-update", nil, 200); merged.Phase != "running" || merged.Items[0].State != "waiting-for-git" {
+		t.Fatalf("merge was reported ready before Flux: %+v", merged)
+	}
+	git.applied, git.document, git.image = git.merge, git.patch, git.next
+	git.readyImage(git.next)
+	if observed := f.call("GET", "/operations/git-update", nil, 200); observed.Phase != "completed" || observed.Items[0].State != "verified" {
+		t.Fatalf("verified reconciliation was not reflected: %+v", observed)
+	}
+	if git.pulls != 1 || f.writes != 0 {
+		t.Fatal("opened a duplicate proposal or patched Kubernetes")
+	}
+}
+
+func (f *proposalFixture) readyImage(image string) {
+	f.pods = []object{{
+		"metadata": object{"name": "pod", "namespace": "lab", "uid": "pod", "resourceVersion": "1", "labels": object{"app": "notes"},
+			"ownerReferences": []object{{"apiVersion": "apps/v1", "kind": "ReplicaSet", "name": "rs", "uid": "rs", "controller": true}}},
+		"spec": object{"containers": []object{{"name": "web", "image": image}}},
+		"status": object{"phase": "Running", "conditions": []object{{"type": "Ready", "status": "True"}},
+			"containerStatuses": []object{{"name": "web", "imageID": image, "ready": true}}},
+	}}
+}
+
+func TestImageUpdateBoundaries(t *testing.T) {
+	t.Run("M7-F15-A review expires", func(t *testing.T) {
+		f := newUpdateFixture(t, "first")
+		in := f.confirm("update", "", "first")
+		id := in["reviewId"].(string)
+		review := f.engine.reviews[id]
+		review.expires = time.Now().Add(-time.Second)
+		f.engine.reviews[id] = review
+		f.call("POST", "/apply", in, 409)
+		if f.writes != 0 {
+			t.Fatal("expired review wrote to Kubernetes")
+		}
+	})
+	t.Run("M7-F15-C live UID replaced", func(t *testing.T) {
+		f := newUpdateFixture(t, "first")
+		in := f.confirm("update", "", "first")
+		f.deps["first"].UID = "replacement"
+		f.call("POST", "/apply", in, 409)
+		if f.writes != 0 {
+			t.Fatal("replacement Deployment was changed")
+		}
+	})
+	t.Run("M7-F15-C forbidden inventory", func(t *testing.T) {
+		f := newUpdateFixture(t, "first")
+		f.server.Mode = "managed"
+		f.server.Managed = &Managed{namespaces: []string{"other"}}
+		f.call("GET", "", nil, 403)
+		f.call("POST", "/check", map[string]any{"targets": updateTargets("first")}, 403)
+		if f.manifestReads != 0 {
+			t.Fatal("out of scope check reached the registry")
+		}
+	})
+	t.Run("M7-F15-C lost patch reply", func(t *testing.T) {
+		f := newUpdateFixture(t, "first")
+		f.dropPatch = true
+		in := f.confirm("update", "", "first")
+		out := f.call("POST", "/apply", in, 200)
+		if out.Phase != "completed" || f.writes != 1 {
+			t.Fatalf("did not verify interrupted attempt: %+v", out)
+		}
+		f.register()
+		f.call("POST", "/apply", in, 200)
+		if f.writes != 1 {
+			t.Fatal("duplicate image patch after re-registering server")
+		}
+	})
+	t.Run("M7-F15-D admission rewrites image", func(t *testing.T) {
+		f := newUpdateFixture(t, "first")
+		f.rewriteName = "first"
+		out := f.call("POST", "/review", map[string]any{"targets": updateTargets("first")}, 200)
+		if out.Phase != "blocked" || out.ReviewId != "" || f.writes != 0 {
+			t.Fatalf("mutated dry-run received review: %+v", out)
+		}
+	})
+}
+
+func TestImageUpdateInventory(t *testing.T) {
+	f := newUpdateFixture(t, "first")
+	got := f.call("GET", "", nil, 200)
+	if got.Phase != "inventory" || len(got.Items) != 2 || f.manifestReads != 0 {
+		t.Fatalf("unexpected inventory: %+v", got)
+	}
+	f.call("GET", "?continue="+url.QueryEscape("invalid.cursor"), nil, 400)
+}
+
+func TestImageUpdateTimeline(t *testing.T) {
+	f := newUpdateFixture(t, "first")
+	f.call("POST", "/apply", f.confirm("update", "", "first"), 200)
+	request := httptest.NewRequest("GET", "/timeline", nil)
+	clients := kube.NewClients(f.upstream.URL, f.upstream.Client())
+	report := client.WorkloadTimeline{Target: client.TimelineReference{Namespace: "lab", Name: "first", UID: "uid-first", Kind: "Deployment"}}
+	rows, coverage := f.server.timelineImageUpdateHistory(request, clients, report, time.Now().Add(-time.Hour))
+	if len(rows) != 1 || rows[0].State != "healthy" || len(rows[0].Changes) != 1 || rows[0].Changes[0].Before != f.registryHost+"/team/notes:1.7.9@"+registryHash(f.oldDoc) {
+		t.Fatalf("timeline = %+v (%+v)", rows, coverage)
+	}
+	report.Target.UID = "replacement"
+	if rows, _ := f.server.timelineImageUpdateHistory(request, clients, report, time.Now().Add(-time.Hour)); len(rows) != 0 {
+		t.Fatalf("timeline used receipts from deleted UID: %+v", rows)
+	}
 }

@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/url"
 	"os"
 	"slices"
 	"strconv"
@@ -15,6 +16,7 @@ import (
 	"time"
 
 	"clusterdesk.local/clusterdesk/api/client"
+	"clusterdesk.local/clusterdesk/internal/gitvm"
 	"clusterdesk.local/clusterdesk/internal/kube"
 	"clusterdesk.local/clusterdesk/internal/state"
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -27,11 +29,12 @@ const imageUpdatePrefix = "image-update/"
 const imageUpdateRetain = 30 * 24 * time.Hour
 
 type imageUpdateEngine struct {
-	server  *Server
-	db      state.Store
-	mu      sync.Mutex
-	reviews map[string]imageUpdateReview
-	active  map[string]struct{}
+	server    *Server
+	gitConfig func() (client.GitConnection, gitvm.Git)
+	db        state.Store
+	mu        sync.Mutex
+	reviews   map[string]imageUpdateReview
+	active    map[string]struct{}
 }
 
 type imageUpdateSession struct {
@@ -52,15 +55,16 @@ type imageUpdateReview struct {
 }
 
 type imageUpdateStep struct {
-	Item                           client.ImageCandidate
-	BeforeGeneration, Admitted     int64
-	ProtectionGeneration           int64
-	ExpectedSpec                   string
-	Reference, RouteUID            string
-	Children                       []string
-	GitRequest, GitReview, GitLink string
-	Manager                        string
-	Attempted                      bool
+	Item                       client.ImageCandidate
+	BeforeGeneration, Admitted int64
+	ProtectionGeneration       int64
+	ExpectedSpec               string
+	Reference, RouteUID        string
+	Children                   []string
+	GitRequest, GitReview      string
+	Manager                    string
+	Attempted                  bool
+	ObservedAt                 time.Time
 }
 
 type imageUpdateRecord struct {
@@ -71,10 +75,18 @@ type imageUpdateRecord struct {
 }
 
 func (s *Server) registerImageUpdates(route func(string, bool, func(http.ResponseWriter, *http.Request, *http.Client) error)) {
-	e := &imageUpdateEngine{server: s, reviews: make(map[string]imageUpdateReview), active: make(map[string]struct{})}
+	newImageUpdateEngine(s).registerRoutes(route)
+}
+
+func newImageUpdateEngine(s *Server) *imageUpdateEngine {
+	e := &imageUpdateEngine{server: s, reviews: make(map[string]imageUpdateReview), active: make(map[string]struct{}), gitConfig: gitConfig}
 	if s.Desk != nil {
 		e.db = s.Desk.db
 	}
+	return e
+}
+
+func (e *imageUpdateEngine) registerRoutes(route func(string, bool, func(http.ResponseWriter, *http.Request, *http.Client) error)) {
 	for _, name := range []string{"inventory", "status", "check", "review", "apply"} {
 		pattern := "POST " + imageUpdatesPath + "/" + name
 		switch name {
@@ -148,7 +160,7 @@ func (e *imageUpdateEngine) handle(w http.ResponseWriter, r *http.Request, h *ht
 		}
 	}
 	q.namespaceID = string(n.UID)
-	q.scope = sgDigest([]string{s.Cluster.Base, s.ClusterName, s.Mode, s.principal(r).actor, s.principal(r).role, ns, q.namespaceID})
+	q.scope = s.imageUpdateScope(r, ns, q.namespaceID)
 
 	var out client.ImageUpdateReport
 	switch action {
@@ -238,7 +250,10 @@ func (q *imageUpdateSession) report(phase string) client.ImageUpdateReport {
 
 func (q *imageUpdateSession) inventory() (client.ImageUpdateReport, error) {
 	out := q.report("inventory")
-	params := q.r.URL.Query()
+	params, err := url.ParseQuery(q.r.URL.RawQuery)
+	if err != nil {
+		return out, kube.E(400, "Invalid inventory query options.")
+	}
 	for k, values := range params {
 		if k != "continue" || len(values) != 1 {
 			return out, kube.E(400, "Unexpected inventory query options.")

@@ -443,29 +443,32 @@ func (q *imageCandidateChecks) decide(dep *apps.Deployment, target client.ImageT
 }
 
 func (q *imageCandidateChecks) currentImage(ctx context.Context, source imageSource, ref updateImageReference, dep *apps.Deployment, row *client.ImageCandidate) {
+	key := row.Target.UID + "/" + row.Target.Container
+	live, err := q.runtimes.load(key, func() ([]string, error) {
+		return q.runtimeDigests(dep, row.Target.Container, row.Component.Image)
+	})
+	if err != nil || len(live) == 0 {
+		return
+	}
 	previous := ref.digest
 	if previous == "" {
 		previous = ref.tag
 	}
 	evidence, err := q.registryManifest(ctx, source, row.Target.Profile, ref.repository, previous)
-	if err != nil {
-		// A missing previous digest must stay unavailable for recovery.
-		return
-	}
-	{
-		key := row.Target.UID + "/" + row.Target.Container
-		live, err := q.runtimes.load(key, func() ([]string, error) {
-			return q.runtimeDigests(dep, row.Target.Container, row.Component.Image)
-		})
-		if err != nil || len(live) == 0 {
+	matches := err == nil && !slices.ContainsFunc(live, func(digest string) bool { return !evidence.matchesRuntime(digest) })
+	if !matches {
+		// For a mutable tag, an image ID shared by all current Pods may
+		// still name an immutable manifest in the approved repository.
+		// Distinct child IDs cannot identify their original index.
+		if ref.digest != "" || slices.ContainsFunc(live, func(digest string) bool { return digest != live[0] }) {
 			return
 		}
-		if slices.ContainsFunc(live, func(digest string) bool { return !evidence.matchesRuntime(digest) }) {
+		evidence, err = q.registryManifest(ctx, source, row.Target.Profile, ref.repository, live[0])
+		if err != nil {
 			return
 		}
-		row.CurrentDigest, row.Component.Digest = evidence.digest, evidence.digest
 	}
-	row.RecoveryDigest = evidence.digest
+	row.CurrentDigest, row.Component.Digest, row.RecoveryDigest = evidence.digest, evidence.digest, evidence.digest
 }
 
 // Use at most four simultaneous candidate resolutions. Each row projects its

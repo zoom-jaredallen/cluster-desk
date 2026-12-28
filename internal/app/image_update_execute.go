@@ -100,7 +100,8 @@ func (q *imageUpdateSession) planUpdate(in client.ImageUpdateRequest) (imageUpda
 				// default reversal includes only observed admissions.
 				continue
 			}
-			if checkErr != nil || old.Admitted == 0 || dep.Generation != old.Admitted ||
+			if checkErr != nil || old.Admitted == 0 ||
+				dep.Generation != old.Admitted && !imageUpdateOwnsField(dep, old) ||
 				(proposalLive{dep: dep}).image(t.Container) != old.Item.CandidateImage {
 				blockImageUpdate(&old.Item, "The admitted image or workload generation changed. Inspect the current owner and rollout.")
 				rec.Steps = append(rec.Steps, old)
@@ -179,7 +180,7 @@ func (q *imageUpdateSession) prepareUpdate(row imageCheckedCandidate, protectedG
 			blockImageUpdate(item, imageUpdateReadMessage(err))
 			return step
 		}
-		step.GitRequest, step.GitReview, step.GitLink = out.RequestId, out.ReviewId, out.SourceUrl
+		step.GitRequest, step.GitReview = out.RequestId, out.ReviewId
 		item.Link = out.SourceUrl
 	default:
 		blockImageUpdate(item, "Use the workload's owning release or controller to change its image.")
@@ -203,7 +204,7 @@ func (q *imageUpdateSession) updateProposal() (proposalSession, error) {
 	if !q.server.gitAdmin(q.r) {
 		return proposalSession{}, kube.E(403, "Git proposals require repository and cluster administrator authority.")
 	}
-	cfg, git := gitConfig()
+	cfg, git := q.gitConfig()
 	root := os.Getenv("CLUSTERDESK_GIT_WORKLOAD_DIRECTORY")
 	if !cfg.Configured || !gitvm.SafePath(root) && root != "." {
 		return proposalSession{}, kube.E(409, "Configure Git proposals for the owning Flux repository and workload directory.")
@@ -389,6 +390,7 @@ func (q *imageUpdateSession) executeUpdate(rec *imageUpdateRecord, expires time.
 			return q.save(rec)
 		}
 		step.Attempted, step.Manager, step.Item.State = true, "clusterdesk-image-"+sgDigest([]string{q.scope, rec.ID})[:32], "rolling-out"
+		step.ObservedAt = time.Now().UTC()
 		if err := q.save(rec); err != nil {
 			return err
 		}
@@ -421,6 +423,28 @@ func (q *imageUpdateSession) executeUpdate(rec *imageUpdateRecord, expires time.
 	}
 	rec.Terminal = true
 	return q.save(rec)
+}
+
+// Indexed list field ownership is keyed by container name in the pinned
+// Kubernetes managed-fields schema, even though JSON Patch uses positions.
+func imageUpdateOwnsField(dep *apps.Deployment, step imageUpdateStep) bool {
+	if step.Manager == "" || step.Item.Owner != "standalone" {
+		return false
+	}
+	containerKey := `k:{"name":"` + step.Item.Target.Container + `"}`
+	for _, field := range dep.ManagedFields {
+		if field.Manager != step.Manager || field.Subresource != "" || field.Operation != meta.ManagedFieldsOperationUpdate ||
+			field.APIVersion != "apps/v1" || field.FieldsType != "FieldsV1" || field.FieldsV1 == nil {
+			continue
+		}
+		var paths map[string]any
+		if err := json.Unmarshal(field.FieldsV1.GetRawBytes(), &paths); err != nil {
+			return false
+		}
+		_, present, err := u.NestedFieldNoCopy(paths, "f:spec", "f:template", "f:spec", "f:containers", containerKey, "f:image")
+		return err == nil && present
+	}
+	return false
 }
 
 func (q *imageUpdateSession) observeUpdate(step *imageUpdateStep) {
