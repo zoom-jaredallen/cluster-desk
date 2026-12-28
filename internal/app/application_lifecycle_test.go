@@ -16,6 +16,7 @@ import (
 
 	"clusterdesk.local/clusterdesk/api/client"
 	"clusterdesk.local/clusterdesk/internal/kube"
+	"clusterdesk.local/clusterdesk/internal/state"
 	apps "k8s.io/api/apps/v1"
 	core "k8s.io/api/core/v1"
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -148,5 +149,46 @@ func TestImageUpdateReaderCost(t *testing.T) {
 	}
 	if size() != before {
 		t.Error("journal grew on read")
+	}
+}
+
+// An image operation must leave the owning stack usable without accepting
+// a replacement deployment or an arbitrary edit to its template.
+func TestImageUpdateStackReceipt(t *testing.T) {
+	f := newUpdateFixture(t, "web")
+	dep := f.deps["web"]
+	dep.Labels = map[string]string{stackNameKey: "notes", stackComponentKey: "web"}
+	dep.Annotations = map[string]string{stackOwnerKey: "stack-owner", stackOperationKey: "create-web"}
+	current := dep.Spec.Template.Spec.Containers[0].Image
+	cluster := sgDigest([]string{f.server.Cluster.Base, "", "local", "lab", "ns-uid"})
+	key := stackJournal + cluster + "/" + sgDigest([]string{"local", ""}) + "/create"
+	head := stackHeads + cluster + "/notes"
+	draft := stackDraft{Version: 1, Name: "notes", Namespace: "lab", Components: []client.ComponentSpec{{Id: "web", Name: "web", Image: current, Container: "main", Deployment: &client.ImageDeploymentDraftV1{Image: current}}}}
+	run := stackRun{ID: "create", Owner: "stack-owner", NamespaceUID: "ns-uid", Draft: draft, Action: "create", Phase: "complete", Steps: []stackStep{{StackStep: client.StackStep{Kind: "Deployment", Name: "web", ComponentId: "web", UID: string(dep.UID)}, Marker: "create-web", Submitted: true}}}
+	db := f.server.Desk.db
+	err := db.Update(func(tx state.Tx) error {
+		if err := putRecord(tx, state.Meta, key, run); err != nil {
+			return err
+		}
+		return tx.Put(state.Meta, head, []byte(key))
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := f.confirm("update", "", "web")
+	f.call("POST", "/apply", in, 200)
+	dep = f.deps["web"]
+	var saved stackRun
+	if err := db.View(func(tx state.Tx) error { return json.Unmarshal(tx.Get(state.Meta, key), &saved) }); err != nil {
+		t.Fatal(err)
+	}
+	want := f.registryHost + "/team/notes@" + registryHash(f.newDoc)
+	if saved.Draft.Components[0].Deployment.Image != want || saved.Draft.Components[0].Image != want || dep.Spec.Template.Spec.Containers[0].Image != want {
+		t.Fatal("stack and admitted deployment must agree on the updated digest")
+	}
+	dep.Annotations[stackOperationKey] = "other-creator"
+	out := f.call("POST", "/review", map[string]any{"action": "reverse", "operationId": "request-update"}, 200)
+	if out.Phase != "blocked" {
+		t.Error("replacement stack marker allowed reverse review")
 	}
 }

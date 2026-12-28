@@ -55,6 +55,7 @@ type imageUpdateReview struct {
 }
 
 type imageUpdateStep struct {
+	Stack                      *stackImageBinding
 	Item                       client.ImageCandidate
 	BeforeGeneration, Admitted int64
 	ProtectionGeneration       int64
@@ -458,6 +459,16 @@ func (q *imageUpdateSession) save(rec *imageUpdateRecord) error {
 		var current imageUpdateRecord
 		if b := tx.Get(state.Meta, q.key(rec.ID)); b == nil || json.Unmarshal(b, &current) != nil || current.Review != rec.Review || current.Successor != "" {
 			return imageUpdateConflict()
+		}
+		if len(current.Steps) != len(rec.Steps) {
+			return imageUpdateConflict()
+		}
+		for i, step := range rec.Steps {
+			if step.Admitted != 0 && current.Steps[i].Admitted == 0 {
+				if err := step.syncStackImage(tx, true); err != nil {
+					return err
+				}
+			}
 		}
 		return putRecord(tx, state.Meta, q.key(rec.ID), rec)
 	})

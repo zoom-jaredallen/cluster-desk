@@ -286,7 +286,7 @@ func (s *Server) Handler() http.Handler {
 	s.registerResourceAdvice(operations)
 	s.registerEvacuations(operations)
 	s.registerRouteDiagnosis(operations)
-	s.registerWorkloadTimeline(operations, s.timelineConfigRestartHistory)
+	s.registerWorkloadTimeline(operations, s.timelineConfigRestartHistory, s.timelineImageUpdateHistory)
 	s.registerIncidentInbox(operations)
 	s.registerAlertDelivery(operations)
 	s.registerLimits(operations)

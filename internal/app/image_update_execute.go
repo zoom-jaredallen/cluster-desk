@@ -15,6 +15,7 @@ import (
 	core "k8s.io/api/core/v1"
 	equality "k8s.io/apimachinery/pkg/api/equality"
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
+	u "k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 
 	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/types"
@@ -135,6 +136,10 @@ func (q *imageUpdateSession) prepareUpdate(row imageCheckedCandidate, protectedG
 		return step
 	}
 	d := row.dep
+	if err := q.bindStackImage(d, &step); err != nil {
+		blockImageUpdate(item, "Reopen the owning stack and verify its component identity before changing this image.")
+		return step
+	}
 	step.BeforeGeneration = d.Generation
 	if d.Generation < 1 || d.Spec.Paused || d.Spec.Replicas != nil && *d.Spec.Replicas < 1 {
 		blockImageUpdate(item, "Resume the active Deployment and keep at least one replica to verify the image.")
@@ -318,6 +323,9 @@ func (q *imageUpdateSession) validateUpdateStep(checks *imageCandidateChecks, st
 	dep, err := q.imageDeployment(item.Target)
 	if err != nil {
 		return nil, err
+	}
+	if step.Stack != nil && (dep.Labels[stackNameKey] == "" || q.bindStackImage(dep, &step) != nil) {
+		return nil, imageUpdateConflict()
 	}
 	fresh := checks.decide(dep, item.Target, item.Change == "restore")
 	if fresh.item.State != "available" || fresh.item.Component.ResourceVersion != item.Component.ResourceVersion ||

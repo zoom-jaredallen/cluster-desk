@@ -413,6 +413,10 @@ func (q *imageCandidateChecks) decide(dep *apps.Deployment, target client.ImageT
 	if !imageDigestPattern.MatchString(chosen.reference) && !restoring {
 		result.CandidateTag, tagSuffix = chosen.reference, ":"+chosen.reference
 	}
+	// Stack drafts use the same repository@digest format as guided deployments.
+	if dep.Labels[stackNameKey] != "" {
+		tagSuffix = ""
+	}
 	prefix := strings.Split(strings.Split(out.Component.Image, "@")[0], "/")
 	last := len(prefix) - 1
 	prefix[last], _, _ = strings.Cut(prefix[last], ":")
