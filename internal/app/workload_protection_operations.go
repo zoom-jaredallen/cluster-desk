@@ -1090,7 +1090,23 @@ func (rec *protectionRecord) observePrivate(ctx context.Context, k *kube.Clients
 		rec.finish("failed", "The verified fresh claim changed after startup.")
 		return
 	}
-	if err := rec.checkIsolation(ctx, k, d); err != nil {
+	labels := d.Spec.Template.Labels
+	var podUID, readyDetail string
+	if configDeploymentReady(d) {
+		status, detail, pod := observePrivatePod(ctx, k, d)
+		switch status {
+		case "failed":
+			rec.finish(status, detail)
+			return
+		case "running":
+			rec.State, rec.Detail = status, detail
+			return
+		}
+		// A controller adds labels such as pod-template-hash. Isolation must be
+		// evaluated against the live Pod labels, including those absent at review.
+		labels, podUID, readyDetail = pod.Labels, string(pod.UID), detail
+	}
+	if err := rec.checkIsolation(ctx, k, d.Namespace, labels); err != nil {
 		rec.Detail = "Application isolation cannot be confirmed. Check the rehearsal namespace before relying on this run."
 		return
 	}
@@ -1104,14 +1120,9 @@ func (rec *protectionRecord) observePrivate(ctx context.Context, k *kube.Clients
 		rec.Detail = "The private NetworkPolicy cannot be confirmed."
 		return
 	}
-	if configDeploymentReady(d) {
-		state, detail, podUID := observePrivatePod(ctx, k, d)
-		if state == "running" {
-			rec.State, rec.Detail = state, detail
-		} else {
-			rec.RehearsalPodUID = podUID
-			rec.finish(state, detail)
-		}
+	if podUID != "" {
+		rec.RehearsalPodUID = podUID
+		rec.finish("complete", readyDetail)
 		return
 	}
 	if d.Status.ObservedGeneration >= d.Generation {

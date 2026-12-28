@@ -145,8 +145,7 @@ func (rec protectionRecord) configName(name string) string {
 // A namespace operator explicitly designates a rehearsal namespace and is
 // responsible for enforcing NetworkPolicy there. Reject an existing policy or
 // Service that could allow connectivity for the exact new Pod selector.
-func (rec protectionRecord) checkIsolation(ctx context.Context, k *kube.Clients, d *apps.Deployment) error {
-	ns := d.Namespace
+func (rec protectionRecord) checkIsolation(ctx context.Context, k *kube.Clients, ns string, podLabels map[string]string) error {
 	c, err := k.CoreV1()
 	if err != nil {
 		return err
@@ -173,7 +172,7 @@ func (rec protectionRecord) checkIsolation(ctx context.Context, k *kube.Clients,
 	if pol.Continue != "" || svcs.Continue != "" {
 		return kube.E(409, "Cannot confirm isolation in a namespace with more than 100 policies or Services.")
 	}
-	set := labels.Set(d.Spec.Template.Labels)
+	set := labels.Set(podLabels)
 	for _, v := range pol.Items {
 		selector, err := meta.LabelSelectorAsSelector(&v.Spec.PodSelector)
 		if err != nil || selector.Matches(set) && (len(v.Spec.Ingress) > 0 || len(v.Spec.Egress) > 0) {
@@ -252,7 +251,7 @@ func (rec *protectionRecord) startPrivate(ctx context.Context, k *kube.Clients, 
 	if d == nil {
 		return kube.E(409, "The archived manifest cannot start the supported private application profile.")
 	}
-	if err := rec.checkIsolation(ctx, k, d); err != nil {
+	if err := rec.checkIsolation(ctx, k, d.Namespace, d.Spec.Template.Labels); err != nil {
 		return err
 	}
 	appsClient, err := k.AppsV1()
@@ -383,59 +382,59 @@ func protectionProbeMatches(a, b *core.Probe) bool {
 
 // Deployment status can lag the live Pod and does not attest to Pod admission.
 // Observe the single matching Pod and its ReplicaSet before recording recovery.
-func observePrivatePod(ctx context.Context, k *kube.Clients, d *apps.Deployment) (state, detail, podUID string) {
+func observePrivatePod(ctx context.Context, k *kube.Clients, d *apps.Deployment) (string, string, *core.Pod) {
 	selector, err := meta.LabelSelectorAsSelector(d.Spec.Selector)
 	if err != nil || selector.Empty() {
-		return "failed", "The private Deployment selector changed.", ""
+		return "failed", "The private Deployment selector changed.", nil
 	}
 	c, err := k.CoreV1()
 	if err != nil {
-		return "running", "The private application Pod cannot be inspected.", ""
+		return "running", "The private application Pod cannot be inspected.", nil
 	}
 	pods, err := c.Pods(d.Namespace).List(ctx, meta.ListOptions{LabelSelector: selector.String(), Limit: 2})
 	if err != nil || pods.Continue != "" {
-		return "running", "The private application Pod cannot be confirmed. Check Pod access and matching Pods.", ""
+		return "running", "The private application Pod cannot be confirmed. Check Pod access and matching Pods.", nil
 	}
 	if len(pods.Items) != 1 {
-		return "running", "Waiting for exactly one private application Pod.", ""
+		return "running", "Waiting for exactly one private application Pod.", nil
 	}
 	pod := &pods.Items[0]
 	owner := meta.GetControllerOf(pod)
 	if !rolloutIdentity(pod, d.Namespace, "") || pod.DeletionTimestamp != nil || owner == nil || owner.Kind != "ReplicaSet" || owner.APIVersion != apps.SchemeGroupVersion.String() || !kube.Name(owner.Name) || owner.UID == "" {
-		return "failed", "The private Pod identity or ReplicaSet controller could not be verified.", ""
+		return "failed", "The private Pod identity or ReplicaSet controller could not be verified.", nil
 	}
 	match := maps.Clone(d.Spec.Template.Labels)
 	hash := pod.Labels[apps.DefaultDeploymentUniqueLabelKey]
 	if match == nil || !kube.Label(hash) {
-		return "failed", "The private Pod's rollout labels changed.", ""
+		return "failed", "The private Pod's rollout labels changed.", nil
 	}
 	match[apps.DefaultDeploymentUniqueLabelKey] = hash
 	if !maps.Equal(pod.Labels, match) || !protectionPrivatePodMatches(d.Spec.Template.Spec, pod.Spec) {
-		return "failed", "The admitted private Pod differs from the reviewed execution profile or HTTP readiness probe.", ""
+		return "failed", "The admitted private Pod differs from the reviewed execution profile or HTTP readiness probe.", nil
 	}
 	a, err := k.AppsV1()
 	if err != nil {
-		return "running", "The private ReplicaSet cannot be inspected.", ""
+		return "running", "The private ReplicaSet cannot be inspected.", nil
 	}
 	rs, err := a.ReplicaSets(d.Namespace).Get(ctx, owner.Name, meta.GetOptions{})
 	if err != nil {
-		return "running", "The private ReplicaSet cannot be confirmed. Check ReplicaSet access.", ""
+		return "running", "The private ReplicaSet cannot be confirmed. Check ReplicaSet access.", nil
 	}
 	parent := meta.GetControllerOf(rs)
 	if !rolloutIdentity(rs, d.Namespace, owner.Name) || rs.UID != owner.UID || rs.DeletionTimestamp != nil || parent == nil ||
 		parent.Kind != "Deployment" || parent.APIVersion != apps.SchemeGroupVersion.String() || parent.Name != d.Name || parent.UID != d.UID ||
 		rs.Spec.Selector == nil || len(rs.Spec.Selector.MatchExpressions) != 0 || !maps.Equal(rs.Spec.Selector.MatchLabels, match) ||
 		!maps.Equal(rs.Spec.Template.Labels, match) || rs.Spec.Template.Spec.NodeName != "" || !protectionPrivatePodMatches(d.Spec.Template.Spec, rs.Spec.Template.Spec) {
-		return "failed", "The private Pod's ReplicaSet no longer matches the reviewed Deployment and selector.", ""
+		return "failed", "The private Pod's ReplicaSet no longer matches the reviewed Deployment and selector.", nil
 	}
 	ready := slices.ContainsFunc(pod.Status.Conditions, func(c core.PodCondition) bool { return c.Type == core.PodReady && c.Status == core.ConditionTrue })
 	if pod.Status.Phase == core.PodRunning && pod.Spec.NodeName != "" && ready && len(pod.Status.ContainerStatuses) == 1 {
 		container := pod.Status.ContainerStatuses[0]
 		if container.Name == pod.Spec.Containers[0].Name && container.Ready && container.State.Running != nil {
-			return "complete", "Fresh bytes verified and the private application's HTTP readiness check passed.", string(pod.UID)
+			return "complete", "Fresh bytes verified and the private application's HTTP readiness check passed.", pod
 		}
 	}
-	return "running", "Waiting for the private Pod to pass the reviewed HTTP readiness probe.", ""
+	return "running", "Waiting for the private Pod to pass the reviewed HTTP readiness probe.", nil
 }
 
 func protectionVolumeMatches(want, got core.Volume) bool {

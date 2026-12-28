@@ -338,6 +338,8 @@ func TestRestoreFreshTargetsReadinessReceipt(t *testing.T) {
 		state       string
 		alter       func(*core.Pod, *apps.ReplicaSet)
 		denyPodList bool
+		hashService bool
+		hashPolicy  bool
 	}{
 		{name: "F13-B bytes with application still pending", status: apps.DeploymentStatus{ObservedGeneration: 1, Replicas: 1, UpdatedReplicas: 1}, state: "running"},
 		{name: "F13-B valid bytes with failed startup", status: apps.DeploymentStatus{ObservedGeneration: 1, Conditions: []apps.DeploymentCondition{{Type: apps.DeploymentProgressing, Status: core.ConditionFalse, Reason: "ProgressDeadlineExceeded"}}}, state: "failed"},
@@ -352,6 +354,8 @@ func TestRestoreFreshTargetsReadinessReceipt(t *testing.T) {
 		{name: "F13-B Pod admission added another volume", status: ready, state: "failed", alter: func(p *core.Pod, _ *apps.ReplicaSet) {
 			p.Spec.Volumes = append(p.Spec.Volumes, core.Volume{Name: "injected", VolumeSource: core.VolumeSource{EmptyDir: &core.EmptyDirVolumeSource{}}})
 		}},
+		{name: "F13-B Service selects the controller-injected Pod hash", status: ready, state: "running", hashService: true},
+		{name: "F13-B allow policy selects the controller-injected Pod hash", status: ready, state: "running", hashPolicy: true},
 		{name: "F13-B Pod list denied", status: ready, state: "running", denyPodList: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -372,9 +376,17 @@ func TestRestoreFreshTargetsReadinessReceipt(t *testing.T) {
 				case "/api/v1/namespaces/drill/persistentvolumeclaims/notes-drill-data":
 					data = claim
 				case "/apis/networking.k8s.io/v1/namespaces/drill/networkpolicies":
-					data = &netv1.NetworkPolicyList{Items: []netv1.NetworkPolicy{*policy}}
+					policies := []netv1.NetworkPolicy{*policy}
+					if tc.hashPolicy {
+						policies = append(policies, netv1.NetworkPolicy{Spec: netv1.NetworkPolicySpec{PodSelector: meta.LabelSelector{MatchLabels: map[string]string{apps.DefaultDeploymentUniqueLabelKey: hashLabels[apps.DefaultDeploymentUniqueLabelKey]}}, Egress: []netv1.NetworkPolicyEgressRule{{}}}})
+					}
+					data = &netv1.NetworkPolicyList{Items: policies}
 				case "/api/v1/namespaces/drill/services":
-					data = &core.ServiceList{Items: []core.Service{}}
+					services := []core.Service{}
+					if tc.hashService {
+						services = append(services, core.Service{Spec: core.ServiceSpec{Selector: map[string]string{apps.DefaultDeploymentUniqueLabelKey: hashLabels[apps.DefaultDeploymentUniqueLabelKey]}}})
+					}
+					data = &core.ServiceList{Items: services}
 				case "/apis/networking.k8s.io/v1/namespaces/drill/networkpolicies/notes-drill":
 					data = policy
 				case "/api/v1/namespaces/drill/pods":
