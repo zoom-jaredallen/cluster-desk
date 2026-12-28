@@ -421,6 +421,10 @@ func TestEvacuationHTTP(t *testing.T) {
 		if run.Status != "paused" || len(run.Findings) != 1 || run.Findings[0].Code != "endpoint-pending" {
 			t.Fatalf("already-ready run ignored a lost Service endpoint: %+v", run)
 		}
+		evacuationHTTP(t, s, h, "apply", &apply, &run, 200)
+		if run.Status != "paused" || len(run.Findings) != 1 || run.Findings[0].Code != "endpoint-pending" {
+			t.Fatalf("an identical apply retry reported stale offline readiness: %+v", run)
+		}
 		f.omittedEndpoint = ""
 		back := client.EvacuationRequest{Action: "return-to-service", RunId: run.Id, Node: run.Node, UID: run.UID, RequestId: "return-fixture-node"}
 		apply = evacuationHTTPReview(t, s, h, back, true)
@@ -580,4 +584,50 @@ func TestEvacuationStopReplacedSource(t *testing.T) {
 	if !f.source.Spec.Unschedulable || f.source.Annotations["unrelated"] != "preserve" {
 		t.Fatal("the replacement node was changed")
 	}
+}
+
+func TestEvacuationStoppedReplacementClosure(t *testing.T) {
+	f, s, h, _ := newEvacuationHTTPFixture(t)
+	f.pods = []core.Pod{evacuationControlledPod("successor", "target"), evacuationControlledPod("existing", "target")}
+	id := deskID()
+	f.source.Spec.Unschedulable = true
+	f.source.Annotations = map[string]string{evacuationCordonAnnotation: id}
+	rec := evacuationRecord{
+		Scope: s.evacuationPrefix(),
+		Run:   client.EvacuationRun{Id: id, Node: "source", UID: "source-uid", Owner: "local", CordonOwned: true, Status: "stopped"},
+		Moves: []evacuationMove{{
+			Step:         client.EvacuationStep{Namespace: "test", Kind: "Pod", Name: "original", UID: "original-uid", Controller: "app", ControllerUid: "owner", Status: "completed", Replacement: "vanished", Destination: "target"},
+			NamespaceUID: "namespace", WorkloadUID: "owner", WorkloadGeneration: 1, PodControllerKind: "ReplicaSet", PodControllerName: "app", PodControllerUID: "owner",
+			Lineage: setupDigest([]any{"owner", int64(1)}), ReplacementUID: "vanished-uid", DestinationUID: "target-uid",
+			Services: []evacuationService{{Name: "app", UID: "service"}},
+		}},
+	}
+	if err := s.evacuationSave(&rec, true); err != nil {
+		t.Fatal(err)
+	}
+	resume := client.EvacuationRequest{Action: "resume", Node: "source", UID: "source-uid", RunId: id, RequestId: "resume-stopped-closure"}
+	evacuationHTTPReview(t, s, h, resume, false)
+	back := client.EvacuationRequest{Action: "return-to-service", Node: "source", UID: "source-uid", RunId: id, RequestId: "return-stopped-closure"}
+	f.omittedEndpoint = "successor"
+	evacuationHTTPReview(t, s, h, back, false)
+	f.omittedEndpoint = ""
+	f.pods[0].Spec.Volumes = []core.Volume{{Name: "unexpected", VolumeSource: core.VolumeSource{PersistentVolumeClaim: &core.PersistentVolumeClaimVolumeSource{ClaimName: "new-claim"}}}}
+	evacuationHTTPReview(t, s, h, back, false)
+	f.pods[0].Spec.Volumes = nil
+	reviewed := evacuationHTTPReview(t, s, h, back, true)
+	f.pods[0] = evacuationControlledPod("vanished", "target")
+	f.pods[0].UID = "successor-changed-uid"
+	evacuationHTTP(t, s, h, "apply", &reviewed, nil, 409)
+	f.counts(0, 0, 0)
+	reviewed = evacuationHTTPReview(t, s, h, back, true)
+	var run client.EvacuationRun
+	evacuationHTTP(t, s, h, "apply", &reviewed, &run, 200)
+	if run.Status != "returned" || run.Steps[0].Replacement != "vanished" {
+		t.Fatalf("stopped-run return rewrote the historical replacement or stayed blocked: %+v", run)
+	}
+	retained, err := s.evacuationLoad(id, "local")
+	if err != nil || retained.Moves[0].ReplacementUID != "vanished-uid" {
+		t.Fatalf("receipt did not retain the original replacement: %+v %v", retained, err)
+	}
+	f.counts(0, 0, 1)
 }

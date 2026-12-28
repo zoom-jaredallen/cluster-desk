@@ -131,28 +131,36 @@ func (s *Server) evacuationGet(w http.ResponseWriter, r *http.Request, h *http.C
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), evacuationDeadline)
 	defer cancel()
+	if err := s.observeEvacuationRun(ctx, h, &rec); err != nil {
+		return err
+	}
+	return evacuationOutput(ctx, w, evacuationRunView(&rec))
+}
+
+// GET and an exact apply retry observe the same current evidence. A prior
+// ready receipt only describes readiness when that observation was made.
+func (s *Server) observeEvacuationRun(ctx context.Context, h *http.Client, rec *evacuationRecord) error {
 	if err := evacuationRunVisibility(ctx, kube.NewClients(s.Cluster.Base, h)); err != nil {
 		return err
 	}
 	if rec.SourceRetired {
-		return evacuationOutput(ctx, w, evacuationRunView(&rec))
+		return nil
 	}
 	q, err := newEvacuationLive(ctx, s, h, rec.Run.Node, rec.Run.UID)
 	if err != nil {
-		if longhornHTTPCode(err) == 403 {
+		if code := longhornHTTPCode(err); code == http.StatusForbidden || code == http.StatusUnauthorized {
 			return err
 		}
-		evacuationPause(&rec, evacuationReadFinding("source-node", "Source node", err))
-	} else {
-
-		if err := q.observeReceipt(&rec); err != nil {
-			return err
-		}
-		if rec.Run.Status != "stopped" && rec.Run.Status != "returned" && !rec.PendingCordon && !rec.PendingReturn && rec.Attempt == nil && rec.nextPending() < 0 {
-			q.finish(&rec)
-		}
+		evacuationPause(rec, evacuationReadFinding("source-node", "Source node", err))
+		return nil
 	}
-	return evacuationOutput(ctx, w, evacuationRunView(&rec))
+	if err := q.observeReceipt(rec); err != nil {
+		return err
+	}
+	if rec.Run.Status != "stopped" && rec.Run.Status != "returned" && !rec.PendingCordon && !rec.PendingReturn && rec.Attempt == nil && rec.nextPending() < 0 {
+		q.finish(rec)
+	}
+	return nil
 }
 
 // Reconcile a lost return response in the local journal once the exact node
@@ -208,6 +216,7 @@ func evacuationDecode(w http.ResponseWriter, r *http.Request) (client.Evacuation
 }
 
 type evacuationAction struct {
+	Closure       []evacuationClosureEvidence
 	SourceRetired bool
 	Review        client.EvacuationReview
 	Live          *evacuationLive
@@ -230,7 +239,7 @@ func (a *evacuationAction) stamp() string {
 			moves = []evacuationMove{a.Plan.moves[a.Position]}
 		}
 	}
-	return setupDigest([]any{nodeRevision, a.Record.Version, a.Record.Moves, a.Record.Attempt, a.Record.Run.Status, a.Record.Run.CordonOwned, a.SourceRetired, moves})
+	return setupDigest([]any{nodeRevision, a.Record.Version, a.Record.Moves, a.Record.Attempt, a.Record.Run.Status, a.Record.Run.CordonOwned, a.SourceRetired, moves, a.Closure})
 }
 
 func (s *Server) prepareEvacuation(ctx context.Context, r *http.Request, h *http.Client, in client.EvacuationRequest) (evacuationAction, error) {
@@ -363,12 +372,16 @@ func (s *Server) prepareEvacuation(ctx context.Context, r *http.Request, h *http
 		if a.Record.Run.Status != "stopped" && a.Record.Run.Status != "returned" && !a.Record.PendingReturn && a.Record.nextPending() < 0 && a.Record.Attempt == nil {
 			q.finish(&a.Record)
 		}
-		review.Findings = q.returnFindings(&a.Record)
+		a.Closure, review.Findings = q.returnEvidence(&a.Record)
 		if len(review.Findings) > 0 {
 			break
 		}
 		if err := q.checkPermission("patch", "nodes", "", "", in.Node); err != nil {
 			return a, err
+		}
+		if len(a.Closure) > 0 {
+			review.Impact = "Re-enable scheduling and close this stopped run after checking the original controllers’ current serving pods."
+			review.Recovery = "Inspect the same workload controllers if a serving pod changes before confirmation."
 		}
 		review.Eligible = true
 	}
@@ -504,14 +517,7 @@ func (s *Server) evacuationApply(w http.ResponseWriter, r *http.Request, h *http
 		return err
 	}
 	if replay != nil {
-		if live, err := newEvacuationLive(ctx, s, h, replay.Run.Node, replay.Run.UID); err == nil {
-			if err := evacuationRunVisibility(ctx, live.c); err != nil {
-				return err
-			}
-			if err := live.observeReceipt(replay); err != nil {
-				return err
-			}
-		} else if longhornHTTPCode(err) == 403 {
+		if err := s.observeEvacuationRun(ctx, h, replay); err != nil {
 			return err
 		}
 		return evacuationOutput(ctx, w, evacuationRunView(replay))
@@ -812,68 +818,30 @@ func (q *evacuationLive) finish(rec *evacuationRecord) {
 	rec.Run.Findings = []client.OperationFinding{}
 }
 
-func (q *evacuationLive) returnFindings(rec *evacuationRecord) []client.OperationFinding {
+func (q *evacuationLive) returnEvidence(rec *evacuationRecord) ([]evacuationClosureEvidence, []client.OperationFinding) {
 	out := []client.OperationFinding{}
 	if rec.SourceRetired || rec.Run.OriginallyCordoned || !rec.ownsCordon(q.source) || externallyManaged(q.source.ObjectMeta) || len(q.source.OwnerReferences) > 0 || rec.PendingCordon {
-		return append(out, evacuationFinding("original-cordon", "This run does not own the current cordon on the original node.", "Use the existing scheduling owner to review this node."))
+		return nil, append(out, evacuationFinding("original-cordon", "This run does not own the current cordon on the original node.", "Use the existing scheduling owner to review this node."))
 	}
 	if rec.Attempt != nil || rec.Run.Status != "ready-for-maintenance" && rec.Run.Status != "stopped" && !rec.PendingReturn {
-		return append(out, evacuationFinding("run-incomplete", "An evacuation move may still be in flight.", "Wait for the current move to reconcile. Stop or finish the evacuation before return."))
+		return nil, append(out, evacuationFinding("run-incomplete", "An evacuation move may still be in flight.", "Wait for the current move to reconcile. Stop or finish the evacuation before return."))
 	}
 	if diagnosticNodeSummary(q.source).Ready != "Ready" {
-		return append(out, evacuationFinding("node-readiness", "The original node has not returned to Ready.", "Check worker health and refresh before re-enabling scheduling."))
+		return nil, append(out, evacuationFinding("node-readiness", "The original node has not returned to Ready.", "Check worker health and refresh before re-enabling scheduling."))
 	}
 	pods := q.sourcePods()
 	if pods.state != "available" {
-		return append(out, evacuationFinding("return-pods-"+pods.state, "Source pod evidence is "+pods.state+".", "Restore node workload inventory before re-enabling scheduling."))
+		return nil, append(out, evacuationFinding("return-pods-"+pods.state, "Source pod evidence is "+pods.state+".", "Restore node workload inventory before re-enabling scheduling."))
 	}
 	for i := range pods.items {
 		p := &pods.items[i]
 		if !diagnosticTerminal(p) && !evacuationReady(p) {
-			return append(out, evacuationFinding("return-pod-health", "A pod on the returning node has not recovered.", "Check node-local services and workload readiness before uncordoning."))
+			return nil, append(out, evacuationFinding("return-pod-health", "A pod on the returning node has not recovered.", "Check node-local services and workload readiness before uncordoning."))
 		}
 	}
-	if f := q.completedFinding(rec); f.Code != "" {
-		return append(out, f)
+	checked, f := q.inspectCompleted(rec, rec.Run.Status == "stopped")
+	if f.Code != "" {
+		return nil, append(out, f)
 	}
-	return out
-}
-
-// Completion records what was observed at each move. Before another
-// disruption, shutdown or uncordon, prove those same paths still work.
-func (q *evacuationLive) completedFinding(rec *evacuationRecord) client.OperationFinding {
-	for i := range rec.Moves {
-		m := &rec.Moves[i]
-		if m.Step.Status != "completed" {
-			continue
-		}
-		p, err := q.api.Pods(m.Step.Namespace).Get(q.ctx, m.Step.Replacement, meta.GetOptions{})
-		if err != nil {
-			return evacuationReadFinding("completed-replacement", "Previously verified replacement", err)
-		}
-		unready := evacuationFinding("completed-workload-health", "An earlier replacement or application controller changed or has become unavailable.", "Verify the earlier workload and its live owner before continuing.")
-		if !diagnosticIdentity(p, m.Step.Namespace, m.Step.Replacement) || !evacuationReady(p) || p.Spec.NodeName != m.Step.Destination || string(p.UID) != m.ReplacementUID {
-			return unready
-		}
-		owner := q.readOwner(p)
-		if owner.uid != m.Step.ControllerUid || owner.namespaceUID != m.NamespaceUID || owner.lineage != m.Lineage || owner.generation != m.WorkloadGeneration || len(owner.findings) > 0 {
-			return unready
-		}
-		destination, err := q.api.Nodes().Get(q.ctx, p.Spec.NodeName, meta.GetOptions{})
-		if err != nil {
-			return evacuationReadFinding("completed-node", "Previously verified replacement node", err)
-		}
-		if !diagnosticIdentity(destination, "", p.Spec.NodeName) || string(destination.UID) != m.DestinationUID || destination.Name == q.source.Name || len(evacuationNodeFindings(q.source, destination)) > 0 {
-			return evacuationFinding("completed-node-health", "An earlier replacement's destination changed or became unavailable.", "Verify the destination node identity and readiness before continuing.")
-		}
-		for _, v := range m.Volumes {
-			if f := q.verifyAttachment(m, v, p); f.Code != "" {
-				return f
-			}
-		}
-		if f := q.endpointFinding(m, p); f.Code != "" {
-			return f
-		}
-	}
-	return client.OperationFinding{}
+	return checked, out
 }
