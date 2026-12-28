@@ -145,7 +145,13 @@ func (q *stackRequest) preview() error {
 	if err := q.verifyNamespace(); err != nil {
 		return err
 	}
+	if err := q.stackOwnership(); err != nil {
+		return err
+	}
 	if q.run.Action != "retire" {
+		if err := q.verifyDiscovery(); err != nil {
+			return err
+		}
 		q.warnings = append(q.warnings, "Services use private ClusterIP addresses. Startup dependencies wait for ready replicas and private endpoints.")
 		for _, c := range q.run.Draft.Components {
 			if q.run.Action == "update" && c.Id != q.run.UpdatedComponent {
@@ -167,6 +173,9 @@ func (q *stackRequest) preview() error {
 			return err
 		}
 	} else {
+		if err := q.verifyRetention(); err != nil {
+			return err
+		}
 		q.warnings = append(q.warnings, "Retirement removes only recorded Deployments and internal Services in reverse dependency order. All claims and key references are retained.")
 	}
 	for i := range q.run.Steps {
@@ -309,8 +318,9 @@ func (q *stackRequest) owned(step *stackStep, obj meta.Object) bool {
 
 func (q *stackRequest) marked(step *stackStep, obj meta.Object) bool {
 	l, a := obj.GetLabels(), obj.GetAnnotations()
+	management := meta.ObjectMeta{Labels: l, Annotations: a, ManagedFields: obj.GetManagedFields()}
 	return q.run.Owner != "" && step.Marker != "" && a[stackOwnerKey] == q.run.Owner && a[stackOperationKey] == step.Marker &&
-		l[stackNameKey] == q.run.Draft.Name && len(obj.GetOwnerReferences()) == 0 && !externallyManaged(meta.ObjectMeta{Labels: l, Annotations: a}) && !k3sManaged(meta.ObjectMeta{Labels: l, Annotations: a})
+		l[stackNameKey] == q.run.Draft.Name && len(obj.GetOwnerReferences()) == 0 && !externallyManaged(management) && !k3sManaged(management)
 }
 
 func (q *stackRequest) matchesStep(step *stackStep, obj meta.Object) error {
@@ -482,6 +492,11 @@ func (q *stackRequest) observe(run stackRun) client.StackReport {
 	}
 	if err != nil {
 		q.recordProblem(nil, err)
+	} else if run.Action == "retire" && q.run.Phase == "retired" {
+		q.run.Phase = "pending"
+		q.run.Message = "Kubernetes has removed the workloads. Review resume to finalize the retirement receipt."
+	} else if run.Phase == "failed" && q.run.Phase == "pending" {
+		q.run.Phase, q.run.Message = run.Phase, run.Message
 	}
 	return q.report()
 }
@@ -583,6 +598,9 @@ func (q *stackRequest) reconcile(write bool) error {
 					if err := q.references(); err != nil {
 						return q.recordProblem(step, err)
 					}
+					if err := q.stackOwnership(); err != nil {
+						return q.recordProblem(step, err)
+					}
 					if err := q.patchImage(step, v, true); err != nil {
 						return q.recordProblem(step, err)
 					}
@@ -603,7 +621,7 @@ func (q *stackRequest) reconcile(write bool) error {
 			}
 			deployments[step.ComponentId] = v
 			want := desiredPrivateReplicas(v)
-			verified = verified && v.Status.ObservedGeneration >= v.Generation && v.Generation > 0 && v.Status.UpdatedReplicas == want &&
+			verified = verified && !blocked && v.Status.ObservedGeneration >= v.Generation && v.Generation > 0 && v.Status.UpdatedReplicas == want &&
 				v.Status.Replicas == want && v.Status.ReadyReplicas == want && v.Status.AvailableReplicas == want
 			ready[step.ComponentId] = verified
 		case *core.Service:
@@ -678,6 +696,12 @@ func (q *stackRequest) retire(write bool) error {
 		step.UID = string(obj.GetUID())
 		if write && obj.GetDeletionTimestamp() == nil {
 			if err := q.verifyNamespace(); err != nil {
+				return q.recordProblem(step, err)
+			}
+			if err := q.verifyRetention(); err != nil {
+				return q.recordProblem(step, err)
+			}
+			if err := q.stackOwnership(); err != nil {
 				return q.recordProblem(step, err)
 			}
 			if err := q.remove(step, obj, true); err != nil {

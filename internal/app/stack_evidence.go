@@ -278,3 +278,112 @@ func (q *stackRequest) stackQuota() error {
 	}
 	return nil
 }
+
+// The optional Flux API may own resources without a tracking label.
+func (q *stackRequest) stackOwnership() error {
+	if q.run.Action != "update" && q.run.Action != "retire" {
+		return nil
+	}
+	var targets []string
+	for _, step := range q.run.Steps {
+		if !step.Submitted || step.Kind == "PersistentVolumeClaim" || q.run.Action == "update" && step.ComponentId != q.run.UpdatedComponent {
+			continue
+		}
+		group, _ := stackStepGVR(step.Kind)
+		targets = append(targets, q.ns+"_"+step.Name+"_"+group+"_"+step.Kind)
+	}
+	if len(targets) == 0 {
+		return nil
+	}
+	return verifyNoFluxInventory(q.ctx, q.clients, q.core, targets...)
+}
+
+func (q *stackRequest) verifyDiscovery() error {
+	for _, component := range q.run.Draft.Components {
+		svc := q.objects.services[component.Id]
+		if svc == nil {
+			continue
+		}
+		if err := q.permit("discovery.k8s.io", "endpointslices", "list", ""); err != nil {
+			return err
+		}
+		_, err := q.endpoints(svc)
+		return err
+	}
+	return nil
+}
+
+// Explicit PVC and configuration references must have an independent
+// lifetime before deleting their consumers with foreground propagation.
+func (q *stackRequest) verifyRetention() error {
+	for _, step := range q.run.Steps {
+		if step.Kind != "PersistentVolumeClaim" {
+			continue
+		}
+		if step.Submitted && q.objects.claims[step.ComponentId] != nil {
+			obj, err := q.readStep(&step, true)
+			if err != nil {
+				return err
+			}
+			if obj != nil {
+				if err := q.binding("claim/"+step.Name, obj, step.Name); err != nil {
+					return err
+				}
+			}
+			continue
+		}
+		if q.run.Bindings["claim/"+step.Name] == "" {
+			continue
+		}
+		if err := q.permit("", "persistentvolumeclaims", "get", step.Name); err != nil {
+			return err
+		}
+		claim, err := q.core.PersistentVolumeClaims(q.ns).Get(q.ctx, step.Name, meta.GetOptions{})
+		if err != nil {
+			return stackUpstream(err, "Cannot verify retention of the selected claim.")
+		}
+		if err := q.binding("claim/"+step.Name, claim, step.Name); err != nil {
+			return err
+		}
+	}
+	seen := map[string]bool{}
+	retain := func(kind, name string) error {
+		key := kind + "/" + name
+		if seen[key] || q.run.Bindings[key] == "" {
+			return nil
+		}
+		seen[key] = true
+		var obj meta.Object
+		var err error
+		if kind == "secret" {
+			if err := q.permit("", "secrets", "get", name); err != nil {
+				return err
+			}
+			obj, err = q.core.Secrets(q.ns).Get(q.ctx, name, meta.GetOptions{})
+		} else {
+			if err := q.permit("", "configmaps", "get", name); err != nil {
+				return err
+			}
+			obj, err = q.core.ConfigMaps(q.ns).Get(q.ctx, name, meta.GetOptions{})
+		}
+		if err != nil {
+			return stackUpstream(err, "Cannot verify retention of the selected key reference.")
+		}
+		return q.binding(key, obj, name)
+	}
+	for _, c := range q.run.Draft.Components {
+		if err := retain("secret", c.Deployment.PullSecret); err != nil {
+			return err
+		}
+		for _, ref := range c.Deployment.Environment {
+			kind := "config"
+			if ref.Kind == "Secret" {
+				kind = "secret"
+			}
+			if err := retain(kind, ref.Source); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}

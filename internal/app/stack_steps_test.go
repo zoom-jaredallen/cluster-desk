@@ -21,16 +21,16 @@ import (
 )
 
 type stackFixture struct {
-	t                               *testing.T
-	mu                              sync.Mutex
-	s                               *Server
-	cluster                         *httptest.Server
-	api                             http.Handler
-	db                              string
-	objects                         map[string]json.RawMessage
-	writes                          []string
-	namespaceUID                    string
-	deny, unavailable, reject, lose string
+	t                                                      *testing.T
+	mu                                                     sync.Mutex
+	s                                                      *Server
+	cluster                                                *httptest.Server
+	api                                                    http.Handler
+	db                                                     string
+	objects                                                map[string]json.RawMessage
+	writes                                                 []string
+	namespaceUID                                           string
+	deny, unavailable, reject, lose, holdDelete, fluxOwner string
 }
 
 func newStackFixture(t *testing.T) *stackFixture {
@@ -75,6 +75,19 @@ func (f *stackFixture) kubernetes(w http.ResponseWriter, r *http.Request) {
 		send(meta.Status{TypeMeta: meta.TypeMeta{APIVersion: "v1", Kind: "Status"}, Status: meta.StatusFailure, Code: int32(code), Reason: meta.StatusReason(reason), Message: "fixture provider detail"})
 	}
 	end := r.URL.Path[strings.LastIndex(r.URL.Path, "/")+1:]
+	if r.URL.Path == "/apis/kustomize.toolkit.fluxcd.io" {
+		if f.fluxOwner == "" {
+			status(404, "NotFound")
+			return
+		}
+		send(meta.APIGroup{TypeMeta: meta.TypeMeta{Kind: "APIGroup", APIVersion: "v1"}, Name: "kustomize.toolkit.fluxcd.io",
+			Versions: []meta.GroupVersionForDiscovery{{GroupVersion: "kustomize.toolkit.fluxcd.io/v1", Version: "v1"}}})
+		return
+	}
+	if end == "kustomizations" {
+		fmt.Fprintf(w, `{"kind":"KustomizationList","apiVersion":"kustomize.toolkit.fluxcd.io/v1","items":[{"kind":"Kustomization","apiVersion":"kustomize.toolkit.fluxcd.io/v1","metadata":{"name":"git","namespace":"flux","uid":"git1","resourceVersion":"1"},"status":{"inventory":{"entries":[{"id":%q}]}}}]}`, f.fluxOwner)
+		return
+	}
 	switch end {
 	case "selfsubjectaccessreviews":
 		var req struct {
@@ -95,6 +108,10 @@ func (f *stackFixture) kubernetes(w http.ResponseWriter, r *http.Request) {
 	}
 	if f.unavailable != "" && strings.Contains(r.URL.Path, f.unavailable) {
 		status(404, "NotFound")
+		return
+	}
+	if end == "endpointslices" {
+		send(map[string]any{"items": []any{}})
 		return
 	}
 	dry := r.URL.Query().Get("dryRun") == "All"
@@ -185,7 +202,15 @@ func (f *stackFixture) kubernetes(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if !dry && len(opt.DryRun) == 0 {
-			delete(f.objects, r.URL.Path)
+			if end == f.holdDelete {
+				var dep apps.Deployment
+				json.Unmarshal(f.objects[r.URL.Path], &dep)
+				stamp := meta.Now()
+				dep.DeletionTimestamp = &stamp
+				f.objects[r.URL.Path], _ = json.Marshal(dep)
+			} else {
+				delete(f.objects, r.URL.Path)
+			}
 			f.writes = append(f.writes, "delete/"+end)
 		}
 		send(meta.Status{Status: meta.StatusSuccess})
@@ -283,6 +308,118 @@ func TestStackLifecycle(t *testing.T) {
 		}
 		if got := strings.Join(f.writes, ","); got != "create/db,create/web,patch/web,delete/web,delete/db" {
 			t.Fatalf("unexpected writes %s", got)
+		}
+	})
+}
+
+const fixtureClaimURL = "/api/v1/namespaces/garden/persistentvolumeclaims/data"
+
+func fixtureStackClaim(f *stackFixture, uid string, owners []meta.OwnerReference) {
+	f.objects[fixtureClaimURL], _ = json.Marshal(core.PersistentVolumeClaim{
+		ObjectMeta: meta.ObjectMeta{Name: "data", Namespace: "garden", UID: types.UID(uid), ResourceVersion: "1", OwnerReferences: owners},
+		Spec:       core.PersistentVolumeClaimSpec{VolumeName: "volume", AccessModes: []core.PersistentVolumeAccessMode{core.ReadWriteOnce}},
+		Status:     core.PersistentVolumeClaimStatus{Phase: core.ClaimBound},
+	})
+}
+
+func fixtureStorageDraft(t *testing.T) *client.StackDraft {
+	d := stackTestDraft(t)
+	d.Components[1].Deployment.Mounts = []client.ImageClaimMount{{Claim: "database", MountPath: "/var/lib/db"}}
+	d.Volumes = []client.StackVolume{{Slot: "database", Claim: "data"}}
+	return d
+}
+
+func TestStackResumeRequiredAPIs(t *testing.T) {
+	t.Run("M7-F17-C/missing discovery API blocks admission", func(t *testing.T) {
+		f := newStackFixture(t)
+		d := stackTestDraft(t)
+		d.Components[0].Deployment.Ports = []int{8080}
+		d.Components[0].Deployment.TargetPort = new(8080)
+		d.Components[0].Deployment.ServicePort = new(8080)
+		f.unavailable = "/endpointslices"
+		f.call("POST", "review", client.StackRequest{Draft: d}, 404)
+		if len(f.writes) != 0 {
+			t.Fatal("wrote a stack without endpoint evidence")
+		}
+	})
+	t.Run("M7-F17-C/replaced claim blocks resume", func(t *testing.T) {
+		f := newStackFixture(t)
+		fixtureStackClaim(f, "first-claim", nil)
+		f.reject = "web"
+		in := f.review(client.StackRequest{Draft: fixtureStorageDraft(t)}, "first")
+		if out := f.call("POST", "apply", in, 200); out.Phase != "failed" {
+			t.Fatalf("expected a partial deployment: %+v", out)
+		}
+		fixtureStackClaim(f, "unrelated-claim", nil)
+		f.call("POST", "review", client.StackRequest{Action: "resume", OperationId: "first"}, 409)
+		if len(f.writes) != 1 {
+			t.Fatalf("unexpected writes: %v", f.writes)
+		}
+	})
+}
+
+func TestStackLifecycleStorage(t *testing.T) {
+	t.Run("M7-F17-D/no recovery point blocks update", func(t *testing.T) {
+		f := newStackFixture(t)
+		fixtureStackClaim(f, "claim-one", nil)
+		d := fixtureStorageDraft(t)
+		in := f.review(client.StackRequest{Draft: d}, "first")
+		f.call("POST", "apply", in, 200)
+		d.Components[1].Deployment.Image = "db@sha256:" + strings.Repeat("d", 64)
+		f.call("POST", "review", client.StackRequest{Action: "update", OperationId: "first", Draft: d}, 409)
+		if len(f.writes) != 2 {
+			t.Fatalf("unexpected writes: %v", f.writes)
+		}
+	})
+	t.Run("M7-F17-D/retirement refuses a dependent claim", func(t *testing.T) {
+		f := newStackFixture(t)
+		fixtureStackClaim(f, "claim-one", nil)
+		in := f.review(client.StackRequest{Draft: fixtureStorageDraft(t)}, "first")
+		f.call("POST", "apply", in, 200)
+		fixtureStackClaim(f, "claim-one", []meta.OwnerReference{{APIVersion: "apps/v1", Kind: "Deployment", Name: "db", UID: "db-uid"}})
+		f.call("POST", "review", client.StackRequest{Action: "retire", OperationId: "first"}, 409)
+		if len(f.writes) != 2 {
+			t.Fatalf("unexpected writes: %v", f.writes)
+		}
+	})
+}
+
+func TestStackLifecycleRetirementProgress(t *testing.T) {
+	t.Run("M7-F17-D/partial retirement resumes and leaves detached claims", func(t *testing.T) {
+		f := newStackFixture(t)
+		fixtureStackClaim(f, "external-data", nil)
+		d := fixtureStorageDraft(t)
+		in := f.review(client.StackRequest{Draft: d}, "first")
+		f.call("POST", "apply", in, 200)
+		f.holdDelete = "db"
+		last := f.review(client.StackRequest{Action: "retire", OperationId: "first"}, "retire")
+		if out := f.call("POST", "apply", last, 200); out.Phase != "pending" {
+			t.Fatalf("reported success before finalizer cleared: %+v", out)
+		}
+		delete(f.objects, "/apis/apps/v1/namespaces/garden/deployments/db")
+		if out := f.call("GET", "operations/retire", client.StackRequest{}, 200); out.Phase != "pending" {
+			t.Fatalf("read-only GET finalized retirement: %+v", out)
+		}
+		f.restart()
+		saved := f.review(client.StackRequest{Action: "resume", OperationId: "retire"}, "finalize")
+		if out := f.call("POST", "apply", saved, 200); out.Phase != "retired" {
+			t.Fatalf("could not finalize retirement: %+v", out)
+		}
+		if f.objects[fixtureClaimURL] == nil || strings.Join(f.writes, ",") != "create/db,create/web,delete/web,delete/db" {
+			t.Fatalf("retained claim or deletion order changed: %v", f.writes)
+		}
+		f.call("POST", "apply", f.review(client.StackRequest{Draft: d}, "second"), 200)
+	})
+	t.Run("M7-F17-D/Flux inventory owner blocks image change and retirement", func(t *testing.T) {
+		f := newStackFixture(t)
+		d := stackTestDraft(t)
+		f.call("POST", "apply", f.review(client.StackRequest{Draft: d}, "first"), 200)
+		d.Components[0].Deployment.Image = "web@sha256:" + strings.Repeat("9", 64)
+		f.fluxOwner = "garden_web_apps_Deployment"
+		f.call("POST", "review", client.StackRequest{Action: "update", OperationId: "first", Draft: d}, 409)
+		f.call("POST", "review", client.StackRequest{Action: "retire", OperationId: "first"}, 409)
+		if len(f.writes) != 2 {
+			t.Fatalf("modified an inventory-owned target: %v", f.writes)
 		}
 	})
 }

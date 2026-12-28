@@ -151,7 +151,7 @@ func (e *stackEngine) handle(endpoint string) func(http.ResponseWriter, *http.Re
 			!apply && (in.ReviewId != "" || in.Confirmation != "" || in.RequestId != "") {
 			return kube.E(400, "Choose a supported stack action and review the typed draft first.")
 		}
-		request := sgDigest(in)
+		request := sgDigest([]any{in.Action, in.OperationId, in.Draft, in.Confirmation})
 		if apply {
 			old, err := q.load(in.RequestId)
 			if err != nil {
