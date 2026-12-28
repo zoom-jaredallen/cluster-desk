@@ -8,7 +8,7 @@
 
 **Tech stack** — Pinned Go and client-go, OpenAPI 3.1, generated clients, TypeScript and React, Chromium and isolated K3s.
 
-**Spec** — [Project roadmap](../../development/roadmap.md#next-four-milestones) · [Product principles](../../../PRODUCT.md) · Planning base `fb97392`. All tests below are proposed.
+**Spec** — [Project roadmap](../../development/roadmap.md#next-four-milestones) · [Product principles](../../../PRODUCT.md) · Planning base `fb97392`. The [three interactive studies](../../development/resilience-and-infrastructure/index.html) and [design review](../../development/resilience-and-infrastructure/README.md) cover a paused drain. Owner selection is pending. All production tests below remain proposed.
 
 ## Global constraints
 

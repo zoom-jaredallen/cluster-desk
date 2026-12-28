@@ -1,13 +1,13 @@
 # K3s management roadmap
 
-**28 December 2026 · Planning baseline [`fb97392`](https://github.com/zoom-jaredallen/cluster-desk/commit/fb973923ff03e8c58a79fad6ce33d18dfc400dc4).** Milestones 1–5 are integrated on main. Milestone 5 passed [Pi5 endurance](../candidate-qualification.md#milestone-5-on-pi5). See its [acceptance evidence](../evidence/application-intelligence.md) and [operator guide](../application-intelligence.md). Milestones 6–8 remain planned. The plan assigns no release number or deployment date.
+**28 December 2026 · Planning baseline [`fb97392`](https://github.com/zoom-jaredallen/cluster-desk/commit/fb973923ff03e8c58a79fad6ce33d18dfc400dc4).** Milestones 1–5 are integrated on main. Milestone 5 passed [Pi5 endurance](../candidate-qualification.md#milestone-5-on-pi5). See its [acceptance evidence](../evidence/application-intelligence.md) and [operator guide](../application-intelligence.md). Milestone 6 is in design review. Milestones 7–8 remain planned. The plan assigns no release number or deployment date.
 
 ## Next four milestones
 
 | Order and implementation plan | Features in build order | Exit demonstration |
 | --- | --- | --- |
 | [5 · Application intelligence](../superpowers/plans/2026-12-28-application-intelligence.md) | F11 health and change timeline · F18 configuration and Secret dependencies · F12 network diagnostics | Trace an outage to a changed configuration, verify the failing network hop, review a correction and prove recovery. |
-| [6 · Resilience and infrastructure](../superpowers/plans/2026-12-28-resilience-and-infrastructure.md) | F13 application backup and recovery · F19 resource optimisation · F14 node maintenance and evacuation | Recover a test application with its data, evaluate headroom and evacuate a worker without losing service or storage. |
+| [6 · Resilience and infrastructure](../superpowers/plans/2026-12-28-resilience-and-infrastructure.md) | F13 application backup and recovery · F19 resource optimisation · F14 node maintenance and evacuation | Recover a test application with its data, evaluate headroom and evacuate a worker without losing service or storage. [Compare three interactive designs](resilience-and-infrastructure/index.html) · [Review and tests](resilience-and-infrastructure/README.md). |
 | [7 · Application lifecycle](../superpowers/plans/2026-12-28-application-lifecycle.md) | F15 container image updates · F17 application stacks and Compose import | Import a multi-service app, review its conversion, deploy it, update a component and recover from a failed rollout. |
 | [8 · Multi-cluster management](../superpowers/plans/2026-12-28-multi-cluster-management.md) | F16 federated cluster overview · F20 application promotion | Find a problem across two installations and promote a verified release with destination-specific bindings and a tested reversal. |
 
