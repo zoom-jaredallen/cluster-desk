@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import { candidate, capture, current, local, openFleet, respond, west } from "./fleet.browser.mjs";
 
@@ -29,6 +30,27 @@ async function prepare(page) {
 }
 
 export function registerPromotionBrowserTests(helpers) {
+  test("M8-F20 Git stacks export only a reviewed comparison without credentials or submission", async t => {
+    const { page } = await openFleet(t, helpers, {
+      async configure(page) {
+        await page.route("**/api/v1/namespaces/lab/promotions/**", route => {
+          assert.ok(route.request().url().endsWith("/review"));
+          return respond(route, { ...reviewed, phase: "blocked", owner: "flux-stack", reviewId: undefined,
+            blockers: ["Review the image in Git."] });
+        });
+      },
+    });
+    await prepare(page);
+    const download = page.waitForEvent("download");
+    await page.getByRole("button", { name: "Export comparison" }).click({ timeout: 6000 });
+    const content = await readFile(await (await download).path(), "utf8");
+    const review = JSON.parse(content);
+    assert.equal(review.proposedImage, origin.image);
+    assert.equal(review.destination.uid, current.uid);
+    assert.doesNotMatch(content, /sensitive-attestation-fixture|confirmation|reviewId|proof/);
+    assert.equal(await page.getByRole("button", { name: "Confirm promotion" }).count(), 0);
+  });
+
   test("M8-F20 a lost acknowledgement is read back and a restore needs a separate review", async t => {
     const applies = [];
     const reviews = [];

@@ -362,6 +362,14 @@ func (q *promotionSession) review(in promotionInput) (promotionReport, error) {
 	if len(plan.Blockers) > 0 {
 		return out.block(plan.Blockers...), nil
 	}
+	// A multi-resource Git stack needs its owner's transformation. Return
+	// the reviewed component and pinned digest without an apply capability.
+	if owner == "flux" && (dep.Labels[stackNameKey] != "" || dep.Annotations[stackOwnerKey] != "") {
+		out.Owner = "flux-stack"
+		out = out.block("The stack owner must review the image change in Git. No cluster change or pull request was submitted.")
+		out.Message = "Export the comparison and update the owning manifest."
+		return out, nil
+	}
 	step, err := q.reviewOwner(dep, t, out.ProposedImage, in.ReverseOf)
 	if err != nil {
 		return out.block(promotionError(err, "The destination owner could not review this image change.")), nil

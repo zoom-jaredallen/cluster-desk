@@ -50,3 +50,13 @@ func TestPromotionReceiptAfterRename(t *testing.T) {
 		t.Fatal("rename lost receipt or reversal")
 	}
 }
+
+func TestPromotionGitStackExport(t *testing.T) {
+	f := newPromotionFixture(t)
+	f.deps["production"].Labels = map[string]string{"kustomize.toolkit.fluxcd.io/name": "apps", "kustomize.toolkit.fluxcd.io/namespace": "flux", stackNameKey: "notes"}
+	in := f.selection()
+	r := f.report(http.MethodPost, "production/promotions/review", in, 200)
+	if r.Phase != "blocked" || r.Owner != "flux-stack" || r.ReviewID != "" || r.ProposedImage == "" || r.Source == nil || f.writes != 0 {
+		t.Fatalf("unexpected handoff %q %q", r.Phase, r.Owner)
+	}
+}

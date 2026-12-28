@@ -282,7 +282,7 @@ export function PromotionReview({ target, revision, sites, ledger, initialReceip
       <div className="promotion-support">
         <section className="panel fleet-panel">
           <div className="fleet-line">
-            <h2><Activity size={19} aria-hidden /> Destination</h2>
+            <h2><Activity size={19} aria-hidden /> Destination at selection</h2>
             <Status value={app.healthy ? "Ready" : "Degraded"} />
           </div>
           <div className="fleet-facts">
@@ -359,10 +359,32 @@ function Retained({ value }: { value: PromotionEvidence }) {
   </details>;
 }
 
+function exportComparison(value: PromotionEvidence) {
+  const comparison = {
+    destination: { installation: value.destinationId, namespace: value.namespace, deployment: value.name,
+      uid: value.uid, container: value.container },
+    currentImage: value.currentImage,
+    proposedImage: value.proposedImage,
+    platformDigest: value.platformDigest,
+    observedRevision: value.source?.resourceVersion,
+    validUntil: value.source?.expiresAt,
+    retained: value.retained,
+    owner: "Git stack",
+  };
+  const url = URL.createObjectURL(new Blob([JSON.stringify(comparison, null, 2) + "\n"], { type: "application/json" }));
+  const link = document.createElement("a");
+  link.download = "image-comparison.json";
+  link.href = url;
+  link.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 function ReviewBlockers({ value }: { value: PromotionEvidence }) {
   return <div className="promotion-blocked" role="alert">
     <h3><CircleAlert size={18} aria-hidden /> Review blocked</h3>
     <ReceiptDetails value={value} />
     <Retained value={value} />
+    {value.owner === "flux-stack" && value.source && value.proposedImage &&
+      <button type="button" onClick={() => exportComparison(value)}>Export comparison</button>}
   </div>;
 }
