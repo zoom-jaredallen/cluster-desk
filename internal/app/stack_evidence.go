@@ -1,0 +1,280 @@
+package app
+
+import (
+	"slices"
+	"strings"
+
+	"clusterdesk.local/clusterdesk/internal/kube"
+	auth "k8s.io/api/authorization/v1"
+	core "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/resource"
+	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
+)
+
+func (q *stackRequest) binding(key string, obj meta.Object, name string) error {
+	if !diagnosticIdentity(obj, q.ns, name) || obj.GetDeletionTimestamp() != nil || len(obj.GetOwnerReferences()) != 0 {
+		return kube.E(409, "A destination reference could not be verified as an independent, active object.")
+	}
+	if old := q.run.Bindings[key]; old != "" && old != string(obj.GetUID()) {
+		return kube.E(409, "A destination reference was replaced. Review the original storage or configuration before continuing.")
+	}
+	q.run.Bindings[key] = string(obj.GetUID())
+	q.observeObject(obj)
+	return nil
+}
+
+func (q *stackRequest) references() error {
+	// Keep the apiserver response local and project only identity and key
+	// presence. Secret bodies are never returned or written to the journal.
+	secrets := map[string]*core.Secret{}
+	configs := map[string]*core.ConfigMap{}
+	secret := func(name, key string) error {
+		v, ok := secrets[name]
+		if !ok {
+			if err := q.permit("", "secrets", "get", name); err != nil {
+				return err
+			}
+			var err error
+			v, err = q.core.Secrets(q.ns).Get(q.ctx, name, meta.GetOptions{})
+			if err != nil {
+				return stackUpstream(err, "Cannot verify the selected Secret reference.")
+			}
+			if err := q.binding("secret/"+name, v, name); err != nil {
+				return err
+			}
+			secrets[name] = v
+		}
+		if key == "" {
+			switch v.Type {
+			case core.SecretTypeDockerConfigJson:
+				key = core.DockerConfigJsonKey
+			case core.SecretTypeDockercfg:
+				key = core.DockerConfigKey
+			default:
+				return kube.E(422, "Select a valid existing pull Secret.")
+			}
+		}
+		if _, ok := v.Data[key]; !ok || v.Type == core.SecretTypeServiceAccountToken {
+			return kube.E(422, "Select an existing eligible Secret key.")
+		}
+		return nil
+	}
+	for _, c := range q.run.Draft.Components {
+		d := c.Deployment
+		if d.PullSecret != "" {
+			if err := secret(d.PullSecret, ""); err != nil {
+				return err
+			}
+		}
+		for _, r := range d.Environment {
+			if r.Kind == "Secret" {
+				if err := secret(r.Source, r.Key); err != nil {
+					return err
+				}
+				continue
+			}
+			v, ok := configs[r.Source]
+			if !ok {
+				if err := q.permit("", "configmaps", "get", r.Source); err != nil {
+					return err
+				}
+				var err error
+				v, err = q.core.ConfigMaps(q.ns).Get(q.ctx, r.Source, meta.GetOptions{})
+				if err != nil {
+					return stackUpstream(err, "Cannot verify the selected ConfigMap reference.")
+				}
+				if err := q.binding("config/"+r.Source, v, r.Source); err != nil {
+					return err
+				}
+				configs[r.Source] = v
+			}
+			if _, ok := v.Data[r.Key]; !ok {
+				return kube.E(422, "Select a key in an existing ConfigMap.")
+			}
+		}
+	}
+	classes := map[string]bool{}
+	for i := range q.run.Steps {
+		step := &q.run.Steps[i]
+		if step.Kind != "PersistentVolumeClaim" {
+			continue
+		}
+		if desired := q.objects.claims[step.ComponentId]; desired != nil {
+			if step.Submitted {
+				live, err := q.readStep(step, true)
+				if err != nil {
+					return err
+				}
+				if live != nil {
+					if err := q.binding("claim/"+step.Name, live, step.Name); err != nil {
+						return err
+					}
+				}
+			}
+			if desired.Spec.StorageClassName != nil && !classes[*desired.Spec.StorageClassName] {
+				name := *desired.Spec.StorageClassName
+				if err := q.storageClass(name); err != nil {
+					return err
+				}
+				classes[name] = true
+			}
+			continue
+		}
+		if err := q.permit("", "persistentvolumeclaims", "get", step.Name); err != nil {
+			return err
+		}
+		v, err := q.core.PersistentVolumeClaims(q.ns).Get(q.ctx, step.Name, meta.GetOptions{})
+		if err != nil {
+			return stackUpstream(err, "Cannot verify the selected existing claim.")
+		}
+		if err := q.binding("claim/"+step.Name, v, step.Name); err != nil {
+			return err
+		}
+		rwx := slices.Contains(v.Spec.AccessModes, core.ReadWriteMany)
+		rox := slices.Contains(v.Spec.AccessModes, core.ReadOnlyMany)
+		rwo := slices.Contains(v.Spec.AccessModes, core.ReadWriteOnce)
+		if v.Status.Phase != core.ClaimBound || v.Spec.VolumeName == "" || v.Spec.VolumeMode != nil && *v.Spec.VolumeMode != core.PersistentVolumeFilesystem ||
+			externallyManaged(v.ObjectMeta) || k3sManaged(v.ObjectMeta) {
+			return kube.E(409, "Choose a bound, independently managed filesystem claim.")
+		}
+		use := 0
+		for _, c := range q.run.Draft.Components {
+			for _, m := range c.Deployment.Mounts {
+				if m.Claim != step.ComponentId {
+					continue
+				}
+				use += c.Deployment.Replicas
+				if !rwx && (!rox || !m.ReadOnly) && !rwo {
+					return kube.E(409, "The selected claim has incompatible access modes.")
+				}
+			}
+		}
+		if !rwx && !rox && use > 1 {
+			return kube.E(409, "Multiple replicas or components require shared claim access.")
+		}
+	}
+	return nil
+}
+
+func (q *stackRequest) storageClass(name string) error {
+	allowed, err := q.clients.Review(q.ctx, auth.ResourceAttributes{Group: "storage.k8s.io", Version: "v1", Resource: "storageclasses", Verb: "get", Name: name})
+	if err != nil {
+		return stackUpstream(err, "Cannot check StorageClass visibility.")
+	}
+	if !allowed {
+		return kube.E(403, "Kubernetes denied access to the selected StorageClass.")
+	}
+	classes, err := kube.Storage(q.stackEngine.s.Cluster.Base, q.h)
+	if err != nil {
+		return err
+	}
+	sc, err := classes.StorageClasses().Get(q.ctx, name, meta.GetOptions{})
+	if err != nil {
+		return stackUpstream(err, "Cannot read the selected StorageClass.")
+	}
+	if !diagnosticIdentity(sc, "", name) || sc.DeletionTimestamp != nil {
+		return stackConflict()
+	}
+	key := "class/" + name
+	if prior := q.run.Bindings[key]; prior != "" && prior != string(sc.UID) {
+		return stackConflict()
+	}
+	q.run.Bindings[key] = string(sc.UID)
+	q.observeObject(sc)
+	return nil
+}
+
+func (q *stackRequest) stackQuota() error {
+	if err := q.permit("", "resourcequotas", "list", ""); err != nil {
+		return err
+	}
+	quotas, err := q.core.ResourceQuotas(q.ns).List(q.ctx, meta.ListOptions{Limit: 100})
+	if err != nil {
+		return stackUpstream(err, "Cannot verify aggregate namespace quota.")
+	}
+	if quotas.Continue != "" {
+		return kube.E(409, "Namespace quota evidence is incomplete.")
+	}
+	demand := core.ResourceList{}
+	add := func(key core.ResourceName, amount resource.Quantity) {
+		prev := demand[key]
+		prev.Add(amount)
+		demand[key] = prev
+	}
+	count := func(key core.ResourceName, n int64) { add(key, *resource.NewQuantity(n, resource.DecimalSI)) }
+	for _, step := range q.run.Steps {
+		if q.run.Action == "update" {
+			if step.Kind != "Deployment" || step.ComponentId != q.run.UpdatedComponent || q.objects.deployments[step.ComponentId].Spec.Strategy.Type == "Recreate" {
+				continue
+			}
+		} else if step.Submitted || step.UID != "" {
+			continue
+		}
+		switch step.Kind {
+		case "Deployment":
+			dep := q.objects.deployments[step.ComponentId]
+			replicas := int64(desiredPrivateReplicas(dep))
+			if q.run.Action == "update" {
+				// Default RollingUpdate may schedule 25% additional Pods,
+				// rounded up. The previous replicas are already in quota used.
+				replicas = (replicas + 3) / 4
+			} else {
+				count("count/deployments.apps", 1)
+			}
+			count("count/replicasets.apps", 1)
+			count(core.ResourcePods, replicas)
+			count("count/pods", replicas)
+			res := dep.Spec.Template.Spec.Containers[0].Resources
+			for _, row := range []struct {
+				key, field core.ResourceName
+				from       core.ResourceList
+			}{
+				{core.ResourceCPU, core.ResourceCPU, res.Requests}, {core.ResourceMemory, core.ResourceMemory, res.Requests},
+				{core.ResourceRequestsCPU, core.ResourceCPU, res.Requests}, {core.ResourceRequestsMemory, core.ResourceMemory, res.Requests},
+				{core.ResourceLimitsCPU, core.ResourceCPU, res.Limits}, {core.ResourceLimitsMemory, core.ResourceMemory, res.Limits},
+			} {
+				value := row.from[row.field].DeepCopy()
+				value.Mul(replicas)
+				add(row.key, value)
+			}
+		case "Service":
+			count(core.ResourceServices, 1)
+			count("count/services", 1)
+		case "PersistentVolumeClaim":
+			if claim := q.objects.claims[step.ComponentId]; claim != nil {
+				count(core.ResourcePersistentVolumeClaims, 1)
+				count("count/persistentvolumeclaims", 1)
+				add(core.ResourceRequestsStorage, *claim.Spec.Resources.Requests.Storage())
+				if class := claim.Spec.StorageClassName; class != nil {
+					count(core.ResourceName(*class+".storageclass.storage.k8s.io/persistentvolumeclaims"), 1)
+					add(core.ResourceName(*class+".storageclass.storage.k8s.io/requests.storage"), *claim.Spec.Resources.Requests.Storage())
+				}
+			}
+		}
+	}
+	for i := range quotas.Items {
+		quota := &quotas.Items[i]
+		if !diagnosticIdentity(quota, q.ns, "") {
+			return stackConflict()
+		}
+		q.observeObject(quota)
+		if len(quota.Spec.Scopes) > 0 || quota.Spec.ScopeSelector != nil {
+			q.warnings = append(q.warnings, "Scoped quota may affect subsequent Pod admission. Check the rollout.")
+			continue
+		}
+		for name, hard := range quota.Spec.Hard {
+			amount, relevant := demand[name]
+			if !relevant {
+				continue
+			}
+			used, known := quota.Status.Used[name]
+			limit, reported := quota.Status.Hard[name]
+			used = used.DeepCopy()
+			used.Add(amount)
+			if !known || !reported || limit.Cmp(hard) != 0 || used.Cmp(hard) > 0 || amount.IsZero() && strings.HasPrefix(string(name), "limits.") {
+				return kube.E(409, "Aggregate stack demand exceeds quota or usage is incomplete. Check storage, requests, limits and temporary replicas.")
+			}
+		}
+	}
+	return nil
+}
