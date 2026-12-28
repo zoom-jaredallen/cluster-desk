@@ -1,0 +1,517 @@
+.lifecycle {
+  max-width: 1440px;
+  margin-inline: auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.lifecycle [hidden] {
+  display: none !important;
+}
+
+.lifecycle-heading,
+.lifecycle-section-heading,
+.lifecycle-actions,
+.lifecycle-command-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.lifecycle-heading {
+  margin-block: 6px 13px;
+  align-items: flex-end;
+}
+
+.lifecycle-heading h1 {
+  font-size: clamp(1.5rem, 2vw, 2.25rem);
+  margin: 0 0 4px;
+  line-height: 1.15;
+}
+
+.lifecycle-actions {
+  justify-content: flex-start;
+}
+
+.lifecycle-actions :is(button, a, .lifecycle-file),
+.lifecycle-section-heading button,
+.lifecycle-fieldset button,
+.lifecycle-text-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+}
+
+.lifecycle svg,
+.lifecycle-problem svg,
+.lifecycle-confirmation svg {
+  flex-shrink: 0;
+}
+
+.lifecycle-tabs {
+  display: flex;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  border-bottom: 1px solid var(--line);
+  margin-block-end: 16px;
+  gap: 3px;
+}
+
+.lifecycle-tabs button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 42px;
+  white-space: nowrap;
+  border: 0;
+  border-radius: 0;
+  border-bottom: 3px solid transparent;
+  padding: 7px 13px;
+  background: transparent;
+  color: var(--muted);
+}
+
+.lifecycle-tabs button:hover,
+.lifecycle-tabs [aria-selected="true"] {
+  color: var(--accent);
+  background: var(--wash);
+}
+
+.lifecycle-tabs [aria-selected="true"] {
+  border-bottom-color: var(--accent);
+}
+
+.lifecycle-tabs button:focus-visible {
+  outline-offset: -4px;
+}
+
+.lifecycle-panel {
+  padding: 16px;
+  margin-bottom: 14px;
+  min-width: 0;
+  overflow: visible;
+}
+
+.lifecycle-editor > .lifecycle-section-heading {
+  margin-bottom: 12px;
+}
+
+.lifecycle-editor > .lifecycle-section-heading h2 {
+  margin: 4px 0 0;
+}
+
+.lifecycle-panel :is(h2, h3) {
+  text-wrap: balance;
+}
+
+.lifecycle-panel :is(p, ul, ol, dl):last-child {
+  margin-bottom: 0;
+}
+
+.lifecycle-panel h3,
+.lifecycle-review-images h3 {
+  margin: 14px 0 6px;
+  font-size: 1rem;
+}
+
+.lifecycle-master {
+  display: grid;
+  grid-template-columns: minmax(255px, 1fr) minmax(0, 1.7fr);
+  gap: 14px;
+  align-items: start;
+}
+
+.lifecycle-selection,
+.lifecycle-step-list,
+.lifecycle-review-images,
+.lifecycle-findings,
+.lifecycle-path {
+  padding: 0;
+  list-style: none;
+  margin-block: 10px;
+}
+
+.lifecycle-selection li {
+  border-bottom: 1px solid var(--line);
+}
+
+.lifecycle-selection li:last-child {
+  border-bottom: 0;
+}
+
+.lifecycle-selection button {
+  width: 100%;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  text-align: start;
+  border: 0;
+  border-radius: 0;
+}
+
+.lifecycle-selection button[aria-pressed="true"],
+.lifecycle-actions button[aria-pressed="true"],
+.lifecycle-path button[aria-pressed="true"] {
+  color: var(--ink);
+  background: var(--wash);
+}
+
+.lifecycle :is(small, .muted),
+.lifecycle-review-images small {
+  color: var(--muted);
+}
+
+.lifecycle-selection small,
+.lifecycle-step-list small,
+.lifecycle-path small,
+.lifecycle-queue td small {
+  display: block;
+  font-size: .88rem;
+  margin-top: 3px;
+}
+
+.lifecycle-inventory input[type="search"] {
+  margin-top: 10px;
+  max-width: 100%;
+}
+
+.lifecycle-facts {
+  margin-block: 8px 12px;
+}
+
+.lifecycle-facts > div {
+  display: grid;
+  grid-template-columns: minmax(105px, 1fr) minmax(0, 3fr);
+  gap: 8px 15px;
+  padding-block: 8px;
+  border-bottom: 1px solid var(--line);
+  align-items: baseline;
+}
+
+.lifecycle-facts dt {
+  color: var(--muted);
+}
+
+.lifecycle-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.lifecycle-step-list li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 5px 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.lifecycle-step-list li p {
+  margin: 3px 0 0;
+}
+
+.lifecycle-step-list li:last-child {
+  border-bottom: 0;
+}
+
+.lifecycle-state {
+  white-space: nowrap;
+  width: max-content;
+}
+
+.lifecycle-state.positive .status {
+  color: var(--success-text);
+}
+
+.lifecycle-state.failure .status {
+  color: var(--danger-text);
+}
+
+.lifecycle-state.pending .status {
+  color: var(--warning-text);
+}
+
+.lifecycle-state:is(.positive, .failure, .pending) .status i {
+  background: currentColor;
+}
+
+.lifecycle-problem {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  color: var(--danger-text);
+  background: var(--danger-bg);
+  border-color: var(--danger-line);
+  overflow-wrap: anywhere;
+}
+
+.lifecycle-problem p:first-child,
+.lifecycle-problem ul:first-child {
+  margin-top: 0;
+}
+
+.lifecycle-problem p:last-child,
+.lifecycle-problem ul:last-child {
+  margin-bottom: 0;
+}
+
+.lifecycle-problem svg {
+  margin-top: 2px;
+}
+
+.lifecycle-text-button {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  padding-inline: 0;
+  color: var(--accent);
+  text-align: start;
+}
+
+.lifecycle-order {
+  margin-block: 6px 12px;
+  padding-inline-start: 26px;
+}
+
+.lifecycle-order li {
+  margin-block: 3px;
+}
+
+.lifecycle-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 155px), 1fr));
+  align-items: end;
+  gap: 10px 15px;
+}
+
+.lifecycle-panel :is(h2, legend) + .lifecycle-fields {
+  margin-top: 10px;
+}
+
+.lifecycle-fields label,
+.lifecycle-source > label,
+.lifecycle-receipt-form label,
+.lifecycle-confirmation label {
+  display: grid;
+  align-items: start;
+  gap: 4px;
+  min-width: 0;
+  font-weight: 550;
+}
+
+.lifecycle-confirmation p svg {
+  vertical-align: middle;
+}
+
+.lifecycle-confirmation label span {
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.lifecycle-fields :is(input, select),
+.lifecycle-confirmation input,
+.lifecycle-receipt-form input {
+  width: 100%;
+  min-width: 0;
+}
+
+.lifecycle-fields input[type="checkbox"],
+.lifecycle-check input {
+  width: 17px;
+  height: 17px;
+  flex: 0 0 17px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.lifecycle-fieldset {
+  margin: 12px 0;
+  border: 1px solid var(--line);
+  padding: 10px 12px 12px;
+  border-radius: 6px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.lifecycle-fieldset legend {
+  padding-inline: 6px;
+  font-weight: 650;
+}
+
+.lifecycle-fieldset p {
+  margin: 0 0 8px;
+}
+
+.lifecycle-fieldset .lifecycle-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+}
+
+.lifecycle-binding {
+  padding: 10px 0;
+  margin-bottom: 8px;
+  border-bottom: 1px solid var(--line);
+}
+
+.lifecycle-source textarea {
+  width: 100%;
+  min-height: 240px;
+  resize: vertical;
+  border: 1px solid var(--control-line);
+  border-radius: 6px;
+  padding: 12px;
+  tab-size: 2;
+  font: .92rem/1.6 ui-monospace, monospace;
+}
+
+.lifecycle-source textarea:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 3px;
+}
+
+.lifecycle-file {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid var(--control-line);
+  border-radius: 6px;
+  min-height: 38px;
+  padding: 7px 12px;
+  font-weight: 550;
+}
+
+.lifecycle-file input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  width: 100%;
+  cursor: pointer;
+}
+
+.lifecycle-file:focus-within {
+  outline: 3px solid var(--focus);
+  outline-offset: 3px;
+}
+
+.lifecycle-findings li {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.lifecycle-findings li:last-child {
+  border-bottom: 0;
+}
+
+.lifecycle-findings p {
+  margin-block: 4px 0;
+}
+
+.lifecycle-queue .resource-grid {
+  margin-block: 10px;
+}
+
+.lifecycle-queue .grid-tools.toolbar {
+  padding-inline: 0;
+}
+
+.lifecycle-queue .grid-name button {
+  min-height: 36px;
+}
+
+.lifecycle-command-strip {
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+  margin-top: 12px;
+}
+
+.lifecycle-review-images .lifecycle-panel {
+  border: 0;
+  border-radius: 0;
+  border-block-end: 1px solid var(--line);
+  padding-inline: 0;
+  overflow-wrap: anywhere;
+}
+
+.lifecycle-confirmation {
+  border-top: 1px solid var(--line);
+  margin-block: 15px 0;
+  padding-block: 12px;
+}
+
+.lifecycle-path,
+.lifecycle-path li {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.lifecycle-path {
+  flex-wrap: wrap;
+}
+
+.lifecycle-path button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 60px;
+  border-radius: 6px;
+  text-align: start;
+}
+
+.lifecycle-hop {
+  align-self: center;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--muted);
+}
+
+.lifecycle-receipt-form {
+  align-items: flex-end;
+}
+
+@media (max-width: 900px) {
+  .lifecycle-master {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+}
+
+@media (max-width: 680px) {
+  .lifecycle-panel {
+    padding: 12px;
+  }
+
+  .lifecycle-actions :is(button, .lifecycle-file),
+  .lifecycle-section-heading button,
+  .lifecycle-fieldset button {
+    min-height: 42px;
+  }
+
+  .lifecycle-tabs button {
+    min-height: 46px;
+    padding-inline: 10px;
+  }
+
+  .lifecycle-facts > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
+
+  .lifecycle-path,
+  .lifecycle-path li {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .lifecycle-hop svg {
+    transform: rotate(90deg);
+  }
+}
