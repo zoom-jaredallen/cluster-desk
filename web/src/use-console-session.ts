@@ -52,7 +52,7 @@ export function useConsoleSession(revision: number) {
     const t = window.setTimeout(() => setArrive(false), 1000);
     return () => window.clearTimeout(t);
   }, [arrive, enabled]);
-  const clusterID = session.data?.clusterName || location.hostname;
+  const clusterID = session.data?.installationId || session.data?.clusterName || location.hostname;
   const actor = enabled
     ? JSON.stringify([
         session.data?.mode,

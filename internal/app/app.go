@@ -33,6 +33,7 @@ import (
 )
 
 type Server struct {
+	federation                  federationRuntime
 	configRestartLock           sync.Mutex
 	RouteProbes                 []RouteProbe
 	routeProbeIO                routeProbeIO
@@ -164,6 +165,10 @@ func (s *Server) Handler() http.Handler {
 					fail(w, kube.E(http.StatusMethodNotAllowed, "Unsupported API method"))
 					return
 				}
+				if strings.HasPrefix(path, "/api/v1/federation/") && s.fleetAudience(r) == "" {
+					fail(w, kube.E(403, "Peer authentication required."))
+					return
+				}
 				token := s.Sessions.Token(r)
 				if !s.authenticated(token) {
 					fail(w, kube.E(401, "Authenticate with a Kubernetes bearer token or sign in"))
@@ -264,6 +269,8 @@ func (s *Server) Handler() http.Handler {
 	s.registerDrift(consoleRoutes("gitops"))
 	s.registerDelivery(consoleRoutes("gitops"))
 	operations := consoleRoutes("workloads")
+	s.registerFleet(operations)
+	s.registerPromotions(operations)
 	s.registerLogbook(operations)
 	s.registerResourceHistory(operations)
 	s.registerDiagnostics(operations)
@@ -752,6 +759,12 @@ func (s *Server) Handler() http.Handler {
 		}
 		if strings.HasPrefix(r.URL.Path, "/api/") || strings.HasPrefix(r.URL.Path, "/auth/") {
 			w.Header().Set("Cache-Control", "no-store")
+		}
+		// Only authenticated, signed server-to-server reads can enter this branch.
+		// Require canonical paths before ServeMux unescapes or cleans a path.
+		if strings.HasPrefix(r.URL.Path, "/api/v1/federation/") {
+			s.serveFederation(w, r, mux)
+			return
 		}
 		probe := r.Method == http.MethodGet && (r.URL.Path == "/healthz" || r.URL.Path == "/readyz")
 		if s.Mode == "managed" && !probe {

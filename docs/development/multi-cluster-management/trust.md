@@ -1,0 +1,13 @@
+# Installation trust and delivery decision
+
+The owner selected A for the primary Clusters workspace and D for recovery. Keep the existing Marketplace and per-installation console. A user can inspect a remote target and open its configured origin for independent authorization. Keep the active promotion form on the destination. Start with a single Deployment image. Follow the [acceptance plan](../../superpowers/plans/2026-12-28-multi-cluster-management.md) for F16 and F20.
+
+## Decision
+
+Use an optional operator-mounted peer directory with unique installation IDs, exact HTTPS origins and pinned per-installation Ed25519 verification keys. Without a matching outbound and inbound grant a peer only offers a link to sign in. Managed installations can delegate a read for a named user. The receiver maps that identity to an active local account with an explicitly expected role, checks its current namespace rules and only exposes the three named read endpoints. Release evidence also requires an export grant. An asserted actor is trusted only within the peer's explicit mappings. Administrators should map the narrowest possible destination account. A compromised peer signing key can exercise those mappings until removed. Do not share keys between installations.
+
+Sign a single short-lived request over issuer, origin, audience, actor, exact method and request URI, a nonce and time. Verify a response bound to that request before decoding it. Rely on the standard library and normal HTTPS verification. Do not follow redirects, send cookies, exchange Kubernetes credentials, accept arbitrary URLs or cache remote observations between users. Reload grants from the mounted file. Replacement identity requires deliberate re-enrolment. The cost is managing keys and mappings at both ends. A long-lived central credential would expand access beyond the person doing the work. Independent sign-in remains the default.
+
+## Integration and recovery
+
+The fleet owner implements scoped projection, pagination and bounded fan-out. The promotion owner implements immutable source evidence, live destination review, submission, receipts and reversal. The UI owner implements both workflows. The integrator owns the trust transport, OpenAPI, managed gates, navigation and packaging. No background requests when closed. Check the focused suites and the shared verification matrix before qualification. Keep writes disabled by default. To recover, stop promotion submissions, reconcile accepted operations with their owners, revoke both grants and remove the projection. Keep local workloads, accounts, configuration and durable receipts.

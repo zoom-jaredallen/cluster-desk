@@ -184,6 +184,7 @@ const Certificates = import.meta.env.DEV
     );
 const DNS = lazy(() => import("./dns"));
 const ArchivedDeployments = lazy(() => import("./workload-protection").then(m => ({ default: m.ArchivedDeployments })));
+const FleetWorkspace = lazy(() => import("./fleet-overview"));
 const ApplicationLifecycle = lazy(() =>
   import("./application-lifecycle").then((m) => ({ default: m.ApplicationLifecycle })),
 );
@@ -271,6 +272,7 @@ const descriptions: Partial<Record<Page, string>> = {
   disks: "CDI DataVolumes and attached virtual machines",
   nodes: "Host architecture, capacity and utilization",
   certificates: "Issuance, renewal and trust across the cluster",
+  clusters: "Compare installations and recover a deployment",
   stacks: "Manage application components, image updates and Compose imports",
   deploy: "Configure a private workload from a container image",
   workloads: "Pods, controllers and scheduled jobs",
@@ -429,6 +431,7 @@ function Console({ loginState, revision, setRev }: {
       { page: "nodes", icon: Server },
       ...(operationsEnabled
         ? [
+            { page: "clusters" as const, icon: Server },
             { page: "capacity" as const, icon: ChartNoAxesCombined },
             { page: "alerts" as const, icon: Bell },
             { page: "monitoring" as const, icon: ChartLine },
@@ -1068,6 +1071,7 @@ function Console({ loginState, revision, setRev }: {
             <HeaderTarget.Provider value={headerTarget}>
               {!itemPage &&
                 !(page === "diagnostics" && networkQuery.get("node") && networkQuery.get("maintenance") === "1") &&
+                page !== "clusters" &&
                 page !== "stacks" &&
                 page !== "namespaces" &&
                 !(page === "vms" && detail) &&
@@ -1305,6 +1309,8 @@ function Console({ loginState, revision, setRev }: {
                   >
                     {page === "custom-resources" ? (
                       <CustomResources key={sessionKey + ":" + namespace} namespace={namespace} revision={revision} />
+                    ) : page === "clusters" ? (
+                      <FleetWorkspace key={JSON.stringify([namespace, readScope])} namespace={namespace} revision={revision} sessionKey={sessionKey} />
                     ) : page === "stacks" ? (
                       <ApplicationLifecycle
                         key={sessionKey + ":" + namespace}

@@ -991,6 +991,7 @@ type ModuleResult struct {
 
 type Identity struct {
 	AppearanceRevision  string   `json:"appearanceRevision,omitempty"`
+	InstallationId      string   `json:"installationId,omitempty"`
 	ClusterName         string   `json:"clusterName,omitempty"`
 	Mode                string   `json:"mode"`
 	Authenticated       bool     `json:"authenticated"`
@@ -5097,4 +5098,96 @@ type RouteCheckResult struct {
 	Status     string `json:"status"`
 	Outcome    string `json:"outcome"`
 	HttpStatus *int   `json:"httpStatus,omitempty"`
+}
+
+type FleetReport struct {
+	LocalId string      `json:"localId"`
+	Sites   []FleetSite `json:"sites"`
+	Partial bool        `json:"partial"`
+}
+
+type FleetSite struct {
+	Id            string             `json:"id"`
+	Label         string             `json:"label"`
+	Origin        string             `json:"origin"`
+	State         string             `json:"state"`
+	ObservedAt    string             `json:"observedAt,omitempty"`
+	Version       string             `json:"version,omitempty"`
+	Architectures []string           `json:"architectures,omitempty"`
+	ReadyNodes    *int               `json:"readyNodes,omitempty"`
+	Nodes         *int               `json:"nodes,omitempty"`
+	CPUPercent    *float64           `json:"cpuPercent,omitempty"`
+	FreeMilliCPU  *int               `json:"freeMilliCPU,omitempty"`
+	Partial       *bool              `json:"partial,omitempty"`
+	Applications  []FleetApplication `json:"applications,omitempty"`
+	Cursor        string             `json:"cursor,omitempty"`
+	Message       string             `json:"message,omitempty"`
+}
+
+type FleetApplication struct {
+	Namespace       string `json:"namespace"`
+	NamespaceUid    string `json:"namespaceUid"`
+	Name            string `json:"name"`
+	UID             string `json:"uid"`
+	ResourceVersion string `json:"resourceVersion"`
+	Image           string `json:"image"`
+	Container       string `json:"container"`
+	Ready           int    `json:"ready"`
+	Replicas        int    `json:"replicas"`
+	Healthy         bool   `json:"healthy"`
+}
+
+type PromotionInput struct {
+	SourceId        string `json:"sourceId,omitempty"`
+	SourceNamespace string `json:"sourceNamespace,omitempty"`
+	SourceName      string `json:"sourceName,omitempty"`
+	SourceUid       string `json:"sourceUid,omitempty"`
+	SourceContainer string `json:"sourceContainer,omitempty"`
+	DestinationId   string `json:"destinationId,omitempty"`
+	Name            string `json:"name,omitempty"`
+	UID             string `json:"uid,omitempty"`
+	Container       string `json:"container,omitempty"`
+	ReviewId        string `json:"reviewId,omitempty"`
+	RequestId       string `json:"requestId,omitempty"`
+	Confirmation    string `json:"confirmation,omitempty"`
+	ReverseOf       string `json:"reverseOf,omitempty"`
+}
+
+type PromotionDescriptor struct {
+	SourceId        string   `json:"sourceId"`
+	Namespace       string   `json:"namespace"`
+	Name            string   `json:"name"`
+	UID             string   `json:"uid"`
+	ResourceVersion string   `json:"resourceVersion"`
+	Container       string   `json:"container"`
+	Image           string   `json:"image"`
+	IndexDigest     string   `json:"indexDigest"`
+	Platforms       []string `json:"platforms"`
+	DestinationId   string   `json:"destinationId"`
+	ExpiresAt       string   `json:"expiresAt"`
+	Proof           string   `json:"proof"`
+}
+
+type PromotionReport struct {
+	Source         *PromotionDescriptor `json:"source,omitempty"`
+	DestinationId  string               `json:"destinationId"`
+	Namespace      string               `json:"namespace"`
+	Name           string               `json:"name"`
+	UID            string               `json:"uid"`
+	Container      string               `json:"container"`
+	CurrentImage   string               `json:"currentImage"`
+	ProposedImage  string               `json:"proposedImage"`
+	Owner          string               `json:"owner"`
+	Phase          string               `json:"phase"`
+	ReviewId       string               `json:"reviewId,omitempty"`
+	ExpiresAt      string               `json:"expiresAt,omitempty"`
+	RequestId      string               `json:"requestId,omitempty"`
+	Blockers       []string             `json:"blockers,omitempty"`
+	Retained       []string             `json:"retained,omitempty"`
+	Checks         []string             `json:"checks,omitempty"`
+	Message        string               `json:"message,omitempty"`
+	CanReverse     *bool                `json:"canReverse,omitempty"`
+	ProposalUrl    string               `json:"proposalUrl,omitempty"`
+	PlatformDigest string               `json:"platformDigest,omitempty"`
+	Confirmation   string               `json:"confirmation,omitempty"`
 }

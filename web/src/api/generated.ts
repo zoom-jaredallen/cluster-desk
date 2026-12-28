@@ -990,6 +990,7 @@ export type ModuleResult = {
 
 export type Identity = {
   appearanceRevision?: string;
+  installationId?: string;
   clusterName?: string;
   mode: string;
   authenticated: boolean;
@@ -5096,4 +5097,96 @@ export type RouteCheckResult = {
   status: "passed" | "failed" | "unknown";
   outcome: "response" | "status" | "marker" | "dns" | "tls" | "timeout" | "connection" | "redirect" | "unavailable";
   httpStatus?: number;
+};
+
+export type FleetReport = {
+  localId: string;
+  sites: Array<FleetSite>;
+  partial: boolean;
+};
+
+export type FleetSite = {
+  id: string;
+  label: string;
+  origin: string;
+  state: string;
+  observedAt?: string;
+  version?: string;
+  architectures?: Array<string>;
+  readyNodes?: number;
+  nodes?: number;
+  cpuPercent?: number;
+  freeMilliCPU?: number;
+  partial?: boolean;
+  applications?: Array<FleetApplication>;
+  cursor?: string;
+  message?: string;
+};
+
+export type FleetApplication = {
+  namespace: string;
+  namespaceUid: string;
+  name: string;
+  uid: string;
+  resourceVersion: string;
+  image: string;
+  container: string;
+  ready: number;
+  replicas: number;
+  healthy: boolean;
+};
+
+export type PromotionInput = {
+  sourceId?: string;
+  sourceNamespace?: string;
+  sourceName?: string;
+  sourceUid?: string;
+  sourceContainer?: string;
+  destinationId?: string;
+  name?: string;
+  uid?: string;
+  container?: string;
+  reviewId?: string;
+  requestId?: string;
+  confirmation?: string;
+  reverseOf?: string;
+};
+
+export type PromotionDescriptor = {
+  sourceId: string;
+  namespace: string;
+  name: string;
+  uid: string;
+  resourceVersion: string;
+  container: string;
+  image: string;
+  indexDigest: string;
+  platforms: Array<string>;
+  destinationId: string;
+  expiresAt: string;
+  proof: string;
+};
+
+export type PromotionReport = {
+  source?: PromotionDescriptor;
+  destinationId: string;
+  namespace: string;
+  name: string;
+  uid: string;
+  container: string;
+  currentImage: string;
+  proposedImage: string;
+  owner: string;
+  phase: string;
+  reviewId?: string;
+  expiresAt?: string;
+  requestId?: string;
+  blockers?: Array<string>;
+  retained?: Array<string>;
+  checks?: Array<string>;
+  message?: string;
+  canReverse?: boolean;
+  proposalUrl?: string;
+  platformDigest?: string;
+  confirmation?: string;
 };

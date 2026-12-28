@@ -37,6 +37,7 @@ export type Page =
   | "namespaces"
   | "custom-resources"
   | "deploy"
+  | "clusters"
   | "stacks"
   | "workloads"
   | "certificates"
@@ -78,6 +79,7 @@ export const pages: Partial<Record<Page, string>> = {
   "custom-resources": "Resources",
   workloads: "Workloads",
   deploy: "Deploy workload",
+  clusters: "Clusters",
   stacks: "Application stacks",
   certificates: "Certificates",
   gitops: "GitOps",

@@ -160,6 +160,18 @@ managed:
   writeNamespaces: [lab]
 VALUES
 helm template desk "$chart" -f "$out/accounts.yaml" >"$out/accounts"
+if grep -Eq 'CLUSTERDESK_(PROMOTIONS|FLEET_FILE)' "$out/accounts"; then
+  echo "Unexpected default federation or promotion capability" >&2
+  exit 1
+fi
+helm template desk "$chart" -f "$out/accounts.yaml" --set fleetSecret=peers,imageRegistrySecret=profiles,operations.promotions=true,managed.administratorScope=all >"$out/fleet"
+grep -Fq 'CLUSTERDESK_PROMOTIONS, value: "true"' "$out/fleet"
+grep -Fq 'CLUSTERDESK_FLEET_FILE, value: "/etc/clusterdesk/fleet/fleet.json"' "$out/fleet"
+grep -Fq 'name: fleet, mountPath: /etc/clusterdesk/fleet, readOnly: true' "$out/fleet"
+grep -Fq 'secretName: "peers"' "$out/fleet"
+if helm template desk "$chart" -f "$out/accounts.yaml" --set operations.promotions=true >"$out/invalid" 2>&1; then exit 1; fi
+grep -Fq 'Promotions require' "$out/invalid"
+if helm template desk "$chart" -f "$out/accounts.yaml" --set imageRegistrySecret=profiles --set-string operations.promotions=false >/dev/null 2>&1; then exit 1; fi
 for value in mode=managed 'name: CLUSTERDESK_AUTH, value: accounts' CLUSTERDESK_DATABASE CLUSTERDESK_ROLES serviceAccountToken: 'type: Recreate'; do
   grep -Fq "$value" "$out/accounts" || { echo "Missing $value in accounts profile"; exit 1; }
 done

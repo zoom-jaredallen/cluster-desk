@@ -183,7 +183,15 @@ func (s *Server) canQueue(r *http.Request) bool {
 	return s.Desk != nil && s.writable(r) && (s.Mode == "local" || s.Mode == "managed") && s.Modules.Enabled("vms")
 }
 func (s *Server) profileKey(r *http.Request) string {
-	return deskDigest([]byte(s.Mode + "\x00" + s.principal(r).actor))
+	scope := s.Mode
+	if s.fleetFile() != "" {
+		if local, err := s.fleetLocal(); err == nil {
+			scope += "\x00installation:" + local.ID
+		} else {
+			scope += "\x00unavailable"
+		}
+	}
+	return deskDigest([]byte(scope + "\x00" + s.principal(r).actor))
 }
 func blankProfile() client.DeskProfile {
 	return client.DeskProfile{Revision: "0", Columns: []string{}, Views: []client.SavedInventoryView{}, Favourites: []client.Favourite{}}

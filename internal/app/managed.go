@@ -209,6 +209,9 @@ func (s *Server) permitWrite(r *http.Request, pattern string) bool {
 	if strings.HasPrefix(pattern, "POST /api/v1/operations/evacuations/") {
 		return s.nodeMaintenance(r) && os.Getenv("CLUSTERDESK_EVACUATIONS") == "true"
 	}
+	if pattern == "POST /api/v1/namespaces/{ns}/promotions/apply" {
+		return os.Getenv("CLUSTERDESK_PROMOTIONS") == "true" && (s.Mode == "local" || s.Mode == "managed" && s.principal(r).role == "administrator" && s.managesNamespace(r, r.PathValue("ns")))
+	}
 	if strings.HasPrefix(pattern, "POST /api/v1/namespaces/{ns}/image-updates/") {
 		return os.Getenv("CLUSTERDESK_IMAGE_UPDATES") == "true" &&
 			(s.Mode != "managed" || s.principal(r).role == "administrator" && s.managesNamespace(r, r.PathValue("ns")))
@@ -283,6 +286,11 @@ func (s *Server) session(w http.ResponseWriter, r *http.Request) {
 	}
 	if s.accountsEnabled() {
 		s.accountSession(r, v)
+	}
+	if v["authenticated"] == true && s.fleetFile() != "" && s.Mode != "proxy-viewer" {
+		if local, err := s.fleetLocal(); err == nil {
+			v["installationId"] = local.ID
+		}
 	}
 	if s.Desk != nil && v["authenticated"] == true {
 		if a, err := s.Desk.appearance(); err == nil {

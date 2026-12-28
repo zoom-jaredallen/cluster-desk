@@ -15992,3 +15992,8 @@ protectionTests({ fixture, base: () => base });
 
 import { lifecycleTests } from "./application-lifecycle.browser.mjs";
 lifecycleTests({ fixture, base: () => base });
+
+import { registerFleetBrowserTests } from "./fleet.browser.mjs";
+import { registerPromotionBrowserTests } from "./promotion.browser.mjs";
+registerFleetBrowserTests({ fixture, base: () => base });
+registerPromotionBrowserTests({ fixture, base: () => base });

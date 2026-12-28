@@ -109,7 +109,7 @@ export function ResourceWorkspace({
 }: Props) {
   const [section, open] = useState<DeploymentSection | undefined>(() => {
     const requested = new URLSearchParams(location.hash.split("?")[1]).get("section");
-    return requested === "Recovery" || requested === "Resources" ? requested : "Health";
+    return requested === "Recovery" || requested === "Resources" || requested === "Network" ? requested : "Health";
   });
   const title = useRef<HTMLHeadingElement>(null);
   useLayoutEffect(() => {

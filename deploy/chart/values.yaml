@@ -24,6 +24,8 @@ quickstart:
         app.kubernetes.io/name: traefik
 # Optional existing Secret containing profiles.json and dedicated read tokens or CAs.
 imageRegistrySecret: ""
+# Pre-existing Secret with fleet.json, mounted read-only. Empty keeps the local console independent.
+fleetSecret: ""
 # Optional operator-reviewed HTTP checks bound to exact Service and Ingress
 # identities and an approved address. See docs/route-diagnostics.md.
 routeProbes: []
@@ -170,6 +172,8 @@ operations:
   resourceAdvice: false
   # Reviewed image changes and stack writes require persistent receipts.
   imageUpdates: false
+  # Allow destination submissions after reviewing the installation and registry policy.
+  promotions: false
   applicationStacks: false
   # Configuration restarts also require persistent storage and separate patch permission.
   configRollouts: false

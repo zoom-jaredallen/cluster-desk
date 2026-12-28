@@ -41,7 +41,7 @@ export function useConsoleNavigation(brandName: string) {
   const networkQuery = new URLSearchParams(location.hash.split("?")[1]);
   const networkScope = networkQuery.get("scope") || namespace;
   const operationsPage =
-    page === "stacks" || page === "deploy" || page === "capacity" || page === "alerts" || page === "application-trace" ||
+    page === "clusters" || page === "stacks" || page === "deploy" || page === "capacity" || page === "alerts" || page === "application-trace" ||
     page === "custom-resources" || page === "diagnostics" || page === "limits" || page === "rollouts";
   const operationsDetail =
     page === "diagnostics"

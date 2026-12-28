@@ -25,7 +25,7 @@ def encode(value):
     return json.dumps(value, separators=(",", ":")).encode()
 
 
-def registry(lab, worker):
+def registry(lab, worker, namespaces=None):
     """Import two tiny versioned HTTP fixtures directly into the worker.
 
     Only metadata is served to the console. The registry has no layer route.
@@ -63,7 +63,7 @@ def registry(lab, worker):
                     "host": HOST,
                     "caFile": "ca.pem",
                     "repositories": [REPO],
-                    "namespaces": [lab.ns],
+                    "namespaces": namespaces or [lab.ns],
                 }
             ]
         )

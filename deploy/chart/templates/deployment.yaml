@@ -58,6 +58,9 @@
 {{- if not (kindIs "bool" .Values.observability.alertSilences) }}
 {{- fail "observability.alertSilences must be a boolean" }}
 {{- end }}
+{{- if not (kindIs "bool" .Values.operations.promotions) }}
+{{- fail "operations.promotions must be a boolean" }}
+{{- end }}
 {{- if not (kindIs "bool" .Values.delivery.reconcile) }}
 {{- fail "delivery.reconcile must be a boolean" }}
 {{- end }}
@@ -165,6 +168,15 @@ spec:
             {{- end }}
             {{- if .Values.namespaceProfilesConfigMap }}
             - {name: CLUSTERDESK_NAMESPACE_PROFILE_DIR, value: "/etc/clusterdesk/namespace-profiles"}
+            {{- end }}
+            {{- if .Values.fleetSecret }}
+            - {name: CLUSTERDESK_FLEET_FILE, value: "/etc/clusterdesk/fleet/fleet.json"}
+            {{- end }}
+            {{- if .Values.operations.promotions }}
+            {{- if or (not .Values.allowWrites) (not .Values.managed.enabled) (not $allAdmins) (not $claim) (not .Values.imageRegistrySecret) }}
+            {{- fail "Promotions require managed cluster administrator writes, persistent state and approved image registries" }}
+            {{- end }}
+            - {name: CLUSTERDESK_PROMOTIONS, value: "true"}
             {{- end }}
             {{- if .Values.imageRegistrySecret }}
             - {name: CLUSTERDESK_IMAGE_REGISTRY_DIR, value: "/etc/clusterdesk/image-registries"}
@@ -444,6 +456,9 @@ spec:
             timeoutSeconds: 3
             periodSeconds: 30
           volumeMounts:
+            {{- if .Values.fleetSecret }}
+            - {name: fleet, mountPath: /etc/clusterdesk/fleet, readOnly: true}
+            {{- end }}
             {{- if .Values.namespaceProfilesConfigMap }}
             - {name: namespace-profiles, mountPath: /etc/clusterdesk/namespace-profiles, readOnly: true}
             {{- end }}
@@ -512,6 +527,13 @@ spec:
               readOnly: true
             {{- end }}
       volumes:
+        {{- with .Values.fleetSecret }}
+        - name: fleet
+          secret:
+            secretName: {{ . | quote }}
+            defaultMode: 0440
+            items: [{key: fleet.json, path: fleet.json}]
+        {{- end }}
         {{- with .Values.namespaceProfilesConfigMap }}
         - name: namespace-profiles
           configMap:
