@@ -78,4 +78,4 @@ A local non-race run of `go test -count=1 -v ./internal/app -run '^TestTimelineR
 
 The on-demand view installs no history collector. Unobserved changes, missing identities and unavailable providers leave gaps. Rollout verification establishes replica state. Confirm adoption with an application-specific check. Active probes, restart writes and optional ConfigMap retention remain disabled by default.
 
-Before promotion, measure comparative CPU, working set, persistent growth and idle behaviour against the same baseline, repeat two-hour Pi5 endurance and qualify downgrade with retained records. No Pi5 upgrade, GitHub publication or live provider change was part of this run.
+The later [Pi5 deployment](../validation.md#milestone-5-on-pi5) and [two-hour comparison](../candidate-qualification.md#milestone-5-on-pi5) cover the integrated main revision with optional writes and probes off. Persistent growth under enabled writes and downgrade with retained records still require separate qualification.

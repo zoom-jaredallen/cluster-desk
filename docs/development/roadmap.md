@@ -1,6 +1,6 @@
 # K3s management roadmap
 
-**28 December 2026 · Planning baseline [`fb97392`](https://github.com/zoom-jaredallen/cluster-desk/commit/fb973923ff03e8c58a79fad6ce33d18dfc400dc4).** Milestones 1–4 are integrated on main. Milestone 5 is implemented on the local feature branch. See its [acceptance evidence](../evidence/application-intelligence.md) and [operator guide](../application-intelligence.md). Milestones 6–8 remain planned. The plan assigns no release number or deployment date.
+**28 December 2026 · Planning baseline [`fb97392`](https://github.com/zoom-jaredallen/cluster-desk/commit/fb973923ff03e8c58a79fad6ce33d18dfc400dc4).** Milestones 1–5 are integrated on main. Milestone 5 passed [Pi5 endurance](../candidate-qualification.md#milestone-5-on-pi5). See its [acceptance evidence](../evidence/application-intelligence.md) and [operator guide](../application-intelligence.md). Milestones 6–8 remain planned. The plan assigns no release number or deployment date.
 
 ## Next four milestones
 

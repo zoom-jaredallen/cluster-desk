@@ -1,4 +1,26 @@
-# Cluster Desk qualification · 27 December 2026
+# Cluster Desk qualification · 28 December 2026
+
+## Milestone 5 on Pi5
+
+28 December 2026 AEDT · [Source `979764e`](https://github.com/zoom-jaredallen/cluster-desk/commit/979764e9a9f5fea73de197a6c6a5107b71667d65) · [Candidate checks](candidate-qualification.md#milestone-5-on-pi5) · [Feature evidence](evidence/application-intelligence.md)
+
+Fast-forwarded main from `fb97392` and pushed it. [Verify and package](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/52191030948) passed, including both native Linux builds, both developer kits and the Chromium contract job. [Publish signed workspaces](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/52191030892) passed and published `workspace-v1.5.0-rc.98.51`. The clean worktree at the pushed commit also passed `make verify-development`, including 107 web unit tests, 401 Chromium cases and the separate certificate and developer suites.
+
+The dedicated ARM64 Pi moved from standalone Helm revision 42 to 43. The private image and chart were built from the same Git archive. The chart version stays at `1.5.0-rc.98`. The Helm server dry run and strict admission checks passed. After substituting the image digest, the prior manifest, planned manifest and installed manifest were identical. The release retained its other values, Deployment identity, service account, role binding and bound NVMe data claim. The six other running Pods retained their identities and restart counts. There was no console release tag, Kubelab deployment or application upgrade.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| ARM64 manifest | `9dc172f92d3e19d61d54fcda7ef82fa42d8966bebe6447ebb6d2d14aa3ee2a62` |
+| Image configuration | `10da345a29a01e0a0cffa6234c4c1b48b80bce3fa78261159569de9a554185d0` |
+| OCI index | `0d621eaed6919d3abbc796ead0960d19f092791bd532ee586f3e498958caa004` |
+| Archive | `9581bc8ddb326c690b6461578b225c42a72a0102404a8c34da2212955753dd96` |
+| Chart | `95d61b6acf34f4a7109cb3ebc0823024ab2b5bf36b644755491fa68943ffe0b0` |
+
+The transferred package checksums matched. Containerd needed an explicit local digest alias after import. CRI resolved it to the expected configuration, architecture and full source revision before Helm switched. The Pod requests the pinned manifest. Its reported image ID matches the imported index, which contains only that manifest.
+
+**Recovery.** Keep the [revision 42 chart and image](#milestone-4-on-pi5) and the bound data claim. Confirm Helm history, cached manifest, current jobs, compatible database state and any pending restart receipts before an authorized rollback. Restore the paired Helm revision, then verify identities, access, storage, application health and authenticated reloads. Never replay a restart based only on an interrupted response.
+
+**Post-run verification.** The two-hour check passed with 241 samples, 20 browser cycles, 603 successful API reads and zero console restarts. After the window, Helm revision 43 still matched the dry run, all retained identities matched and the previous image remained available. The new bundle, HTTPS status checks, signed-in Health, Network and Configuration, Apps and Marketplace passed again. The observer stopped and the temporary runtime and staging files were removed. The private measurement record remains on the Pi.
 
 ## Milestone 4 on Pi5
 

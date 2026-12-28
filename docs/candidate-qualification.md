@@ -2,6 +2,41 @@
 
 The 1.0 series covers the [0.5–1.0 implementation milestones](superpowers/plans/2026-12-03-release-roadmap.md). Use the [release record](validation.md) for published digests. Treat migration on heterogeneous-core RK3588 hosts as experimental.
 
+## Milestone 5 on Pi5
+
+28 December 2026 AEDT · [Deployment and recovery](validation.md#milestone-5-on-pi5) · [Investigate a failing Deployment](application-intelligence.md)
+
+**Scope.** Qualify `979764e` on the dedicated ARM64 Pi running K3s v1.37.3+k3s1 and Helm 4.3.3. Preserve the existing installation settings. Compare against [Milestone 4](#milestone-4-on-pi5) under the same two-hour procedure.
+
+**Smoke checks.** Before and after the rollout, Chromium signed in, opened Workloads, reloaded Apps and Marketplace Discover, checked Installed and signed out. Each short endurance exercise made 41 successful API reads. During the single-replica Recreate switch, five homepage samples about one second apart returned 503. Home, health and readiness subsequently returned 200. Anonymous inventory, timeline, configuration consumer and route diagnosis requests returned 401.
+
+The served application bundle changed. Authenticated Deployment Health reported a healthy workload with nine evidence sources and four configuration references. Network showed two passive paths. Keyboard navigation, light desktop and dark phone layout checks passed. The 24-hour selection survived a return from Network and Configuration. The browser recorded no unexpected failures. Active probes, ConfigMap retention and restart writes stayed off. See [isolated K3s results](evidence/application-intelligence.md#isolated-k3s) for fault injection and restart coverage. This read-only trial excluded Marketplace installs, live Secret changes, external client probes and downgrade.
+
+**Method.** The existing observer was pinned to the new commit, Pod UID, imported index and requested manifest. Its baseline included every running Pod and 27 existing restarts across the other six Pods. A temporary uv-managed ARM64 runtime ran the observer. All three independent verifier tests passed with the expected count adjusted from six to seven. A fresh Chromium session checked the new asset with the standard exercise. Smoke activity was outside the timed window.
+
+**Passed · 00:11:47–02:11:47 UTC on 28 December 2026.** The observer and independent verifier agreed. All 241 host samples arrived on schedule. The 25 identity checks found all seven Pods ready with stable identities and restart counts. Health returned 200 and anonymous inventory returned 401 every time. The 20 authenticated browser cycles each exercised pagination. All 603 API reads succeeded. Median browser step time was 48 ms and p95 was 66 ms, compared with 47.5 ms and 65 ms on Milestone 4.
+
+| Browser step | Median (ms) | p95 (ms) | Maximum (ms) |
+| --- | ---: | ---: | ---: |
+| Dashboard | 51 | 58 | 60 |
+| Refresh | 50.5 | 56 | 57 |
+| Namespace scope | 44 | 48 | 49 |
+| All namespaces | 53 | 60 | 61 |
+| Reconnect | 63 | 74 | 76 |
+| Discover | 20.5 | 29 | 32 |
+
+| Measurement | Milestone 4 | Milestone 5 |
+| --- | ---: | ---: |
+| Peak working set | 54.785 MiB | 44.113 MiB |
+| Change in hourly medians | +0.211 MiB | −0.317 MiB |
+| Initial idle median | 14.022 MiB | 19.260 MiB |
+| Final idle median | 14.285 MiB | 19.201 MiB |
+| Mean CPU | 0.655 mCPU | 0.677 mCPU |
+| Initial idle mean CPU | 0.184 mCPU | 0.197 mCPU |
+| Health p95 | 17.5 ms | 18 ms |
+
+The working set stayed below 192 MiB and hourly growth stayed below the 16 MiB allowance. Final idle memory increased by 4.916 MiB from Milestone 4. The difference was already visible before the first cycle and appeared in anonymous resident memory as well. The final idle median was slightly lower than the initial one within this run. Recheck idle memory and reconnect timing on the next comparable run before attributing the differences to a specific feature. Peak board temperature reached 50.7 °C. There were no alerts, out-of-memory events, console restarts, new throttling, slow SQL entries or lost leases.
+
 ## Milestone 4 on Pi5
 
 27 December 2026 AEDT · [Deployment and recovery](validation.md#milestone-4-on-pi5) · [Platform administration](evidence/platform-administration.md)
