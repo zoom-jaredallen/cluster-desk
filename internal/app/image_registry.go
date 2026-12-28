@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -38,6 +39,27 @@ var (
 
 const imageReadLimit = 2 << 20
 const imageReadTimeout = 5 * time.Second
+
+type imageRegistryLimit struct {
+	retryAt time.Time
+}
+
+func (e *imageRegistryLimit) Error() string { return "Registry metadata rate limit reached." }
+func (e *imageRegistryLimit) Unwrap() error { return kube.E(http.StatusTooManyRequests, e.Error()) }
+
+func imageRetryTime(value string, now time.Time) time.Time {
+	const maxDelay = 24 * time.Hour
+	if n, err := strconv.ParseUint(value, 10, 32); err == nil {
+		return now.Add(time.Duration(min(n, uint64(maxDelay/time.Second))) * time.Second)
+	}
+	if at, err := http.ParseTime(value); err == nil && at.After(now) {
+		if at.After(now.Add(maxDelay)) {
+			return now.Add(maxDelay)
+		}
+		return at
+	}
+	return now.Add(time.Minute)
+}
 
 type imageResponse struct {
 	body    []byte
@@ -148,6 +170,9 @@ func (s *imageSource) fetch(ctx context.Context, repo, path, expected string) (i
 func imageReadBody(ctx context.Context, resp *http.Response, limit int64) ([]byte, error) {
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
+	}
+	if resp.StatusCode == http.StatusTooManyRequests {
+		return nil, &imageRegistryLimit{retryAt: imageRetryTime(resp.Header.Get("Retry-After"), time.Now())}
 	}
 	if resp.StatusCode != http.StatusOK || resp.ContentLength > limit {
 		return nil, imageRegistryUnavailable()

@@ -35,8 +35,14 @@ type imageManifest struct {
 }
 type imageEvidence struct {
 	digest     string
+	children   []string
 	platforms  []string
 	incomplete bool
+}
+
+// A container runtime may report the selected index child in its image ID.
+func (e imageEvidence) matchesRuntime(digest string) bool {
+	return digest != "" && (digest == e.digest || slices.Contains(e.children, digest))
 }
 
 func invalidPlatform() error { return kube.E(502, "Unsupported or invalid image metadata.") }
@@ -69,6 +75,9 @@ func (d imageManifest) platforms(ctx context.Context, s imageSource, repo string
 				continue
 			}
 			out.add(item.Platform)
+			if item.Platform != nil && item.Platform.OS == "linux" && knownImagePlatform(item.Platform.OS, item.Platform.Architecture) {
+				out.children = append(out.children, item.Digest)
+			}
 		}
 		slices.Sort(out.platforms)
 	case ociImage, dockerImage:
