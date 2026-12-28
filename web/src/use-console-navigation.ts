@@ -9,6 +9,7 @@ import type { Selection } from "./catalog";
 type Row = { hash: string; id: string; scroll: number };
 export type Sheet =
   | { type: "workload" }
+  | { type: "archivedDeployments" }
   | { type: "access" }
   | { type: "scope" }
   | { type: "pools" }

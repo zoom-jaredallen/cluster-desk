@@ -26,6 +26,7 @@ import "./platform.css";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
+  ArchiveRestore,
   Bell,
   Box,
   LayoutGrid,
@@ -182,6 +183,7 @@ const Certificates = import.meta.env.DEV
       "Certificates",
     );
 const DNS = lazy(() => import("./dns"));
+const ArchivedDeployments = lazy(() => import("./workload-protection").then(m => ({ default: m.ArchivedDeployments })));
 const ImageDeployment = lazy(() => import("./image-deployment-view"));
 const Intelligence = lazy(() => import("./operational-intelligence"));
 const Ingresses = lazy(() =>
@@ -1097,6 +1099,9 @@ function Console({ loginState, revision, setRev }: {
                             onClick={() => setSheet({ type: "access" })}
                           />
                         )}
+                      {enabled && operationsEnabled && page === "workloads" && namespace && writable && admin && (
+                        <IconButton name="Archived Deployments" icon={<ArchiveRestore />} onClick={() => setSheet({ type: "archivedDeployments" })} />
+                      )}
                       {enabled && page === "workloads" && writable && admin && (
                         <ToolButton name="Deploy workload" description="Configure a container image or private template" icon={<FileSliders />} run={() => navigate("#/deploy?namespace=" + encodeURIComponent(namespace))} />
                       )}
@@ -1784,6 +1789,10 @@ function Console({ loginState, revision, setRev }: {
             close={() => setSheet(null)}
             done={workloadDone}
           />
+        )}
+      {enabled && operationsEnabled && page === "workloads" && namespace && writable && admin &&
+        sheet?.type === "archivedDeployments" && (
+          <ArchivedDeployments key={namespace} namespace={namespace} close={() => setSheet(null)} />
         )}
       {sheet?.type === "scope" && (
         <NamespaceScope

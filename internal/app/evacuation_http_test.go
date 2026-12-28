@@ -562,6 +562,11 @@ func TestEvacuationStopReplacedSource(t *testing.T) {
 	f.source.UID = "foreign-uid"
 	f.source.Annotations = map[string]string{"unrelated": "preserve"}
 	f.source.Spec.Unschedulable = true
+	var preview client.EvacuationPreview
+	evacuationHTTP(t, s, h, "preview?node=source&uid=foreign-uid", nil, &preview, 200)
+	if preview.ActiveRunId != run.Id || preview.Eligible {
+		t.Fatal("owner cannot rediscover prior run on replaced worker")
+	}
 	stop.RequestId = "stop-fixture-replaced"
 	apply = evacuationHTTPReview(t, s, h, stop, true)
 	evacuationHTTP(t, s, h, "apply", &apply, &run, 200)

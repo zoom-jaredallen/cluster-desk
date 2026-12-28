@@ -314,6 +314,10 @@ func (s *Server) verifiedProtection(namespaceUID, workloadUID, claimUID string, 
 	return err == nil && found
 }
 
+func (rec protectionRecord) isBackupPoint() bool {
+	return rec.State == "complete" && rec.Bytes.valid() && (rec.Request.Action == "backup" || rec.Request.Action == "scheduled-backup")
+}
+
 func (s *Server) workloadProtection(w http.ResponseWriter, r *http.Request, h *http.Client) error {
 	w.Header().Set("Cache-Control", "no-store")
 	k := kube.NewClients(s.Cluster.Base, h)
@@ -340,10 +344,62 @@ func (s *Server) workloadProtection(w http.ResponseWriter, r *http.Request, h *h
 				out.Workloads = append(out.Workloads, protectionRef{Kind: "Deployment", Name: d.Name, UID: string(d.UID), Version: d.ResourceVersion, State: "unknown", Detail: "Open Recovery to check coverage for this Deployment."})
 			}
 		}
+		// Absence is meaningful only with a complete namespace inventory.
+		if out.Writable && list.Continue == "" {
+			rows, err := protectionRecords(s.Desk.db, scope, "")
+			if err != nil {
+				return err
+			}
+			seen := map[string]bool{}
+			for _, d := range list.Items {
+				seen[d.Name] = true
+			}
+			for _, rec := range rows {
+				ref := rec.Manifest.Workload
+				if rec.Scope != scope || !rec.isBackupPoint() || seen[ref.Name] {
+					continue
+				}
+				ref.State, ref.Detail = "archived", "Deployment removed. Only private recovery is available."
+				out.Workloads = append(out.Workloads, ref)
+				seen[ref.Name] = true
+			}
+		}
 		output(w, 200, out)
 		return nil
 	}
 	plan, err := resolveProtection(r.Context(), k, scope, name, uid)
+	if resourceMissing(err) && out.Writable {
+		rows, loadErr := protectionRecords(s.Desk.db, scope, uid)
+		if loadErr != nil {
+			return loadErr
+		}
+		for _, rec := range rows {
+			if rec.Scope != scope || rec.Manifest.Workload.Name != name {
+				continue
+			}
+			if rec.DestinationUID != "" {
+				if e := s.authorizeProtectionDestination(r, k, rec); e != nil {
+					continue
+				}
+			}
+			item := rec.summary()
+			if rec.isBackupPoint() && out.LatestBackup == nil {
+				ref := rec.Manifest.Workload
+				ref.State = "archived"
+				out.Workload = &ref
+				out.Consistency = rec.Manifest.Consistency
+				out.LatestBackup = &item
+			}
+			if len(out.Operations) < 24 {
+				out.Operations = append(out.Operations, item)
+			}
+		}
+		if out.LatestBackup != nil {
+			out.BackupBlockers = append(out.BackupBlockers, "The original Deployment is gone. Verify a retained point in a separate namespace.")
+			output(w, 200, out)
+			return nil
+		}
+	}
 	if err != nil {
 		return err
 	}

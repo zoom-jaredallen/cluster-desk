@@ -89,7 +89,9 @@ func (s *Server) evacuationPreview(w http.ResponseWriter, r *http.Request, h *ht
 	}
 	if active.Id != "" {
 		out.Eligible = false
-		if active.Node == node && active.UID == uid && active.Owner == s.principal(r).actor {
+		// Keep the original operator's journal reachable after node removal.
+		// The run endpoint independently checks visibility before returning details.
+		if active.Owner == s.principal(r).actor {
 			out.ActiveRunId = active.Id
 		}
 		out.Findings = append(out.Findings, evacuationFinding("active-maintenance", "A maintenance run is already active.", "Open the active run or coordinate with its administrator."))

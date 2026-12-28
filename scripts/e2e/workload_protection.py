@@ -97,11 +97,11 @@ def repository(lab):
     )
     require(not result.returncode, "Disposable TLS repository init failed")
     values["ca.crt"] = (folder / "ca.crt").read_text()
-    return values
+    return values, cid, mount
 
 
 def trial(lab):
-    values = repository(lab)
+    values, store, repository_mount = repository(lab)
     print("Isolated HTTPS S3 repository initialized", flush=True)
     worker = lab.worker("storage")
     for image in (WORKER, GUARD, APP):
@@ -139,7 +139,7 @@ def trial(lab):
                 "resources": ["persistentvolumeclaims"],
                 "resourceNames": ["fieldnotes-data"]
                 if ns == lab.ns
-                else ["copy-data", "rescue-data"],
+                else ["copy-data", "rescue-data", "failed-data"],
                 "verbs": ["get"],
             },
         ]
@@ -272,7 +272,7 @@ def trial(lab):
         "Unexpected backup blockers",
     )
 
-    def operation(action, **kwargs):
+    def operation(action, expected="complete", **kwargs):
         rid = secrets.token_hex(16)
         review = lab.api(
             path + "/review",
@@ -289,12 +289,35 @@ def trial(lab):
 
         def observed():
             current = lab.api(path + "/operations/" + rid)
-            require(current["state"] != "failed", action + " failed")
-            return current if current["state"] == "complete" else None
+            if current["state"] not in ("complete", "failed"):
+                return None
+            require(current["state"] == expected, action + " unexpected outcome")
+            return current
 
-        return until("F13 " + action + " completed", observed, 100)
+        return until("F13 " + action + " " + expected, observed, 100)
 
     backup = operation("backup", repository=REPO)
+    manifest = docker(
+        "run",
+        "--rm",
+        "--network",
+        lab.ns,
+        "-v",
+        repository_mount,
+        "--entrypoint",
+        "sh",
+        WORKER,
+        "-ec",
+        '. /fixture/env; exec restic --cacert /fixture/ca.crt dump "$1" /plan/workload.json',
+        "sh",
+        backup["snapshot"],
+    ).stdout
+    require(
+        json.loads(manifest)["workload"]["uid"] == uid
+        and all(secret not in manifest for secret in values.values()),
+        "Unexpected portable manifest",
+    )
+    print("F13 portable manifest excludes repository credentials", flush=True)
     operation("schedule", repository=REPO, schedule="0 2 * * *")
     operation("suspend")
     destination = dict(destinationName="copy", destinationNamespace=dest)
@@ -332,9 +355,35 @@ def trial(lab):
         flush=True,
     )
 
+    denied = lab.api(
+        path + "/review",
+        dict(
+            action="verify",
+            name="fieldnotes",
+            uid=uid,
+            requestId=secrets.token_hex(16),
+            point=backup["id"],
+            repository=REPO,
+            storageClass="local-path",
+            **destination,
+        ),
+        check=False,
+    )
+    require(denied is None, "An occupied destination was accepted")
     if lab.args.exercise_source_loss:
         # Only this disposable server and the synthetic Deployment are targeted.
         lab.k("delete", "deployment", "fieldnotes", "--wait=true", "--timeout=60s")
+        archived = lab.api(path)["workloads"]
+        require(
+            any(w["uid"] == uid and w["state"] == "archived" for w in archived),
+            "Original UID unavailable after source loss",
+        )
+        retained = lab.api(path + "?name=fieldnotes&uid=" + uid)
+        require(
+            retained["latestBackup"]["id"] == backup["id"]
+            and retained["backupBlockers"],
+            "Expected recovery-only access to original backup",
+        )
         target = dict(destinationName="rescue", destinationNamespace=dest)
         point = operation(
             "verify",
@@ -364,9 +413,57 @@ def trial(lab):
         )
         print("F13 recovery after source Deployment deletion verified", flush=True)
 
+    if lab.args.exercise_corruption:
+        # The store is this test's ephemeral rclone container, never a user path.
+        docker(
+            "exec",
+            store,
+            "sh",
+            "-ec",
+            'test -n "$(find /data/points/data -type f -print -quit)"; find /data/points/data -type f | while read -r f; do printf truncated > "$f"; done',
+        )
+        failed = dict(destinationName="failed", destinationNamespace=dest)
+        receipt = operation(
+            "verify",
+            expected="failed",
+            repository=REPO,
+            storageClass="local-path",
+            point=backup["id"],
+            **failed,
+        )
+        require(
+            lab.api(
+                path + "/review",
+                dict(
+                    action="restore",
+                    name="fieldnotes",
+                    uid=uid,
+                    requestId=secrets.token_hex(16),
+                    point=receipt["id"],
+                    **failed,
+                ),
+                check=False,
+            )
+            is None,
+            "Invalid bytes allowed startup",
+        )
+        require(
+            not lab.k(
+                "get",
+                "deployment",
+                "failed",
+                "--ignore-not-found",
+                "-oname",
+                namespace=dest,
+            ).strip(),
+            "Unexpected private Deployment",
+        )
+        print("F13 damaged archive blocked private startup", flush=True)
+
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
+    parser.add_argument("--exercise-corruption", action="store_true")
     parser.add_argument("--exercise-source-loss", action="store_true")
     parser.add_argument("--binary", type=Path, required=True)
     parser.add_argument("--arch", choices=["amd64", "arm64"], required=True)

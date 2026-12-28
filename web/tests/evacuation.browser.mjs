@@ -119,7 +119,7 @@ export function evacuationTests({ storageFixture, base }) {
             owner: "owner",
             impact: "One Pod at a time",
             recovery: "Keep the worker cordoned",
-            confirm: { name: node.name, token: "token", expires: Math.floor(Date.now() / 1000) + 300 },
+            confirm: { name: body.node, token: "token", expires: Math.floor(Date.now() / 1000) + 300 },
           },
         });
       if (options.conflict) return r.fulfill({ status: 409, json: { message: "Worker changed. Review again." } });
@@ -223,6 +223,18 @@ export function evacuationTests({ storageFixture, base }) {
     await p.getByRole("dialog").waitFor({ timeout: 3500 });
     assert.equal(posts[0].body.action, "return-to-service");
     assert.equal(posts[0].body.runId, run.id);
+  });
+  test("M6-F14-C recovered journal can only stop the original worker identity", async (t) => {
+    const { p, posts } = await open(t, { run: { ...run, uid: "retired-uid", node: "worker-previous" } });
+    await button(p, "Review previous run").click({ timeout: 4000 });
+    const dialog = p.getByRole("dialog");
+    await dialog.getByLabel("Type worker-previous to confirm").fill("worker-03", { timeout: 4000 });
+    assert(await button(dialog, "Stop evacuation").isDisabled());
+    assert.equal(posts.length, 1);
+    assert.equal(posts[0].body.node, "worker-previous");
+    assert.equal(posts[0].body.uid, "retired-uid");
+    assert.equal(posts[0].body.runId, run.id);
+    assert.equal(posts[0].body.action, "stop");
   });
   test("M6-F14-B typed approval, storage hold and no automatic follow-up eviction", async (t) => {
     const { p, posts } = await open(t);

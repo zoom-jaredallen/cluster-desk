@@ -80,6 +80,8 @@ func TestProtectionResume(t *testing.T) {
 		switch {
 		case path == "/api/v1/namespaces/lab":
 			send(map[string]any{"kind": "Namespace", "apiVersion": "v1", "metadata": map[string]string{"name": "lab", "uid": "lab-id", "resourceVersion": "1"}, "status": map[string]string{"phase": "Active"}})
+		case path == "/apis/apps/v1/namespaces/lab/deployments":
+			send(apps.DeploymentList{TypeMeta: meta.TypeMeta{Kind: "DeploymentList", APIVersion: "apps/v1"}, Items: []apps.Deployment{}})
 		case path == "/apis/apps/v1/namespaces/lab/deployments/notes":
 			if missingSource {
 				rolloutFixtureError(w, 404, "NotFound")
@@ -199,6 +201,19 @@ func TestProtectionResume(t *testing.T) {
 		mu.Unlock()
 		defer func() { mu.Lock(); missingSource = false; mu.Unlock() }()
 		body := protectionRequest{Action: "verify", Name: "notes", UID: "notes-id", RequestID: strings.Repeat("8", 32), Point: strings.Repeat("c", 32), DestinationName: "private", DestinationNamespace: "lab"}
+		directory := configRequest[protectionReport](t, h, "GET", api, "owner", nil, 200)
+		if len(directory.Workloads) != 1 || directory.Workloads[0].UID != "notes-id" || directory.Workloads[0].State != "archived" {
+			t.Fatalf("missing retained point %+v", directory.Workloads)
+		}
+		hidden := configRequest[protectionReport](t, h, "GET", api, "other", nil, 200)
+		if len(hidden.Workloads) != 0 {
+			t.Fatal("foreign archive exposed")
+		}
+		report := configRequest[protectionReport](t, h, "GET", get, "owner", nil, 200)
+		if report.LatestBackup == nil || report.LatestBackup.ID != body.Point || report.State != "unknown" || len(report.BackupBlockers) == 0 {
+			t.Fatal("unexpected recovery options")
+		}
+		configRequest[map[string]any](t, h, "GET", get, "other", nil, 404)
 		// The valid archived point reaches destination validation even after source deletion.
 		configRequest[map[string]any](t, h, "POST", api+"/review", "owner", body, 400)
 		configRequest[map[string]any](t, h, "POST", api+"/review", "other", body, 404)

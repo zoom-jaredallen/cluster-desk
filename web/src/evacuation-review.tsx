@@ -294,7 +294,15 @@ export default function Evacuation({ detail, revision, refresh, back }: Props) {
   const p = preview.data;
   const id = p?.activeRunId || runId;
   const current = useData<EvacuationRun>(id ? root + encodeURIComponent(id) : "", revision, undefined, 30000);
-  const run = current.data;
+  // An active journal can outlive the source Node. Never display another
+  // identity's evacuation as evidence about the worker currently open.
+  const previous =
+    p?.activeRunId &&
+    current.data?.id === p.activeRunId &&
+    (current.data.uid !== uid || current.data.node !== name)
+      ? current.data
+      : undefined;
+  const run = previous ? undefined : current.data;
   const loading = preview.busy || Boolean(id && current.busy);
   const blocked =
     preview.error ||
@@ -348,7 +356,15 @@ export default function Evacuation({ detail, revision, refresh, back }: Props) {
     refresh();
   }
   async function submit(a: Action, apply = false) {
-    if (active.current || locked || !p || (apply && (!review?.result.confirm || typed !== name))) return;
+    if (
+      active.current ||
+      locked ||
+      !p ||
+      (previous && a !== "stop") ||
+      (apply &&
+        (!review?.result.confirm || typed !== review.request.node || review.request.runId !== (id || undefined)))
+    )
+      return;
     const controller = new AbortController();
     active.current = controller;
     setSaving(true);
@@ -357,8 +373,8 @@ export default function Evacuation({ detail, revision, refresh, back }: Props) {
       ? { ...review!.request, confirm: { ...review!.result.confirm!, name: typed } }
       : {
           action: a,
-          node: name,
-          uid,
+          node: previous?.node ?? name,
+          uid: previous?.uid ?? uid,
           requestId: crypto.randomUUID().replaceAll("-", ""),
           ...(id ? { runId: id } : {}),
         };
@@ -369,14 +385,14 @@ export default function Evacuation({ detail, revision, refresh, back }: Props) {
         signal: controller.signal,
         failure: (_, m) => Error(m || "Recheck the worker and review again."),
       });
-      if (response.node !== name || response.uid !== uid)
+      if (response.node !== request.node || response.uid !== request.uid)
         throw Error("Unexpected worker response. Refresh the worker.");
       if ("action" in response && !apply && response.action === a && response.runId === request.runId) {
         setTyped("");
         setReview({ request, result: response });
       } else if ("steps" in response && apply && response.id && (!id || response.id === id)) {
         setReview(undefined);
-        setRunId(response.id);
+        setRunId(previous ? "" : response.id);
         setView("Preflight");
         refresh();
       } else throw Error("Unexpected response. Check the existing run before continuing.");
@@ -495,6 +511,22 @@ export default function Evacuation({ detail, revision, refresh, back }: Props) {
         </p>
       )}
       {loading && <p role="status">Checking the worker and workload placement…</p>}
+      {previous && !blocked && !loading && (
+        <section className="panel deployment-panel">
+          <h2>Maintenance is still open for {previous.node}</h2>
+          <p>
+            This run belongs to another worker identity. Stop further moves before starting a new run. The
+            replacement node will stay unchanged.
+          </p>
+          <Pair name="Original worker UID">{previous.uid}</Pair>
+          <Pair name="Run ID">{previous.id}</Pair>
+          {p?.writesEnabled && (
+            <button disabled={locked} onClick={() => void submit("stop")}>
+              Review previous run
+            </button>
+          )}
+        </section>
+      )}
       {verdict && p && (
         <div role="tabpanel" id="ev-panel" aria-labelledby={"ev-" + view}>
           {!loading && (
@@ -589,7 +621,7 @@ export default function Evacuation({ detail, revision, refresh, back }: Props) {
               {review.result.eligible && confirm && (
                 <button
                   className="primary"
-                  disabled={locked || typed !== name}
+                  disabled={locked || typed !== review.request.node}
                   onClick={() => void submit(review.request.action, true)}
                 >
                   {verb}
@@ -598,12 +630,13 @@ export default function Evacuation({ detail, revision, refresh, back }: Props) {
             </>
           }
         >
-          <Pair name="Worker">{name}</Pair>
+          <Pair name="Worker">{review.request.node}</Pair>
+          <Pair name="Worker UID">{review.request.uid}</Pair>
           <Pair name="Owner">{review.result.owner}</Pair>
           {id && <Pair name="Run ID">{id}</Pair>}
           <p>{review.result.impact}</p>
           <p>{review.result.recovery}</p>
-          {run?.steps.map((s) => (
+          {(previous ?? run)?.steps.map((s) => (
             <Pair key={s.uid} name={s.name}>
               {s.detail}
             </Pair>
@@ -611,7 +644,7 @@ export default function Evacuation({ detail, revision, refresh, back }: Props) {
           <Findings items={review.result.findings} />
           {confirm && review.result.eligible && (
             <label className="ev-confirm">
-              Type {name} to confirm
+              Type {review.request.node} to confirm
               <input ref={input} autoComplete="off" value={typed} onChange={(e) => setTyped(e.target.value)} />
             </label>
           )}
