@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -16,6 +17,8 @@ import (
 	"sync"
 	"testing"
 
+	"clusterdesk.local/clusterdesk/api/client"
+	"clusterdesk.local/clusterdesk/internal/gitvm"
 	"clusterdesk.local/clusterdesk/internal/kube"
 	"clusterdesk.local/clusterdesk/internal/state"
 	apps "k8s.io/api/apps/v1"
@@ -29,6 +32,7 @@ import (
 type promotionFixture struct {
 	t         *testing.T
 	server    *Server
+	git       *proposalFixture
 	upstream  *httptest.Server
 	mux       *http.ServeMux
 	dbPath    string
@@ -142,7 +146,13 @@ func (f *promotionFixture) restart() {
 	}
 	f.server.Desk = &Desk{db: db, path: f.dbPath}
 	f.mux = http.NewServeMux()
-	f.server.registerPromotions(func(pattern string, _ bool, action func(http.ResponseWriter, *http.Request, *http.Client) error) {
+	e := newPromotionEngine(f.server)
+	if f.git != nil {
+		e.updates.gitConfig = func() (client.GitConnection, gitvm.Git) {
+			return client.GitConnection{Configured: true}, f.git.q.git
+		}
+	}
+	e.registerRoutes(func(pattern string, _ bool, action func(http.ResponseWriter, *http.Request, *http.Client) error) {
 		f.mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
 			if err := action(w, r, f.upstream.Client()); err != nil {
 				fail(w, err)
@@ -202,6 +212,28 @@ func (f *promotionFixture) kubernetes(w http.ResponseWriter, r *http.Request) {
 	fail := func(code int, reason meta.StatusReason) {
 		w.WriteHeader(code)
 		out(meta.Status{Status: "Failure", Code: int32(code), Reason: reason})
+	}
+	if f.git != nil && (strings.HasPrefix(r.URL.Path, "/apis/autoscaling/") ||
+		strings.HasPrefix(r.URL.Path, "/apis/kustomize.toolkit.fluxcd.io/v1/") ||
+		strings.HasPrefix(r.URL.Path, "/apis/source.toolkit.fluxcd.io/")) {
+		copy := r.Clone(r.Context())
+		copy.URL.Path = strings.ReplaceAll(copy.URL.Path, "/namespaces/production/", "/namespaces/lab/")
+		res, err := f.git.kubernetes(copy)
+		if err != nil {
+			f.t.Error(err)
+			fail(500, meta.StatusReasonInternalError)
+			return
+		}
+		defer res.Body.Close()
+		body, err := io.ReadAll(res.Body)
+		if err != nil {
+			f.t.Error(err)
+			fail(500, meta.StatusReasonInternalError)
+			return
+		}
+		w.WriteHeader(res.StatusCode)
+		_, _ = w.Write(bytes.ReplaceAll(body, []byte("lab_notes_apps_Deployment"), []byte("production_notes_apps_Deployment")))
+		return
 	}
 	path := strings.Split(strings.TrimPrefix(r.URL.Path, "/"), "/")
 	switch r.URL.Path {
@@ -374,6 +406,12 @@ func TestPromotionRecovery(t *testing.T) {
 		sgDigest(source.Spec) != sgDigest(f.deps["staging"].Spec) {
 		t.Fatalf("reverse did not preserve exact source and destination specs: %+v", out)
 	}
+	f.restart()
+	historic := f.report(http.MethodGet, "production/promotions/operations/receipt-one", promotionInput{}, 200)
+	if historic.Phase != "failed" || historic.CanReverse ||
+		!slices.Contains(historic.Checks, "A separate recovery receipt verified reversal: receipt-reverse.") {
+		t.Fatalf("recovered receipt lost its original outcome or reversal reference: %+v", historic)
+	}
 }
 
 func TestPromotionStaleScopeAndDeniedBindings(t *testing.T) {
@@ -382,9 +420,6 @@ func TestPromotionStaleScopeAndDeniedBindings(t *testing.T) {
 	review := f.report(http.MethodPost, "production/promotions/review", in, 200)
 	if review.Phase != "reviewed" {
 		t.Fatalf("review unavailable: %+v", review)
-	}
-	if _, err := json.Marshal(review); err != nil {
-		t.Fatal(err)
 	}
 	send := in
 	send.RequestID, send.ReviewID, send.Confirmation = "stale", review.ReviewID, review.Confirmation
@@ -467,5 +502,65 @@ func TestPromotionSingleWriterForGeneration(t *testing.T) {
 	f.run(http.MethodPost, "production/promotions/apply", in, "", 409)
 	if f.writes != 1 {
 		t.Fatalf("multiple writes (%d) escaped the target revision guard", f.writes)
+	}
+	reverse := promotionInput{DestinationID: in.DestinationID, Name: in.Name, UID: in.UID, Container: in.Container, ReverseOf: "first"}
+	review := f.report(http.MethodPost, "production/promotions/review", reverse, 200)
+	if review.Phase != "reviewed" {
+		t.Fatalf("verified operation cannot be reversed: %+v", review)
+	}
+	reverse.RequestID, reverse.ReviewID, reverse.Confirmation = "first-reversed", review.ReviewID, review.Confirmation
+	restored := f.report(http.MethodPost, "production/promotions/apply", reverse, 200)
+	f.restart()
+	historic := f.report(http.MethodGet, "production/promotions/operations/first", promotionInput{}, 200)
+	if restored.Phase != "verified" || historic.Phase != "verified" || historic.CanReverse ||
+		!slices.Contains(historic.Checks, "A separate recovery receipt verified reversal: first-reversed.") {
+		t.Fatalf("historical verification was lost after reversal: %+v", historic)
+	}
+}
+
+func TestPromotionFluxDeliveryAndRecovery(t *testing.T) {
+	f := newPromotionFixture(t)
+	t.Setenv("CLUSTERDESK_GIT_WORKLOAD_DIRECTORY", "apps")
+	f.git = newProposalFixture(t)
+	f.git.old = f.deps["production"].Spec.Template.Spec.Containers[0].Image
+	f.git.next = f.deps["staging"].Spec.Template.Spec.Containers[0].Image
+	f.git.document = strings.NewReplacer("namespace: lab", "namespace: production", "name: web", "name: main").Replace(proposalYAML(f.git.old))
+	f.deps["production"].Labels = map[string]string{"kustomize.toolkit.fluxcd.io/name": "apps", "kustomize.toolkit.fluxcd.io/namespace": "flux"}
+	f.restart()
+	in := f.selection()
+	review := f.report(http.MethodPost, "production/promotions/review", in, 200)
+	if review.Phase != "reviewed" || review.Owner != "flux" {
+		t.Fatalf("expected Flux review: %+v", review)
+	}
+	in.RequestID, in.ReviewID, in.Confirmation = "git-receipt", review.ReviewID, review.Confirmation
+	f.git.losePR = true
+	out := f.report(http.MethodPost, "production/promotions/apply", in, 200)
+	if out.Phase != "waiting-for-git" || out.ProposalURL == "" || f.git.pulls != 1 || f.writes != 0 || out.CanReverse {
+		t.Fatalf("an unmerged draft must remain pending after lost acknowledgement: %+v", out)
+	}
+	f.restart()
+	f.deps["staging"].UID = "source-inactive"
+	out = f.report(http.MethodPost, "production/promotions/apply", in, 200)
+	if out.Phase != "waiting-for-git" || out.ProposalURL == "" || f.git.pulls != 1 || f.writes != 0 {
+		t.Fatalf("receipt replay duplicated the pull request or wrote to Kubernetes: %+v", out)
+	}
+	f.git.pr = "MERGED"
+	out = f.report(http.MethodGet, "production/promotions/operations/git-receipt", promotionInput{}, 200)
+	if out.Phase != "waiting-for-git" || !slices.Contains(out.Checks, "GitHub pull request: merged.") {
+		t.Fatalf("merge was reported as reconciliation: %+v", out)
+	}
+	f.git.head, f.git.applied, f.git.document = f.git.merge, f.git.merge, f.git.patch
+	target := f.deps["production"]
+	target.Spec.Template.Spec.Containers[0].Image = f.git.next
+	target.Generation, target.ResourceVersion = 2, "2"
+	setPromotionReady(target)
+	out = f.report(http.MethodGet, "production/promotions/operations/git-receipt", promotionInput{}, 200)
+	if out.Phase != "verified" || !out.CanReverse || f.writes != 0 || !slices.Contains(out.Checks, "Flux reconciliation: applied.") {
+		t.Fatalf("merge and live Flux revision were not verified independently: %+v", out)
+	}
+	reverse := promotionInput{DestinationID: in.DestinationID, Name: in.Name, UID: in.UID, Container: in.Container, ReverseOf: in.RequestID}
+	out = f.report(http.MethodPost, "production/promotions/review", reverse, 200)
+	if out.Phase != "reviewed" || out.Owner != "flux" || out.ProposedImage != f.git.old || f.git.pulls != 1 {
+		t.Fatalf("a separate owner-reviewed Git reversal was unavailable: %+v", out)
 	}
 }

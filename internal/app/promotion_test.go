@@ -34,6 +34,11 @@ func TestPromotionBindings(t *testing.T) {
 	if len(r.Blockers) != 0 || r.PlatformDigest != "arm-digest" || len(r.Retained) == 0 {
 		t.Fatalf("ARM64 binding and retained destination configuration missing: %+v", r)
 	}
+	busy := d
+	busy.Policy = []string{"Surge capacity is exhausted."}
+	if r := comparePromotion(promotionDescriptor{Platforms: []string{"amd64", "arm64"}}, busy, promotionEvidence{}); strings.Join(r.Blockers, "") != busy.Policy[0] {
+		t.Fatalf("incomplete platform evidence was reported as incompatibility: %+v", r)
+	}
 	delete(e.Platforms, "arm64")
 	if r := comparePromotion(promotionDescriptor{Platforms: []string{"amd64", "arm64"}}, d, e); len(r.Blockers) != 1 {
 		t.Fatalf("destination registry missing the required child: %+v", r)

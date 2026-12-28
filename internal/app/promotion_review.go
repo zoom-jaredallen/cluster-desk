@@ -97,7 +97,10 @@ func newPromotionEngine(s *Server) *promotionEngine {
 }
 
 func (s *Server) registerPromotions(route func(string, bool, func(http.ResponseWriter, *http.Request, *http.Client) error)) {
-	e := newPromotionEngine(s)
+	newPromotionEngine(s).registerRoutes(route)
+}
+
+func (e *promotionEngine) registerRoutes(route func(string, bool, func(http.ResponseWriter, *http.Request, *http.Client) error)) {
 	route("GET "+promotionFederationExport, false, e.export)
 	route("POST "+promotionPath+"/export", false, e.export)
 	route("POST "+promotionPath+"/review", false, e.handle("review"))
@@ -257,6 +260,9 @@ func comparePromotion(src promotionDescriptor, dst destinationSnapshot, e promot
 	p := promotionPlan{Retained: []string{"Destination namespace, replica settings and workload configuration remain local."}}
 	p.Retained = append(p.Retained, dst.Retained...)
 	p.Blockers = append(p.Blockers, dst.Policy...)
+	if len(p.Blockers) > 0 {
+		return p
+	}
 	if len(dst.Required) == 0 {
 		p.Blockers = append(p.Blockers, "Required destination Linux platforms could not be determined.")
 	}

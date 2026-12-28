@@ -21,18 +21,27 @@ type promotionRecord struct {
 	ID, AuditID string
 	Review      promotionReview
 	ReverseOf   string
+	ReversedBy  string
 	Created     time.Time
 	Attempted   bool
 	Admitted    int64
 	StackSynced bool
 	Rejected    bool
 	LastError   string
+	Outcome     *promotionOutcome
 }
 
 type promotionObservation struct {
 	Admitted  int64
 	Retryable bool
 	Release   bool
+	Outcome   *promotionOutcome
+}
+
+type promotionOutcome struct {
+	Phase, Message, ProposalURL string
+	Checks                      []string
+	ObservedAt                  time.Time
 }
 
 func promotionStoreError() error {
@@ -121,6 +130,22 @@ func (q *promotionSession) save(rec *promotionRecord, obs promotionObservation) 
 			syncErr = rec.Review.Step.syncStackImage(tx, true)
 			if syncErr == nil {
 				rec.StackSynced = true
+			}
+		}
+		if obs.Outcome != nil {
+			rec.Outcome = obs.Outcome
+			if rec.Outcome.Phase == "verified" && rec.ReverseOf != "" {
+				priorKey := q.recordKey(rec.ReverseOf)
+				var prior promotionRecord
+				if err := json.Unmarshal(tx.Get(state.Meta, priorKey), &prior); err != nil ||
+					prior.Review.Scope != q.scope || prior.Review.Report.UID != rec.Review.Report.UID ||
+					prior.Review.Report.Container != rec.Review.Report.Container {
+					return promotionConflict("The reversal was verified, but the previous receipt could not be linked.")
+				}
+				prior.ReversedBy = rec.ID
+				if err := putRecord(tx, state.Meta, priorKey, prior); err != nil {
+					return err
+				}
 			}
 		}
 		if obs.Release && string(tx.Get(state.Meta, q.headKey(*rec))) == key {
@@ -395,7 +420,7 @@ func (q *promotionSession) status(id string) (promotionReport, error) {
 		return promotionReport{}, err
 	}
 	out, obs := q.observe(rec)
-	if obs.Admitted > 0 && rec.Admitted == 0 || obs.Release || rec.Admitted > 0 && rec.Review.Step.Stack != nil && !rec.StackSynced {
+	if obs.Admitted > 0 && rec.Admitted == 0 || obs.Release || obs.Outcome != nil || rec.Admitted > 0 && rec.Review.Step.Stack != nil && !rec.StackSynced {
 		if err := q.save(&rec, obs); err != nil {
 			out.Blockers = append(out.Blockers, promotionError(err, "Receipt observation could not be stored."))
 			out.CanReverse = false
@@ -404,9 +429,19 @@ func (q *promotionSession) status(id string) (promotionReport, error) {
 	return out, nil
 }
 
-func (q *promotionSession) observe(rec promotionRecord) (promotionReport, promotionObservation) {
-	var observation promotionObservation
-	out, step := rec.Review.Report, rec.Review.Step
+func (q *promotionSession) observe(rec promotionRecord) (out promotionReport, observation promotionObservation) {
+	out = rec.Review.Report
+	step := rec.Review.Step
+	defer func() {
+		// Persist observations of the exact admitted revision. Live drift
+		// cannot rewrite this receipt, and an earlier failure may recover.
+		if observation.Admitted == 0 && !observation.Release ||
+			out.Phase != "verified" && out.Phase != "failed" ||
+			rec.Outcome != nil && (rec.Outcome.Phase == out.Phase || rec.Outcome.Phase == "verified") {
+			return
+		}
+		observation.Outcome = &promotionOutcome{out.Phase, out.Message, out.ProposalURL, slices.Clone(out.Checks), time.Now().UTC()}
+	}()
 	out.Checks = slices.Clone(out.Checks)
 	out.RequestID, out.Confirmation = rec.ID, ""
 	out.Phase, out.Message = "unconfirmed", "Submission acknowledgement is incomplete. Reopen this receipt before retrying."
@@ -421,10 +456,12 @@ func (q *promotionSession) observe(rec promotionRecord) (promotionReport, promot
 		return out, observation
 	}
 	actualImage := (proposalLive{dep: dep}).image(step.Item.Target.Container)
+	if rec.ReversedBy != "" {
+		return rec.historical(out, "A separate recovery receipt verified reversal: "+rec.ReversedBy+"."), observation
+	}
 	owner, _ := updateOwner(dep)
 	if owner != out.Owner {
-		out.Phase, out.Message = "failed", "The destination owner changed. Review recovery with the current owner."
-		return out, observation
+		return rec.historical(out, "The destination owner changed. Review recovery with the current owner."), observation
 	}
 	if out.Owner == "flux" {
 		result, missing, err := q.gitObservation(step)
@@ -439,17 +476,15 @@ func (q *promotionSession) observe(rec promotionRecord) (promotionReport, promot
 		out.Checks = append(out.Checks, "GitHub pull request: "+result.Merge+".", "GitHub checks: "+result.Checks+".",
 			"Flux reconciliation: "+result.Reconciliation+".")
 		if result.State == "closed" || result.State == "superseded" {
-			out.Phase, out.Message = "failed", result.Reason
 			observation.Release = result.State == "closed"
-			return out, observation
+			return rec.historical(out, result.Reason), observation
 		}
 		if result.Reconciliation != "applied" {
 			out.Phase, out.Message = "waiting-for-git", result.Reason
 			return out, observation
 		}
 		if actualImage != out.ProposedImage || sgDigest(dep.Spec) != step.ExpectedSpec {
-			out.Phase, out.Message = "failed", "Flux applied the merge, but the destination fields differ from the reviewed change."
-			return out, observation
+			return rec.historical(out, "Flux applied the merge, but the destination fields differ from the reviewed change."), observation
 		}
 		observation.Admitted = dep.Generation
 	} else {
@@ -463,8 +498,7 @@ func (q *promotionSession) observe(rec promotionRecord) (promotionReport, promot
 			return out, observation
 		}
 		if sgDigest(dep.Spec) != step.ExpectedSpec || actualImage != out.ProposedImage {
-			out.Phase, out.Message = "failed", "The destination changed after review. Inspect the current revision before recovering."
-			return out, observation
+			return rec.historical(out, "The destination changed after review. Inspect the current revision before recovering."), observation
 		}
 		if rec.Admitted == dep.Generation || rec.Admitted == 0 && dep.Generation == step.BeforeGeneration+1 && imageUpdateOwnsField(dep, step) {
 			observation.Admitted = dep.Generation
@@ -522,4 +556,18 @@ func (q *promotionSession) gitObservation(step imageUpdateStep) (client.Workload
 	}
 	out, err = git.status(step.GitRequest)
 	return out, false, err
+}
+
+func (rec promotionRecord) historical(out promotionReport, live string) promotionReport {
+	out.Phase, out.Message, out.CanReverse = "failed", live, false
+	if rec.Outcome != nil {
+		out.Phase = rec.Outcome.Phase
+		out.Message = rec.Outcome.Message
+		out.ProposalURL = rec.Outcome.ProposalURL
+		out.Checks = slices.Clone(rec.Outcome.Checks)
+		out.Checks = append(out.Checks, "Recorded at "+rec.Outcome.ObservedAt.Format(time.RFC3339)+".", live)
+	} else {
+		out.Checks = append(out.Checks, live)
+	}
+	return out
 }
