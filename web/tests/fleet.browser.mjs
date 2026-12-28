@@ -99,6 +99,13 @@ export function registerFleetBrowserTests(helpers) {
       release();
     }
     await page.getByText("Partial coverage", { exact: true }).waitFor();
+    await capture(page, "fleet-multiple-desktop-light");
+    if (process.env.CLUSTERDESK_M8_CAPTURES) {
+      await page.emulateMedia({ colorScheme: "dark" });
+      await page.waitForFunction(() => document.documentElement.classList.contains("vm-dark"));
+      await capture(page, "fleet-multiple-desktop-dark");
+      await page.emulateMedia({ colorScheme: "light" });
+    }
     await page.getByRole("button", { name: "Inspect Harbour · we-41" }).focus();
     await page.keyboard.press("Enter");
     const remote = page.getByRole("link", { name: "Open peer console" });

@@ -197,4 +197,22 @@ export function registerPromotionBrowserTests(helpers) {
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
     await capture(page, "fleet-mobile-light");
   });
+
+  test("M8-F20 opens Network on the exact destination Deployment", async t => {
+    const { page } = await openFleet(t, helpers, {
+      localOnly: true,
+      async configure(page) {
+        await page.route("**/api/v1/modules/workloads?*", route => respond(route, {
+          items: [{ ...current, kind: "Deployment", status: "Degraded", detail: "One ready Pod" }], warnings: [],
+        }));
+        await page.route("**/api/v1/namespaces/lab/workload-publishing/**", route => respond(route, { message: "Publishing is unavailable" }, 403));
+      },
+    });
+    await page.getByRole("button", { name: "Compare fieldnotes · web", exact: true }).click();
+    await page.getByRole("link", { name: "Inspect route", exact: true }).click();
+    const network = page.getByRole("tab", { name: "Network", exact: true });
+    await network.waitFor();
+    assert.equal(await network.getAttribute("aria-selected"), "true");
+    assert.equal(new URLSearchParams(new URL(page.url()).hash.split("?")[1]).get("uid"), current.uid);
+  });
 }
