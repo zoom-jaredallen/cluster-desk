@@ -14595,6 +14595,9 @@
           "recoveryDigest": {
             "type": "string"
           },
+          "admitted": {
+            "type": "boolean"
+          },
           "owner": {
             "type": "string"
           },

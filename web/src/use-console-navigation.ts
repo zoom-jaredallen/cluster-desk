@@ -120,6 +120,12 @@ export function useConsoleNavigation(brandName: string) {
           (dirty.current === true &&
             !window.confirm(old.page === "stacks" ? "Discard unsaved stack changes?" : "Discard unsaved security group changes?"))
         ) {
+          // A stack tab can render immediately, before the shell consumes its
+          // queued hash event. Restore that tab only within the accepted scope.
+          const preceding = new URL(event.oldURL).hash;
+          const from = routeFor(preceding);
+          if (old.page === "stacks" && from.page === "stacks" && from.namespace === old.namespace)
+            previous = preceding;
           window.history.replaceState(window.history.state, "", previous);
           return;
         }

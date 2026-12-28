@@ -45,6 +45,7 @@ type ImageCandidate struct {
 	CheckedAt         string        `json:"checkedAt,omitempty"`
 	RetryAt           string        `json:"retryAt,omitempty"`
 	RecoveryDigest    string        `json:"recoveryDigest,omitempty"`
+	Admitted          *bool         `json:"admitted,omitempty"`
 	Owner             string        `json:"owner,omitempty"`
 	Provenance        string        `json:"provenance,omitempty"`
 	PreviousImage     string        `json:"previousImage,omitempty"`

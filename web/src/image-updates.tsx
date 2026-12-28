@@ -59,6 +59,8 @@ function ImageEvidence({ row, config, configure, profiles }: {
   configure?: (changes: Config) => void;
   profiles?: ImageProfile[];
 }) {
+  const verified = row.state === "verified";
+  const applied = verified || row.admitted;
   const owner = row.owner || row.component.owner;
   const link = row.link && linkToOwner(row.link);
   const available = row.platforms?.map(platform => platform.toUpperCase()).join(" · ");
@@ -67,9 +69,9 @@ function ImageEvidence({ row, config, configure, profiles }: {
   return <section className="panel lifecycle-panel">
     <div className="lifecycle-section-heading"><h2><Container size={19} /> {row.target.name} / {row.target.container}</h2><StepStatus state={row.state} /></div>
     <dl className="lifecycle-facts">
-      <div><dt>Running image</dt><dd><code>{row.previousImage || row.component.image}</code></dd></div>
-      {row.currentDigest && <div><dt>Observed digest</dt><dd><code>{row.currentDigest}</code></dd></div>}
-      {(row.candidateImage || row.candidateDigest) && <div><dt>Compared image</dt><dd><code>{row.candidateImage || row.candidateDigest}</code></dd></div>}
+      <div><dt>{applied ? "Previous image" : "Running image"}</dt><dd><code>{row.previousImage || row.component.image}</code></dd></div>
+      {row.currentDigest && <div><dt>{applied ? "Previous digest" : "Observed digest"}</dt><dd><code>{row.currentDigest}</code></dd></div>}
+      {(row.candidateImage || row.candidateDigest) && <div><dt>{verified ? "Verified image" : applied ? "Admitted image" : "Proposed image"}</dt><dd><code>{row.candidateImage || row.candidateDigest}</code></dd></div>}
       <div><dt>Linux platforms</dt><dd>{available || "Unknown"}{required ? " · Required " + required : ""}</dd></div>
       {row.target.route && <div><dt>Service to verify</dt><dd>{row.target.route}</dd></div>}
       <div><dt>Managed by</dt><dd>{owner || "Unknown"}{link && <> · <a href={link}>Open owner</a></>}</dd></div>
@@ -297,13 +299,13 @@ export function ImageUpdates({
   const reviewTitle = review?.body.action === "reverse" ? "Review image restoration"
     : review?.body.action === "retry" ? "Review image retry"
       : review?.body.action === "skip" ? "Review skipping remaining images" : "Review image updates";
-  const applyTitle = review?.body.action === "reverse" ? "Restore verified images"
+  const applyTitle = review?.body.action === "reverse" ? "Restore previous images"
     : review?.body.action === "retry" ? "Retry image updates"
       : review?.body.action === "skip" ? "Skip remaining images" : "Apply image updates";
   const operationRow = currentReceipt?.items.find(row => componentOf(row) === focus) ?? currentReceipt?.items[0];
-  const restorable = currentReceipt?.items.filter(row => row.state === "verified" && row.recoveryDigest) ?? [];
+  const restorable = currentReceipt?.items.filter(row => (row.state === "verified" || row.admitted) && row.recoveryDigest) ?? [];
   const attemptedRecovery = !restorable.length && currentReceipt?.items.some(row =>
-    ["blocked", "rolling-out"].includes(row.state) && row.recoveryDigest,
+    row.admitted === undefined && ["blocked", "rolling-out"].includes(row.state) && row.recoveryDigest,
   );
 
   return <>
@@ -340,7 +342,7 @@ export function ImageUpdates({
             <button disabled={request.busy || !!result.error} onClick={() => preview({ action: "reverse", operationId: operation })}>Check restoration eligibility</button>
           </div>}
           {!currentReceipt.continuation && canWrite && !!restorable.length && <fieldset className="lifecycle-fieldset">
-            <legend>Restore verified images</legend>
+            <legend>Restore previous images</legend>
             <p>Restoring an image leaves persistent data at its current version. Review data recovery separately after a migration.</p>
             {restorable.map(row => <label className="lifecycle-check" key={keyOf(row)}>
               <input type="checkbox" checked={reverse.length ? reverse.includes(keyOf(row)) : restorable.length === 1}

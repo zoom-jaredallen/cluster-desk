@@ -641,6 +641,7 @@ func (q *imageUpdateSession) projectUpdate(rec imageUpdateRecord) client.ImageUp
 		out.Recovery = "Open the continuation for current recovery options."
 	}
 	for _, step := range rec.Steps {
+		step.Item.Admitted = new(step.Admitted != 0)
 		out.Items = append(out.Items, step.Item)
 		switch step.Item.State {
 		case "blocked":

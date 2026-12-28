@@ -127,13 +127,15 @@ export function lifecycleTests({ fixture, base }) {
         if (verb === "apply") {
           if (body.action === "reverse") {
             state.operation = { requestId: body.requestId, phase: "completed", items: [
-              { ...rows[2], state: "verified", candidateImage: pin("web", "a") },
+              { ...rows[2], state: "verified", admitted: true, change: "restore", previousImage: pin("web", "b"),
+                currentDigest: "sha256:" + "b".repeat(64), candidateImage: pin("web", "a"), owner: "standalone",
+                platforms: ["arm64", "amd64"], checkedAt: "2026-12-28T09:38:00Z" },
             ] };
             return send(state.operation);
           }
           state.operation = { requestId: body.requestId, phase: "blocked", items: [
             { ...rows[2], state: "verified", recoveryDigest: "sha256:" + "a".repeat(64) },
-            { ...rows[1], state: "blocked", reason: "Readiness failed" },
+            { ...rows[1], state: "blocked", admitted: true, recoveryDigest: "sha256:" + "a".repeat(64), reason: "Readiness failed" },
             { ...rows[3], state: "pending", reason: "Waiting for earlier rollout" },
           ], recovery: "Review a verified digest or retry the blocked rollout." };
           if (state.lost) {
@@ -257,16 +259,20 @@ export function lifecycleTests({ fixture, base }) {
     const operation = state.operation.requestId;
     assert.equal(state.requests.filter(r => r.verb === "apply").length, 1);
     await page.reload();
+    await page.getByRole("checkbox", { name: "api / api", exact: true }).waitFor();
+    await page.getByRole("checkbox", { name: "web / web", exact: true }).check();
     await btn(page, "Review image restoration").click();
     assert.equal(state.requests.filter(r => r.verb === "review").at(-1).body.operationId, operation);
     const reversal = state.requests.filter(r => r.verb === "review").at(-1);
     assert.equal(reversal.body.action, "reverse");
     assert.deepEqual(reversal.body.targets.map(row => row.name), ["web"]);
     await page.getByLabel("Confirmation phrase").fill("restore image");
-    await btn(page, "Restore verified images").click();
+    await btn(page, "Restore previous images").click();
     await page.getByRole("button", { name: /web \/ web Verified/ }).waitFor();
     assert.equal(state.requests.filter(r => r.verb === "apply").at(-1).body.operationId, operation);
     await page.setViewportSize({ width: 1440, height: 880 });
+    assert.equal(await page.locator("dt").filter({ hasText: "Verified image" }).locator("+ dd").textContent(), pin("web", "a"));
+    assert.equal(await page.locator("dt").filter({ hasText: "Previous image" }).locator("+ dd").textContent(), pin("web", "b"));
     await capture(page, "image-restored-dark-1440");
   });
 
@@ -308,7 +314,8 @@ export function lifecycleTests({ fixture, base }) {
     const confirmation = await discardExit;
     assert.match(confirmation.message(), /Discard unsaved stack changes/);
     await confirmation.dismiss();
-    await page.waitForFunction(() => location.hash.startsWith("#/stacks"));
+    await page.waitForFunction(() => location.hash.startsWith("#/stacks") &&
+      new URLSearchParams(location.hash.split("?")[1]).get("view") === "overview");
     await page.getByLabel("Claim name").waitFor();
     await btn(page, "Back to stacks").click();
     await btn(page, "Discard draft").click();

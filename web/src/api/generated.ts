@@ -44,6 +44,7 @@ export type ImageCandidate = {
   checkedAt?: string;
   retryAt?: string;
   recoveryDigest?: string;
+  admitted?: boolean;
   owner?: string;
   provenance?: string;
   previousImage?: string;

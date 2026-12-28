@@ -49,6 +49,7 @@ type updateResult struct {
 	Phase, ReviewId, Confirmation, RequestId, Recovery, Message string
 	Items                                                       []struct {
 		State, Reason, CandidateTag, CandidateDigest, CandidateImage, RecoveryDigest, RetryAt, PreviousImage string
+		Admitted                                                                                             bool
 		Blockers                                                                                             []string
 		RequiredPlatforms                                                                                    []string
 	}
@@ -425,7 +426,7 @@ func TestImageUpdateResume(t *testing.T) {
 		f.failName = "second"
 		in := f.confirm("update", "", "first", "second", "third")
 		out := f.call("POST", "/apply", in, 200)
-		if len(out.Items) != 3 || out.Items[0].State != "verified" || out.Items[1].State != "blocked" || out.Items[2].State != "pending" || f.writes != 2 {
+		if len(out.Items) != 3 || out.Items[0].State != "verified" || out.Items[1].State != "blocked" || !out.Items[1].Admitted || out.Items[2].Admitted || out.Items[2].State != "pending" || f.writes != 2 {
 			t.Fatalf("%+v writes=%d", out, f.writes)
 		}
 		f.register()
@@ -442,7 +443,7 @@ func TestImageUpdateReverse(t *testing.T) {
 		f := newUpdateFixture(t, "first", "second", "third")
 		f.rejectName = "second"
 		forward := f.call("POST", "/apply", f.confirm("update", "", "first", "second", "third"), 200)
-		if forward.Phase != "blocked" || forward.Items[0].State != "verified" || forward.Items[2].State != "pending" || f.writes != 1 {
+		if forward.Phase != "blocked" || forward.Items[0].State != "verified" || forward.Items[1].Admitted || forward.Items[2].State != "pending" || f.writes != 1 {
 			t.Fatalf("unexpected initial result: %+v writes=%d", forward, f.writes)
 		}
 		reversed := f.call("POST", "/apply", f.confirm("reverse", "request-update"), 200)
