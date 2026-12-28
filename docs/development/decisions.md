@@ -15,6 +15,8 @@ for current work and [release scope](release.md) before any publication.
 
 ## Deployment and ownership
 
+[Installation trust](multi-cluster-management/trust.md) keeps peer reads optional and user-scoped. Only the destination console can authorize a promotion. Keep writes disabled until the owner enables them and verifies recovery.
+
 - **Keep charts close to upstream.** Prefer native K3s Helm and supported
   chart values. Preserve suitable embedded or bundled databases for simple
   installs. Use the chart's documented namespace or lowercase app ID, generate

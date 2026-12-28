@@ -2,13 +2,13 @@
 
 [D · Recovery workspace](recovery.html) · [Compare designs](index.html) · [Impeccable critique](critique.md) · [A · Cluster overview](fleet.html) · [B · Application comparison](compare.html) · [C · Release history](history.html) · [Implementation plan](../../superpowers/plans/2026-12-28-multi-cluster-management.md)
 
-**Design review pending.** The owner has not selected a production workflow. These local HTML studies use fictional data and require no sign-in, server or cluster. Opening a study or using Reset starts a fresh session. The theme switch, cluster picker, inspector, search and Scenario controls work offline.
+**Selected on 29 December 2026.** The owner chose A as the primary Clusters workspace and D for recovery. See the [operator guide](../../multi-cluster-management.md), [trust decision](trust.md) and [qualification record](../../evidence/multi-cluster-management.md). These local HTML studies use fictional data and require no sign-in, server or cluster. Opening a study or using Reset starts a fresh session. The theme switch, cluster picker, inspector, search and Scenario controls work offline.
 
 ## Decision
 
 Which copy of Fieldnotes is failing, which release will work on its workers, and who can approve a recovery? Currently a solo administrator has to visit each console separately and keep track of the source and destination. F16 brings the authorized observations together. F20 moves the reviewed release to the destination, where a separate session must authorize the change.
 
-**Recommend D for application recovery.** It puts the verified destination and its current route beside the proposed image, with local history and a separately approved reversal. A remains useful for fleet discovery. Preserve the existing local console and Marketplace Discover when no peers are configured. The [new critique](critique.md) covers more failure paths than the initial review below.
+**Use D for application recovery.** It puts the verified destination and its current route beside the proposed image, with local history and a separately approved reversal. A remains useful for fleet discovery. Preserve the existing local console and Marketplace Discover when no peers are configured. The [new critique](critique.md) covers more failure paths than the initial review below.
 
 | Design | First decision | Trade-off |
 | --- | --- | --- |

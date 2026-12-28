@@ -53,6 +53,7 @@ Open **http://127.0.0.1:8077**. The local profile starts a private Unix-socket k
 
 See [navigation and workspace preferences](docs/administration-navigation.md) for global search, favourites, history and upgrade notes.
 
+- **[Clusters and recovery](docs/multi-cluster-management.md)** — compare independently authorized installations, find a failing Deployment and review a verified image change or reversal at its destination.
 - **[Platform administration](docs/platform-administration.md)** — inspect approved custom resources, compare namespace limits and recover an interrupted setup.
 - **[Cluster operations](docs/cluster-operations.md)** — inspect scheduling constraints, events and disruption budgets, manage namespace quotas and limits, recover failed rollouts and opt in to reviewed cordon and uncordon.
 - **[Storage](docs/storage.md)** — trace claims to volumes, consumers and attachments, review expansion and retention, [restore snapshots and backups](docs/storage-recovery.md) into new claims and inspect [Longhorn replicas and I/O](docs/longhorn.md).
