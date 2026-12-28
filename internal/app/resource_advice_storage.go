@@ -27,7 +27,7 @@ type adviceClaim struct {
 	LatestDays    *int    `json:"latestDays,omitempty"`
 }
 
-func (a *adviceService) claimHistory(ctx context.Context, k *kube.Clients, s adviceSelection, spec *core.PodSpec, window promv1.Range, state string) []adviceClaim {
+func (a *adviceService) claimHistory(ctx context.Context, k *kube.Clients, s adviceSelection, spec *core.PodSpec, duration time.Duration, now time.Time, state string) []adviceClaim {
 	names := []string{}
 	for _, v := range spec.Volumes {
 		if claim := v.PersistentVolumeClaim; claim != nil && storageValidName(claim.ClaimName) {
@@ -57,9 +57,8 @@ func (a *adviceService) claimHistory(ctx context.Context, k *kube.Clients, s adv
 		return out
 	}
 	// Compare both gauges at the same UTC evaluation times.
-	const day = 24 * time.Hour
-	window.Step, window.End = day, window.End.Truncate(day)
-	window.Start = window.Start.Truncate(day)
+	end := now.UTC().Truncate(time.Minute)
+	window := promv1.Range{Start: end.Add(-duration), End: end, Step: 24 * time.Hour}
 	ctx, cancel := context.WithTimeout(ctx, historyProviderTimeout)
 	defer cancel()
 	var work sync.WaitGroup
@@ -93,7 +92,8 @@ func (p historyProvider) adviceClaim(ctx context.Context, api coreclient.CoreV1I
 	out.UID = string(claim.UID)
 	earliest := claim.CreationTimestamp.Time.Add(historyRateWindow)
 	if window.Start.Before(earliest) {
-		window.Start = earliest.UTC().Truncate(window.Step).Add(window.Step)
+		steps := (earliest.Sub(window.Start) + window.Step - 1) / window.Step
+		window.Start = window.Start.Add(steps * window.Step)
 	}
 	if window.Start.After(window.End) {
 		out.State = "noSamples"
@@ -133,7 +133,7 @@ func estimateAdviceClaim(out adviceClaim, used, capacity []model.SamplePair, end
 		return out
 	}
 	out.State = "incomparable"
-	if len(used) != len(capacity) || len(used) < 7 || used[len(used)-1].Timestamp.Time() != end {
+	if len(used) != len(capacity) || len(used) < 7 || !used[len(used)-1].Timestamp.Time().Equal(end) {
 		return out
 	}
 	limit := float64(capacity[0].Value)

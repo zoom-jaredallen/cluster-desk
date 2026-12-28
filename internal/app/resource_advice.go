@@ -188,10 +188,47 @@ func readAdviceSelection(r *http.Request) (adviceSelection, error) {
 	if s.window == "" {
 		s.window = "7d"
 	}
-	if !s.valid() {
+	if !kube.Label(s.namespace) || !historyUID.MatchString(s.uid) || (s.window != "7d" && s.window != "30d") ||
+		(s.name != "" && !storageValidName(s.name)) || q.Has("name") && s.name == "" {
 		return adviceSelection{}, bad
 	}
 	return s, nil
+}
+
+// An initial lookup may use only the UID. A supplied name skips the bounded
+// list and both paths resolve the same live identity before accessing history.
+func (s *adviceSelection) resolveName(ctx context.Context, k *kube.Clients) error {
+	if s.name != "" {
+		return nil
+	}
+	api, err := k.AppsV1()
+	if err != nil {
+		return diagnosticReadError(err, "Could not open the Deployment inventory.")
+	}
+	list, err := api.Deployments(s.namespace).List(ctx, meta.ListOptions{Limit: 100})
+	if err != nil {
+		return diagnosticReadError(err, "Could not find the Deployment by UID. Supply its current name to read it directly.")
+	}
+	if list.Items == nil || len(list.Items) > 100 {
+		return kube.E(502, "The Deployment inventory could not be verified.")
+	}
+	for i := range list.Items {
+		d := &list.Items[i]
+		if string(d.UID) != s.uid {
+			continue
+		}
+		if s.name != "" || !diagnosticIdentity(d, s.namespace, "") {
+			return kube.E(502, "The Deployment identity was ambiguous.")
+		}
+		s.name = d.Name
+	}
+	if s.name != "" {
+		return nil
+	}
+	if list.Continue != "" {
+		return kube.E(422, "Supply the Deployment name to read it directly. The UID lookup did not cover the whole namespace.")
+	}
+	return kube.E(409, "The Deployment UID is no longer present. Reopen it from the workload list.")
 }
 
 func (s adviceSelection) target(ctx context.Context, k *kube.Clients) (*apps.Deployment, error) {

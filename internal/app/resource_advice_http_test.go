@@ -31,16 +31,16 @@ import (
 const adviceFixtureRoot = "/api/v1/namespaces/lab/operations/resource-advice"
 
 type adviceLab struct {
-	mu                                    sync.Mutex
-	t                                     *testing.T
-	handler                               http.Handler
-	d                                     *apps.Deployment
-	rs                                    apps.ReplicaSet
-	pod                                   core.Pod
-	gap                                   bool
-	queries                               atomic.Int32
-	patches, dry                          int
-	hpa, quota, denied, partial, modified bool
+	mu                                          sync.Mutex
+	t                                           *testing.T
+	handler                                     http.Handler
+	d                                           *apps.Deployment
+	rs                                          apps.ReplicaSet
+	pod                                         core.Pod
+	gap                                         bool
+	queries                                     atomic.Int32
+	patches, dry                                int
+	hpa, quota, denied, partial, modified, lost bool
 }
 
 func newAdviceLab(t *testing.T) *adviceLab {
@@ -148,6 +148,8 @@ func (f *adviceLab) kube(w http.ResponseWriter, r *http.Request) {
 	switch r.URL.Path {
 	case "/api/v1/namespaces/lab":
 		fmt.Fprint(w, `{"apiVersion":"v1","kind":"Namespace","metadata":{"name":"lab","uid":"ns-uid","resourceVersion":"1"},"status":{"phase":"Active"}}`)
+	case "/apis/apps/v1/namespaces/lab/deployments":
+		output(w, 200, apps.DeploymentList{TypeMeta: meta.TypeMeta{APIVersion: "apps/v1", Kind: "DeploymentList"}, Items: []apps.Deployment{*f.d}})
 	case "/apis/apps/v1/namespaces/lab/deployments/work":
 		if r.Method == "PATCH" {
 			f.patch(w, r)
@@ -234,6 +236,10 @@ func (f *adviceLab) patch(w http.ResponseWriter, r *http.Request) {
 		f.patches++
 		d.ResourceVersion = "2"
 		f.d = &d
+		if f.lost {
+			w.WriteHeader(http.StatusGatewayTimeout)
+			return
+		}
 	}
 	output(w, 200, d)
 }
@@ -258,10 +264,12 @@ func adviceFixtureChange() adviceChangeRequest {
 }
 
 func TestAdviceReview(t *testing.T) {
-	for _, name := range []string{"apply and retry", "quota", "HPA", "patch denied", "admission changes", "concurrent edit", "expired", "writes disabled"} {
+	for _, name := range []string{"apply and retry", "lost response", "quota", "HPA", "patch denied", "admission changes", "concurrent edit", "changed intent", "writes disabled"} {
 		t.Run(name, func(t *testing.T) {
 			f := newAdviceLab(t)
-			f.quota, f.hpa, f.denied, f.modified = name == "quota", name == "HPA", name == "patch denied", name == "admission changes"
+			f.mu.Lock()
+			f.quota, f.hpa, f.denied, f.modified, f.lost = name == "quota", name == "HPA", name == "patch denied", name == "admission changes", name == "lost response"
+			f.mu.Unlock()
 			if name == "writes disabled" {
 				t.Setenv("CLUSTERDESK_RESOURCE_ADVICE", "false")
 			}
@@ -295,14 +303,14 @@ func TestAdviceReview(t *testing.T) {
 				f.mu.Lock()
 				f.d.ResourceVersion = "9"
 				f.mu.Unlock()
-			case "expired":
+			case "changed intent":
 				// The review binding includes the exact intent; a changed request
 				// cannot consume the valid review, even if the browser kept its ID.
 				in.Changes[0].CPU = "260m"
 			}
 			in.ReviewID, in.Confirm = report.ReviewID, report.Confirm
 			applied := f.request(http.MethodPost, adviceFixtureRoot+"/apply", in)
-			if name == "concurrent edit" || name == "expired" {
+			if name == "concurrent edit" || name == "changed intent" {
 				if applied.Code != 409 || f.patches != 0 {
 					t.Fatalf("changed intent or revision accepted: %d %s", applied.Code, applied.Body)
 				}
@@ -339,7 +347,11 @@ func TestAdviceHistory(t *testing.T) {
 		f.gap, f.partial = scenario.gap, scenario.partial
 		f.mu.Unlock()
 		var report resourceAdviceReport
-		w := f.request(http.MethodGet, adviceFixtureRoot+"?name=work&uid=app-uid&window="+scenario.window, nil)
+		query := "?uid=app-uid&window=" + scenario.window
+		if scenario.window == "7d" {
+			query += "&name=work"
+		}
+		w := f.request(http.MethodGet, adviceFixtureRoot+query, nil)
 		diagnosticDecode(t, w, &report)
 		c := report.Containers[1]
 		if report.State != scenario.state || report.CanReview == (scenario.gap || scenario.partial) ||

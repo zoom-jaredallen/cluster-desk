@@ -42,6 +42,9 @@ func (a *adviceService) read(w http.ResponseWriter, r *http.Request, h *http.Cli
 	ctx, cancel := context.WithTimeout(r.Context(), historyRequestTimeout)
 	defer cancel()
 	k := kube.NewClients(a.server.Cluster.Base, h)
+	if err := s.resolveName(ctx, k); err != nil {
+		return err
+	}
 	initial, err := s.target(ctx, k)
 	if err != nil {
 		return err
@@ -96,7 +99,9 @@ func (a *adviceService) assess(ctx context.Context, r *http.Request, k *kube.Cli
 		state = "available"
 	}
 	if claims {
-		work.Go(func() { out.Claims = a.claimHistory(ctx, k, s, &d.Spec.Template.Spec, window, state) })
+		work.Go(func() {
+			out.Claims = a.claimHistory(ctx, k, s, &d.Spec.Template.Spec, window.End.Sub(window.Start), now, state)
+		})
 	}
 	out.State = state
 	var pods []*core.Pod
@@ -376,6 +381,7 @@ func (p historyProvider) containerHistory(ctx context.Context, s adviceSelection
 			}
 			earliest := maxTime(status.State.Running.StartedAt.Time, pod.CreationTimestamp.Time).Add(window.Step)
 			var counts [5]int
+			var last [5]time.Time
 			for i, trace := range traces {
 				if trace.state != "available" {
 					failed = true
@@ -390,6 +396,7 @@ func (p historyProvider) containerHistory(ctx context.Context, s adviceSelection
 						continue
 					}
 					counts[i]++
+					last[i] = point.Timestamp.Time()
 					v := float64(point.Value)
 					switch i {
 					case 0:
@@ -406,8 +413,11 @@ func (p historyProvider) containerHistory(ctx context.Context, s adviceSelection
 				}
 			}
 			// Require coverage for each replica. One long-lived Pod cannot hide a gap on another.
-			in.comparable = in.comparable && counts[0]*10 >= expected*9 && counts[1]*10 >= expected*9
-			in.riskCovered = in.riskCovered && counts[2]*10 >= expected*9 && counts[3]*10 >= expected*9 && counts[4]*10 >= expected*9
+			meetsCoverage := func(i int) bool {
+				return counts[i]*10 >= expected*9 && !last[i].Before(window.End.Add(-window.Step))
+			}
+			in.comparable = in.comparable && meetsCoverage(0) && meetsCoverage(1)
+			in.riskCovered = in.riskCovered && meetsCoverage(2) && meetsCoverage(3) && meetsCoverage(4)
 			// An observed restart may obscure a peak before the current lifetime.
 			if status.RestartCount > 0 {
 				in.comparable = in.comparable && !status.State.Running.StartedAt.Time.After(window.Start)
