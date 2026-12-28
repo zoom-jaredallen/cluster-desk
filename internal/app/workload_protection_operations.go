@@ -100,6 +100,7 @@ type protectionRecord struct {
 	Repository                                                                    protectionRef
 	PlanDigest                                                                    string
 	PointID, ReviewID, Confirm, DestinationUID, ClaimUID, TargetUID, TargetDigest string
+	RehearsalPodUID                                                               string
 	RestoredClaimOwner                                                            string
 	ScheduleUID, ScheduleVersion, ScheduleOwner                                   string
 	Created, Expires, Finished, PointAt                                           time.Time
@@ -116,7 +117,10 @@ func protectionRecordKey(scope applicationScope, id string) string {
 
 func (rec protectionRecord) summary() protectionItem {
 	v := protectionItem{ID: rec.Request.RequestID, Action: rec.Request.Action, State: rec.State, Detail: rec.Detail, CreatedAt: rec.Created, DestinationNamespace: rec.Request.DestinationNamespace, DestinationName: rec.Request.DestinationName}
-	if rec.State == "complete" && rec.Bytes.valid() {
+	if rec.Request.Action == "restore" && rec.State == "complete" && rec.RehearsalPodUID == "" {
+		v.State, v.Detail = "failed", "This rehearsal has no live Pod readiness receipt. Review a new rehearsal."
+	}
+	if v.State == "complete" && rec.Bytes.valid() {
 		v.Snapshot, v.Checksum = rec.Bytes.Snapshot, rec.Bytes.Tree
 	}
 	if !rec.Finished.IsZero() {
@@ -303,7 +307,7 @@ func (s *Server) verifiedProtection(namespaceUID, workloadUID, claimUID string, 
 		return tx.EachPrefix(state.Meta, protectionPrefix, func(_ string, b []byte) error {
 			var rec protectionRecord
 			if json.Unmarshal(b, &rec) == nil && rec.Scope.Cluster == s.Cluster.Base && rec.Scope.NamespaceUID == namespaceUID && rec.Manifest.Workload.UID == workloadUID &&
-				rec.Manifest.Claim != nil && rec.Manifest.Claim.UID == claimUID && rec.Request.Action == "restore" && rec.State == "complete" && rec.Bytes.valid() &&
+				rec.Manifest.Claim != nil && rec.Manifest.Claim.UID == claimUID && rec.Request.Action == "restore" && rec.State == "complete" && rec.Bytes.valid() && rec.RehearsalPodUID != "" &&
 				rec.SourceGeneration == workloadGeneration && !rec.PointAt.IsZero() && !rec.PointAt.After(rec.Finished) && now.Sub(rec.PointAt) <= protectionEvidenceAge &&
 				!rec.Finished.After(now) && now.Sub(rec.Finished) <= protectionEvidenceAge {
 				found = true
@@ -443,7 +447,7 @@ func (s *Server) workloadProtection(w http.ResponseWriter, r *http.Request, h *h
 				}
 			}
 			item := rec.summary()
-			if rec.State == "complete" && rec.Bytes.valid() {
+			if item.State == "complete" && rec.Bytes.valid() {
 				switch rec.Request.Action {
 				case "backup", "scheduled-backup":
 					if rec.SourceGeneration == plan.Generation && protectionClaimUID(rec.Manifest.Claim) == protectionClaimUID(plan.Manifest.Claim) {
@@ -1101,7 +1105,13 @@ func (rec *protectionRecord) observePrivate(ctx context.Context, k *kube.Clients
 		return
 	}
 	if configDeploymentReady(d) {
-		rec.finish("complete", "Fresh bytes verified and the private application's HTTP readiness check passed.")
+		state, detail, podUID := observePrivatePod(ctx, k, d)
+		if state == "running" {
+			rec.State, rec.Detail = state, detail
+		} else {
+			rec.RehearsalPodUID = podUID
+			rec.finish(state, detail)
+		}
 		return
 	}
 	if d.Status.ObservedGeneration >= d.Generation {

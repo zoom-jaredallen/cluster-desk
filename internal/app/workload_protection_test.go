@@ -6,6 +6,7 @@ import (
 	"clusterdesk.local/clusterdesk/internal/state"
 	"encoding/json"
 	"fmt"
+	"maps"
 
 	batch "k8s.io/api/batch/v1"
 	"net/http"
@@ -313,18 +314,53 @@ func TestRestoreFreshTargetsReadinessReceipt(t *testing.T) {
 	admit(policy, "deny-policy")
 	claim.Status.Phase, claim.Spec.VolumeName = core.ClaimBound, "fresh-volume"
 	application.Generation = 1
+	ready := apps.DeploymentStatus{ObservedGeneration: 1, Replicas: 1, UpdatedReplicas: 1, ReadyReplicas: 1, AvailableReplicas: 1}
+	hashLabels := maps.Clone(application.Spec.Template.Labels)
+	hashLabels[apps.DefaultDeploymentUniqueLabelKey] = "98c794575"
+	rs := &apps.ReplicaSet{
+		ObjectMeta: meta.ObjectMeta{Namespace: "drill", Name: "notes-drill-98c794575", UID: "rehearsal-set", ResourceVersion: "2", OwnerReferences: []meta.OwnerReference{*meta.NewControllerRef(application, apps.SchemeGroupVersion.WithKind("Deployment"))}},
+		Spec:       apps.ReplicaSetSpec{Replicas: ptr.To(int32(1)), Selector: &meta.LabelSelector{MatchLabels: hashLabels}, Template: *application.Spec.Template.DeepCopy()},
+	}
+	rs.Spec.Template.Labels = maps.Clone(hashLabels)
+	pod := &core.Pod{
+		ObjectMeta: meta.ObjectMeta{Namespace: "drill", Name: "notes-drill-98c794575-c29jg", UID: "rehearsal-pod", ResourceVersion: "4", Labels: hashLabels, OwnerReferences: []meta.OwnerReference{*meta.NewControllerRef(rs, apps.SchemeGroupVersion.WithKind("ReplicaSet"))}},
+		Spec:       *application.Spec.Template.Spec.DeepCopy(),
+		Status: core.PodStatus{Phase: core.PodRunning, Conditions: []core.PodCondition{{Type: core.PodReady, Status: core.ConditionTrue}},
+			ContainerStatuses: []core.ContainerStatus{{Name: application.Spec.Template.Spec.Containers[0].Name, Ready: true, State: core.ContainerState{Running: &core.ContainerStateRunning{}}}}},
+	}
+	pod.Spec.NodeName = "worker"
+	pod.Spec.ServiceAccountName = "default"
+	pod.Spec.Containers[0].ReadinessProbe.SuccessThreshold = 1
+	pod.Spec.Containers[0].ReadinessProbe.FailureThreshold = 3
 	for _, tc := range []struct {
-		name   string
-		status apps.DeploymentStatus
-		state  string
+		name        string
+		status      apps.DeploymentStatus
+		state       string
+		alter       func(*core.Pod, *apps.ReplicaSet)
+		denyPodList bool
 	}{
-		{"F13-B bytes with application still pending", apps.DeploymentStatus{ObservedGeneration: 1, Replicas: 1, UpdatedReplicas: 1}, "running"},
-		{"F13-B valid bytes with failed startup", apps.DeploymentStatus{ObservedGeneration: 1, Conditions: []apps.DeploymentCondition{{Type: apps.DeploymentProgressing, Status: core.ConditionFalse, Reason: "ProgressDeadlineExceeded"}}}, "failed"},
-		{"F13-B independent HTTP readiness", apps.DeploymentStatus{ObservedGeneration: 1, Replicas: 1, UpdatedReplicas: 1, ReadyReplicas: 1, AvailableReplicas: 1}, "complete"},
+		{name: "F13-B bytes with application still pending", status: apps.DeploymentStatus{ObservedGeneration: 1, Replicas: 1, UpdatedReplicas: 1}, state: "running"},
+		{name: "F13-B valid bytes with failed startup", status: apps.DeploymentStatus{ObservedGeneration: 1, Conditions: []apps.DeploymentCondition{{Type: apps.DeploymentProgressing, Status: core.ConditionFalse, Reason: "ProgressDeadlineExceeded"}}}, state: "failed"},
+		{name: "F13-B independent HTTP readiness", status: ready, state: "complete"},
+		{name: "F13-B Pod admission removed readiness probe", status: ready, state: "failed", alter: func(p *core.Pod, _ *apps.ReplicaSet) { p.Spec.Containers[0].ReadinessProbe = nil }},
+		{name: "F13-B Pod admission changed readiness path", status: ready, state: "failed", alter: func(p *core.Pod, _ *apps.ReplicaSet) { p.Spec.Containers[0].ReadinessProbe.HTTPGet.Path = "/wrong" }},
+		{name: "F13-B live Pod reports unready", status: ready, state: "running", alter: func(p *core.Pod, _ *apps.ReplicaSet) { p.Status.Conditions[0].Status = core.ConditionFalse }},
+		{name: "F13-B selected Pod points to a replaced ReplicaSet", status: ready, state: "failed", alter: func(_ *core.Pod, r *apps.ReplicaSet) { r.UID = "replacement" }},
+		{name: "F13-B selected ReplicaSet points to a replaced Deployment", status: ready, state: "failed", alter: func(_ *core.Pod, r *apps.ReplicaSet) { r.OwnerReferences[0].UID = "replacement" }},
+		{name: "F13-B Pod admission added labels", status: ready, state: "failed", alter: func(p *core.Pod, _ *apps.ReplicaSet) { p.Labels["allow-external"] = "yes" }},
+		{name: "F13-B ReplicaSet selector replaced", status: ready, state: "failed", alter: func(_ *core.Pod, r *apps.ReplicaSet) { delete(r.Spec.Selector.MatchLabels, protectionRehearsal) }},
+		{name: "F13-B Pod admission added another volume", status: ready, state: "failed", alter: func(p *core.Pod, _ *apps.ReplicaSet) {
+			p.Spec.Volumes = append(p.Spec.Volumes, core.Volume{Name: "injected", VolumeSource: core.VolumeSource{EmptyDir: &core.EmptyDirVolumeSource{}}})
+		}},
+		{name: "F13-B Pod list denied", status: ready, state: "running", denyPodList: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			app := application.DeepCopy()
 			app.Status = tc.status
+			observedPod, observedSet := pod.DeepCopy(), rs.DeepCopy()
+			if tc.alter != nil {
+				tc.alter(observedPod, observedSet)
+			}
 			upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				w.Header().Set("Content-Type", "application/json")
 				var data any
@@ -341,6 +377,18 @@ func TestRestoreFreshTargetsReadinessReceipt(t *testing.T) {
 					data = &core.ServiceList{Items: []core.Service{}}
 				case "/apis/networking.k8s.io/v1/namespaces/drill/networkpolicies/notes-drill":
 					data = policy
+				case "/api/v1/namespaces/drill/pods":
+					if tc.denyPodList {
+						rolloutFixtureError(w, 403, "Forbidden")
+						return
+					}
+					if r.URL.Query().Get("labelSelector") != protectionRehearsal+"="+rec.Request.RequestID || r.URL.Query().Get("limit") != "2" {
+						t.Errorf("unsafe Pod query %v", r.URL.Query())
+					}
+					data = &core.PodList{Items: []core.Pod{*observedPod}}
+				case "/apis/apps/v1/namespaces/drill/replicasets/notes-drill-98c794575":
+					data = observedSet
+
 				default:
 					t.Errorf("unexpected observation %s", r.URL.Path)
 					rolloutFixtureError(w, 404, "NotFound")
@@ -351,7 +399,7 @@ func TestRestoreFreshTargetsReadinessReceipt(t *testing.T) {
 			defer upstream.Close()
 			attempt := rec
 			attempt.observeProtection(t.Context(), kube.NewClients(upstream.URL, upstream.Client()))
-			if attempt.State != tc.state || attempt.Bytes != stage.Bytes {
+			if attempt.State != tc.state || attempt.Bytes != stage.Bytes || (attempt.RehearsalPodUID == string(pod.UID)) != (tc.state == "complete") {
 				t.Fatalf("unexpected receipt %s (%s)", attempt.State, attempt.Detail)
 			}
 		})
@@ -440,10 +488,14 @@ func TestProtectionVerifiedFreshness(t *testing.T) {
 		{"old backup with recent readiness", -8 * 24 * time.Hour, -time.Minute, 8, false},
 		{"recent backup of an older rollout", -time.Hour, -time.Minute, 7, false},
 		{"rehearsal too old", -8 * 24 * time.Hour, -8 * 24 * time.Hour, 8, false},
+		{"legacy receipt without live Pod proof", -time.Hour, -time.Minute, 8, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			rec := protectionRecord{Scope: applicationScope{Cluster: "cluster", Namespace: "lab", NamespaceUID: "ns"}, Request: protectionRequest{Action: "restore", RequestID: strings.Repeat("a", 32)}, State: "complete", Manifest: protectionManifest{Workload: protectionRef{UID: "deployment"}, Claim: &protectionClaim{UID: "claim"}},
+			rec := protectionRecord{Scope: applicationScope{Cluster: "cluster", Namespace: "lab", NamespaceUID: "ns"}, Request: protectionRequest{Action: "restore", RequestID: strings.Repeat("a", 32)}, State: "complete", RehearsalPodUID: "rehearsal-pod", Manifest: protectionManifest{Workload: protectionRef{UID: "deployment"}, Claim: &protectionClaim{UID: "claim"}},
 				SourceGeneration: tc.generation, PointAt: now.Add(tc.point), Finished: now.Add(tc.ready), Bytes: protectionBytes{Snapshot: strings.Repeat("a", 64), Tree: strings.Repeat("b", 64)}}
+			if tc.name == "legacy receipt without live Pod proof" {
+				rec.RehearsalPodUID = ""
+			}
 			if err := protectionSave(db, rec, false); err != nil {
 				t.Fatal(err)
 			}

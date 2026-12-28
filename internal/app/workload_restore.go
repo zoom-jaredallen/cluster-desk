@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -327,13 +328,21 @@ func (rec protectionRecord) admitPrivate(ctx context.Context, api privateDeploym
 }
 
 func protectionPrivateMatches(want, got *apps.Deployment) bool {
-	a, b := want.Spec.Template.Spec, got.Spec.Template.Spec
-	if got.Namespace != want.Namespace || ptr.Deref(got.Spec.Replicas, 0) != 1 || setupDigest(want.Spec.Selector) != setupDigest(got.Spec.Selector) ||
-		setupDigest(want.Spec.Template.Labels) != setupDigest(got.Spec.Template.Labels) || b.HostNetwork || b.HostIPC || b.HostPID ||
-		ptr.Deref(b.AutomountServiceAccountToken, true) || ptr.Deref(b.EnableServiceLinks, true) || len(b.InitContainers)+len(b.EphemeralContainers) > 0 ||
-		b.NodeName != "" || b.RuntimeClassName != nil || len(b.Containers) != 1 || len(b.Volumes) != len(a.Volumes) ||
-		len(b.Containers[0].Ports) != len(a.Containers[0].Ports) || setupDigest(b.Containers[0].SecurityContext) != setupDigest(a.Containers[0].SecurityContext) ||
-		b.Containers[0].Image != a.Containers[0].Image || len(b.Containers[0].Command)+len(b.Containers[0].Args) > 0 {
+	return got.Namespace == want.Namespace && ptr.Deref(got.Spec.Replicas, 0) == 1 &&
+		setupDigest(want.Spec.Selector) == setupDigest(got.Spec.Selector) && maps.Equal(want.Spec.Template.Labels, got.Spec.Template.Labels) &&
+		got.Spec.Template.Spec.NodeName == "" && protectionPrivatePodMatches(want.Spec.Template.Spec, got.Spec.Template.Spec)
+}
+
+func protectionPrivatePodMatches(a, b core.PodSpec) bool {
+	account := a.ServiceAccountName
+	if account == "" {
+		account = "default"
+	}
+	if b.HostNetwork || b.HostIPC || b.HostPID || ptr.Deref(b.AutomountServiceAccountToken, true) || ptr.Deref(b.EnableServiceLinks, true) ||
+		len(b.InitContainers)+len(b.EphemeralContainers) > 0 || b.RuntimeClassName != nil || ptr.Deref(b.ShareProcessNamespace, false) ||
+		len(a.Containers) != 1 || len(b.Containers) != 1 || len(b.Volumes) != len(a.Volumes) || len(b.HostAliases) > 0 || b.DNSConfig != nil || b.DNSPolicy != "" && b.DNSPolicy != core.DNSClusterFirst || b.Subdomain != "" ||
+		b.ServiceAccountName != "" && b.ServiceAccountName != account || b.DeprecatedServiceAccount != "" && b.DeprecatedServiceAccount != account ||
+		setupDigest(a.SecurityContext) != setupDigest(b.SecurityContext) || setupDigest(a.ImagePullSecrets) != setupDigest(b.ImagePullSecrets) {
 		return false
 	}
 	for i, v := range b.Volumes {
@@ -342,10 +351,10 @@ func protectionPrivateMatches(want, got *apps.Deployment) bool {
 		}
 	}
 	x, y := a.Containers[0], b.Containers[0]
-	if y.ReadinessProbe == nil || y.ReadinessProbe.HTTPGet == nil || y.ReadinessProbe.Exec != nil || y.ReadinessProbe.TCPSocket != nil || y.ReadinessProbe.GRPC != nil ||
-		setupDigest(y.ReadinessProbe.HTTPGet) != setupDigest(x.ReadinessProbe.HTTPGet) || y.StartupProbe != nil || y.LivenessProbe != nil || y.Lifecycle != nil ||
-		setupDigest(x.Env) != setupDigest(y.Env) || setupDigest(x.EnvFrom) != setupDigest(y.EnvFrom) || setupDigest(x.VolumeMounts) != setupDigest(y.VolumeMounts) ||
-		setupDigest(a.ImagePullSecrets) != setupDigest(b.ImagePullSecrets) || b.ShareProcessNamespace != nil && *b.ShareProcessNamespace {
+	if y.Name != x.Name || y.Image != x.Image || len(y.Command)+len(y.Args)+len(y.VolumeDevices) > 0 || len(y.Ports) != len(x.Ports) ||
+		!protectionProbeMatches(x.ReadinessProbe, y.ReadinessProbe) || y.StartupProbe != nil || y.LivenessProbe != nil || y.Lifecycle != nil ||
+		setupDigest(x.SecurityContext) != setupDigest(y.SecurityContext) || setupDigest(x.Env) != setupDigest(y.Env) ||
+		setupDigest(x.EnvFrom) != setupDigest(y.EnvFrom) || setupDigest(x.VolumeMounts) != setupDigest(y.VolumeMounts) {
 		return false
 	}
 	for i, port := range y.Ports {
@@ -354,6 +363,79 @@ func protectionPrivateMatches(want, got *apps.Deployment) bool {
 		}
 	}
 	return true
+}
+
+func protectionProbeMatches(a, b *core.Probe) bool {
+	if a == nil || a.HTTPGet == nil || b == nil || b.HTTPGet == nil || b.Exec != nil || b.TCPSocket != nil || b.GRPC != nil {
+		return false
+	}
+	x, y := a.DeepCopy(), b.DeepCopy()
+	for _, p := range []*core.Probe{x, y} {
+		if p.SuccessThreshold == 0 {
+			p.SuccessThreshold = 1
+		}
+		if p.FailureThreshold == 0 {
+			p.FailureThreshold = 3
+		}
+	}
+	return setupDigest(x) == setupDigest(y)
+}
+
+// Deployment status can lag the live Pod and does not attest to Pod admission.
+// Observe the single matching Pod and its ReplicaSet before recording recovery.
+func observePrivatePod(ctx context.Context, k *kube.Clients, d *apps.Deployment) (state, detail, podUID string) {
+	selector, err := meta.LabelSelectorAsSelector(d.Spec.Selector)
+	if err != nil || selector.Empty() {
+		return "failed", "The private Deployment selector changed.", ""
+	}
+	c, err := k.CoreV1()
+	if err != nil {
+		return "running", "The private application Pod cannot be inspected.", ""
+	}
+	pods, err := c.Pods(d.Namespace).List(ctx, meta.ListOptions{LabelSelector: selector.String(), Limit: 2})
+	if err != nil || pods.Continue != "" {
+		return "running", "The private application Pod cannot be confirmed. Check Pod access and matching Pods.", ""
+	}
+	if len(pods.Items) != 1 {
+		return "running", "Waiting for exactly one private application Pod.", ""
+	}
+	pod := &pods.Items[0]
+	owner := meta.GetControllerOf(pod)
+	if !rolloutIdentity(pod, d.Namespace, "") || pod.DeletionTimestamp != nil || owner == nil || owner.Kind != "ReplicaSet" || owner.APIVersion != apps.SchemeGroupVersion.String() || !kube.Name(owner.Name) || owner.UID == "" {
+		return "failed", "The private Pod identity or ReplicaSet controller could not be verified.", ""
+	}
+	match := maps.Clone(d.Spec.Template.Labels)
+	hash := pod.Labels[apps.DefaultDeploymentUniqueLabelKey]
+	if match == nil || !kube.Label(hash) {
+		return "failed", "The private Pod's rollout labels changed.", ""
+	}
+	match[apps.DefaultDeploymentUniqueLabelKey] = hash
+	if !maps.Equal(pod.Labels, match) || !protectionPrivatePodMatches(d.Spec.Template.Spec, pod.Spec) {
+		return "failed", "The admitted private Pod differs from the reviewed execution profile or HTTP readiness probe.", ""
+	}
+	a, err := k.AppsV1()
+	if err != nil {
+		return "running", "The private ReplicaSet cannot be inspected.", ""
+	}
+	rs, err := a.ReplicaSets(d.Namespace).Get(ctx, owner.Name, meta.GetOptions{})
+	if err != nil {
+		return "running", "The private ReplicaSet cannot be confirmed. Check ReplicaSet access.", ""
+	}
+	parent := meta.GetControllerOf(rs)
+	if !rolloutIdentity(rs, d.Namespace, owner.Name) || rs.UID != owner.UID || rs.DeletionTimestamp != nil || parent == nil ||
+		parent.Kind != "Deployment" || parent.APIVersion != apps.SchemeGroupVersion.String() || parent.Name != d.Name || parent.UID != d.UID ||
+		rs.Spec.Selector == nil || len(rs.Spec.Selector.MatchExpressions) != 0 || !maps.Equal(rs.Spec.Selector.MatchLabels, match) ||
+		!maps.Equal(rs.Spec.Template.Labels, match) || rs.Spec.Template.Spec.NodeName != "" || !protectionPrivatePodMatches(d.Spec.Template.Spec, rs.Spec.Template.Spec) {
+		return "failed", "The private Pod's ReplicaSet no longer matches the reviewed Deployment and selector.", ""
+	}
+	ready := slices.ContainsFunc(pod.Status.Conditions, func(c core.PodCondition) bool { return c.Type == core.PodReady && c.Status == core.ConditionTrue })
+	if pod.Status.Phase == core.PodRunning && pod.Spec.NodeName != "" && ready && len(pod.Status.ContainerStatuses) == 1 {
+		container := pod.Status.ContainerStatuses[0]
+		if container.Name == pod.Spec.Containers[0].Name && container.Ready && container.State.Running != nil {
+			return "complete", "Fresh bytes verified and the private application's HTTP readiness check passed.", string(pod.UID)
+		}
+	}
+	return "running", "Waiting for the private Pod to pass the reviewed HTTP readiness probe.", ""
 }
 
 func protectionVolumeMatches(want, got core.Volume) bool {
