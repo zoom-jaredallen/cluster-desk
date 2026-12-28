@@ -28,9 +28,10 @@ import (
 const imageUpdateTestPath = "/api/v1/namespaces/lab/image-updates"
 
 type updateFixture struct {
-	engine    *imageUpdateEngine
-	proposal  *proposalFixture
-	dropPatch bool
+	afterDryRun func(string)
+	engine      *imageUpdateEngine
+	proposal    *proposalFixture
+	dropPatch   bool
 
 	t                                             *testing.T
 	server                                        Server
@@ -292,6 +293,9 @@ func (f *updateFixture) kubernetes(w http.ResponseWriter, r *http.Request) {
 				connection.Close()
 				return
 			}
+		}
+		if dry && f.afterDryRun != nil {
+			f.afterDryRun(name)
 		}
 		out(next)
 	}
@@ -619,4 +623,64 @@ func TestImageUpdateReplayRecordsObservedCompletion(t *testing.T) {
 	if state := history(); state != "healthy" {
 		t.Fatalf("replay did not persist completed status, got %q", state)
 	}
+}
+
+func TestImageUpdateRetryRechecksVerifiedPredecessors(t *testing.T) {
+	paused := func(t *testing.T) *updateFixture {
+		t.Helper()
+		f := newUpdateFixture(t, "first", "second", "third")
+		f.rejectName = "second"
+		receipt := f.call("POST", "/apply", f.confirm("update", "", "first", "second", "third"), 200)
+		if f.writes != 1 || len(receipt.Items) != 3 || receipt.Items[0].State != "verified" ||
+			receipt.Items[1].State != "blocked" || receipt.Items[2].State != "pending" {
+			t.Fatalf("expected partial batch: %+v, writes=%d", receipt, f.writes)
+		}
+		f.rejectName = ""
+		return f
+	}
+	failRollout := func(d *apps.Deployment) {
+		d.Status.ReadyReplicas = 0
+		d.Status.Conditions = []apps.DeploymentCondition{{Type: apps.DeploymentProgressing, Status: core.ConditionFalse, Reason: "ProgressDeadlineExceeded"}}
+	}
+	t.Run("review blocks on lost readiness without rewriting history", func(t *testing.T) {
+		f := paused(t)
+		first := f.deps["first"]
+		status := *first.Status.DeepCopy()
+		failRollout(first)
+		review := f.call("POST", "/review", map[string]string{"action": "retry", "operationId": "request-update"}, 200)
+		if review.ReviewId != "" || review.Phase != "blocked" || f.writes != 1 {
+			t.Fatalf("retry offered while predecessor was unhealthy: %+v", review)
+		}
+		first.Status = status
+		in := f.confirm("retry", "request-update")
+		final := f.call("POST", "/apply", in, 200)
+		if final.Phase != "completed" || f.writes != 3 {
+			t.Fatalf("a healthy predecessor could not resume: %+v, writes=%d", final, f.writes)
+		}
+	})
+	t.Run("preflight rejects replaced predecessor after review", func(t *testing.T) {
+		f := paused(t)
+		in := f.confirm("retry", "request-update")
+		first := f.deps["first"]
+		first.UID = "replacement"
+		f.call("POST", "/apply", in, 409)
+		if f.writes != 1 {
+			t.Fatalf("pending images were patched after replacement, writes=%d", f.writes)
+		}
+		f.call("GET", "/operations/request-retry", nil, 404)
+	})
+	t.Run("dispatch stops when predecessor fails during a later dry run", func(t *testing.T) {
+		f := paused(t)
+		in := f.confirm("retry", "request-update")
+		f.afterDryRun = func(name string) {
+			if name == "third" {
+				failRollout(f.deps["first"])
+			}
+		}
+		progress := f.call("POST", "/apply", in, 200)
+		if progress.Phase != "blocked" || f.writes != 2 || progress.Items[0].State != "verified" ||
+			progress.Items[1].State != "verified" || progress.Items[2].State != "blocked" {
+			t.Fatalf("batch did not stop at fresh readiness gate: %+v, writes=%d", progress, f.writes)
+		}
+	})
 }

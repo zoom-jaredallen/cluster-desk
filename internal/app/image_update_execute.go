@@ -50,6 +50,18 @@ func (q *imageUpdateSession) planUpdate(in client.ImageUpdateRequest) (imageUpda
 		return rec, "", imageUpdateConflict()
 	}
 	version := deskDigest(raw)
+	if in.Action == "retry" {
+		for i, step := range prior.Steps {
+			if step.Item.State != "verified" {
+				continue
+			}
+			if err := q.verifyImagePredecessor(step); err != nil {
+				rec.Steps = slices.Clone(prior.Steps)
+				blockImageUpdate(&rec.Steps[i].Item, imageUpdateReadMessage(err))
+				return rec, version, nil
+			}
+		}
+	}
 	var checks *imageCandidateChecks
 	if in.Action != "skip" {
 		checks, err = q.candidateChecks()
@@ -303,6 +315,9 @@ func (q *imageUpdateSession) preflightUpdate(rec imageUpdateRecord) error {
 	if rec.Action == "skip" {
 		return nil
 	}
+	if err := q.verifyImagePredecessors(rec.Steps); err != nil {
+		return err
+	}
 	checks, err := q.candidateChecks()
 	if err != nil {
 		return err
@@ -393,6 +408,12 @@ func (q *imageUpdateSession) executeUpdate(rec *imageUpdateRecord, expires time.
 				return q.save(rec)
 			}
 		}
+		// Inventory reads and the admission dry run can take time. Require
+		// fresh evidence for every completed predecessor before dispatching.
+		if err := q.verifyImagePredecessors(rec.Steps[:i]); err != nil {
+			blockImageUpdate(&step.Item, imageUpdateReadMessage(err))
+			return q.save(rec)
+		}
 		if !time.Now().Before(expires) {
 			blockImageUpdate(&step.Item, "Review expired before the write. Review the remaining items.")
 			return q.save(rec)
@@ -455,6 +476,32 @@ func imageUpdateOwnsField(dep *apps.Deployment, step imageUpdateStep) bool {
 	return false
 }
 
+// Previously verified rows record what happened. A new write depends on
+// current health, so observe a copy and preserve the historical receipt.
+func (q *imageUpdateSession) verifyImagePredecessor(step imageUpdateStep) error {
+	target := step.Item.Target
+	d, err := q.imageDeployment(target)
+	if err != nil {
+		return updateApplyError(err)
+	}
+	q.observeDeploymentUpdate(&step, d)
+	if step.Item.State != "verified" {
+		return kube.E(409, "Earlier image update for "+target.Name+"/"+target.Container+" is no longer verified. "+step.Item.Reason)
+	}
+	return nil
+}
+
+func (q *imageUpdateSession) verifyImagePredecessors(steps []imageUpdateStep) error {
+	for _, step := range steps {
+		if step.Item.State == "verified" {
+			if err := q.verifyImagePredecessor(step); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
 func (q *imageUpdateSession) observeUpdate(step *imageUpdateStep) {
 	item := &step.Item
 	d, err := q.imageDeployment(item.Target)
@@ -462,6 +509,11 @@ func (q *imageUpdateSession) observeUpdate(step *imageUpdateStep) {
 		blockImageUpdate(item, imageUpdateReadMessage(err))
 		return
 	}
+	q.observeDeploymentUpdate(step, d)
+}
+
+func (q *imageUpdateSession) observeDeploymentUpdate(step *imageUpdateStep, d *apps.Deployment) {
+	item := &step.Item
 	if owner, _ := updateOwner(d); owner != item.Owner {
 		blockImageUpdate(item, "The Deployment owner changed. Review recovery with the current owner.")
 		return
