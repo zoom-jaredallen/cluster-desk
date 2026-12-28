@@ -10,7 +10,7 @@ export const pageURL = (page: Page, ns: string) =>
     : namespaced(ns));
 export function inventoryURL(page: Page, q: URLSearchParams) {
   const query = new URLSearchParams(q);
-  for (const k of ["item", "target", "uid", "itemKind"]) query.delete(k);
+  for (const k of ["item", "target", "uid", "itemKind", "section"]) query.delete(k);
   return "#/" + page + (query.size ? "?" + query : "");
 }
 export function resourceURL(

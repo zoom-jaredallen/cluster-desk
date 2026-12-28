@@ -16,7 +16,7 @@ Today an administrator needs to relate host scheduling, workload recovery, volum
 | [B · Application recovery](recovery.html) | Which endpoint is serving traffic and has a private restore worked? | Best for a service owner. It takes another step to see the whole worker. |
 | [C · Pod placement](placement.html) | Where is each Pod going and which destination is waiting for storage? | Best for diagnosing the move. Capacity bars compete with the immediate safety decision. |
 
-**Recommendation pending owner selection.** Start in A from Host nodes. Open B from Fieldnotes and C from a destination row. Keep one run, one task history and one way to continue the drain. Leave resource changes in a separate review so an evacuation never depends on speculative savings.
+**Approved integrated approach.** Start in A from Host nodes. Open B from Fieldnotes and C from a destination row. Keep one run, one task history and one way to continue the drain. Leave resource changes in a separate review so an evacuation never depends on speculative savings.
 
 ## Try the storage pause
 

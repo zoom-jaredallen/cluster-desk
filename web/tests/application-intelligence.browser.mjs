@@ -227,7 +227,8 @@ export function intelligenceTests({ fixture, base }) {
           for (const el of buttons) counts.set(el.offsetTop, (counts.get(el.offsetTop) || 0) + 1);
           return [...counts.values()];
         });
-        assert.deepEqual(rows, [4, 4]);
+        assert.deepEqual(rows, [4, 4, 2]);
+        for (const name of ["Recovery", "Resources"]) assert(await tab(p, name).isVisible());
         assert.equal(await p.locator(".deployment-tools").evaluate((el) => el.offsetHeight < 65), true);
       }
       assert.match(

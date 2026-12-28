@@ -1,6 +1,6 @@
 import { observationLink } from "./diagnostics-navigation";
 import { RefreshCw } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { lazy, Suspense, useState, type ReactNode } from "react";
 import type {
   OperationCandidate,
   OperationCapacity,
@@ -29,6 +29,7 @@ import { RowTable, useRows, type Column } from "./resource-table";
 import { useData } from "./use-data";
 import "./diagnostics-operations.css";
 
+const Evacuation = lazy(() => import("./evacuation-review"));
 const root = "/api/v1/operations/";
 const namePart = encodeURIComponent;
 type ReadState = OperationNodeList["state"];
@@ -590,10 +591,21 @@ function NodeDetail({
     apiURL("nodes/" + namePart(name), { uid }),
     revision,
   );
+  const query = new URLSearchParams(location.hash.split("?")[1]);
+  if (data && query.get("maintenance") === "1") {
+    query.delete("maintenance");
+    return <Suspense fallback={<p role="status">Opening maintenance…</p>}>
+      <Evacuation key={data.node.uid} detail={data} revision={revision} refresh={refresh}
+        back={"#/diagnostics?" + query} />
+    </Suspense>;
+  }
+  query.set("maintenance", "1");
+  if (data) query.set("uid", data.node.uid);
   return (
     <>
       <PageActions>
         <Refresh busy={busy} refresh={refresh} />
+        {data && <a href={"#/diagnostics?" + query}>Plan maintenance</a>}
         {data && nodeActions?.(data.node, refresh)}
       </PageActions>
       {!data ? (
@@ -867,7 +879,7 @@ export function Diagnostics({
   const props = { revision: revision + updated, refresh };
   return (
     <div className="operation-diagnostics">
-      {detail ? (
+      {detail?.view === "nodes" && new URLSearchParams(hash.split("?")[1]).get("maintenance") === "1" ? null : detail ? (
         <a className="operation-diagnostic-back" href={diagnosticBack(hash)}>
           Back to diagnostics directory
         </a>

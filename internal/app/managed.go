@@ -205,6 +205,17 @@ func (s *Server) permitWrite(r *http.Request, pattern string) bool {
 	if pattern == "POST "+alertBase+"/silences/review" || pattern == "POST "+alertBase+"/silences/apply" {
 		return s.sharedObservability(r) && os.Getenv("CLUSTERDESK_ALERT_SILENCES") == "true"
 	}
+	// These optional permissions never follow from generic workload access.
+	if strings.HasPrefix(pattern, "POST /api/v1/operations/evacuations/") {
+		return s.nodeMaintenance(r) && os.Getenv("CLUSTERDESK_EVACUATIONS") == "true"
+	}
+	if strings.HasPrefix(pattern, "POST /api/v1/namespaces/{ns}/protection/") {
+		return os.Getenv("CLUSTERDESK_WORKLOAD_PROTECTION") == "true" &&
+			(s.Mode != "managed" || s.principal(r).role == "administrator" && s.managesNamespace(r, r.PathValue("ns")))
+	}
+	if strings.HasPrefix(pattern, "POST /api/v1/namespaces/{ns}/operations/resource-advice/") {
+		return s.sharedObservability(r) && os.Getenv("CLUSTERDESK_RESOURCE_ADVICE") == "true"
+	}
 	if strings.HasPrefix(pattern, "POST /api/v1/operations/") {
 		return pattern == "POST /api/v1/operations/node-scheduling" && s.nodeMaintenance(r)
 	}

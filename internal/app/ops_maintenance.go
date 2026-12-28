@@ -55,6 +55,9 @@ func (s *Server) nodeScheduling(w http.ResponseWriter, r *http.Request, h *http.
 	if err != nil {
 		return storageError(err, "Could not read the selected node. Check access and refresh.")
 	}
+	if node.Annotations[evacuationCordonAnnotation] != "" {
+		return kube.E(409, "This node belongs to an evacuation. Review the existing run before returning it to service.")
+	}
 	cordon := in.Operation == "cordon"
 	if node.Name != in.Name || string(node.UID) != in.TargetUid || node.ResourceVersion == "" || node.Spec.Unschedulable == cordon {
 		return stale

@@ -63,7 +63,7 @@ export function diagnosticDetailLink(hash: string, detail: DiagnosticDetail) {
 export function diagnosticBack(hash: string) {
   const params = paramsFor(hash);
   const view = knownView(params.get("from")) ?? diagnosticRoute(hash).view;
-  for (const key of ["from", "node", "pod", "scope", "uid"]) params.delete(key);
+  for (const key of ["from", "node", "pod", "scope", "uid", "maintenance"]) params.delete(key);
   params.set("view", view);
   return hrefFor(params);
 }

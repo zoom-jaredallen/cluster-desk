@@ -1060,6 +1060,7 @@ function Console({ loginState, revision, setRev }: {
           ) : (
             <HeaderTarget.Provider value={headerTarget}>
               {!itemPage &&
+                !(page === "diagnostics" && networkQuery.get("node") && networkQuery.get("maintenance") === "1") &&
                 page !== "namespaces" &&
                 !(page === "vms" && detail) &&
                 !(group && enabled && showGuestAdministration) && (

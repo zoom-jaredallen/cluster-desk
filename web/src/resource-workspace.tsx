@@ -107,7 +107,10 @@ export function ResourceWorkspace({
   diskDone,
   workloadDone,
 }: Props) {
-  const [section, open] = useState<DeploymentSection | undefined>("Health");
+  const [section, open] = useState<DeploymentSection | undefined>(() => {
+    const requested = new URLSearchParams(location.hash.split("?")[1]).get("section");
+    return requested === "Recovery" || requested === "Resources" ? requested : "Health";
+  });
   const title = useRef<HTMLHeadingElement>(null);
   useLayoutEffect(() => {
     title.current?.focus({ preventScroll: true });
@@ -372,6 +375,11 @@ export function ResourceWorkspace({
               </p>
               {operationsEnabled && (
                 <nav className="host-links" aria-label="Host tools">
+                  <a className="ns-jump" href={operationsLink("diagnostics", namespace, {
+                    node: e.item.name, view: "nodes", maintenance: "1",
+                  })}>
+                    <Server size={16} aria-hidden="true" /> Plan maintenance
+                  </a>
                   <a
                     className="ns-jump"
                     href={operationsLink("diagnostics", namespace, {

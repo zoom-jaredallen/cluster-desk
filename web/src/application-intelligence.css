@@ -275,6 +275,9 @@
   .deployment-workspace .deployment-tabs button {
     justify-content: center;
   }
+  .deployment-workspace .deployment-tabs:has(> :nth-child(10)) > :nth-child(n + 9) {
+    grid-column: span 2;
+  }
   .deployment-workspace .deployment-tabs button svg {
     display: none;
   }

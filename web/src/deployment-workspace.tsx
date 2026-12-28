@@ -1,8 +1,8 @@
 import {
-  Activity, FileSliders, ArrowLeft, Boxes, Container, FileCode2, GitBranch, GitPullRequest, Globe, History,
+  Activity, ArchiveRestore, ChartNoAxesCombined, FileSliders, ArrowLeft, Boxes, Container, FileCode2, GitBranch, GitPullRequest, Globe, History,
   RefreshCw, SlidersHorizontal,
 } from "lucide-react";
-import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
+import { lazy, Suspense, type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import type { ModuleItem, RolloutDetail, TimelineReference } from "./api/generated";
 import { Drawer, Pair, Status } from "./components";
 import { Headroom, HorizontalScaling, useScaling } from "./horizontal-scaling";
@@ -17,8 +17,11 @@ import { WorkloadHistory } from "./workload-timeline";
 import { Consumers } from "./config-consumers";
 import { RouteDiagnosis } from "./route-diagnosis";
 
+const WorkloadProtection = lazy(() => import("./workload-protection").then(m => ({default: m.WorkloadProtection})));
+const ResourceAdvice = lazy(() => import("./resource-advice").then(m => ({default: m.ResourceAdvice})));
+
 const icons = { Health: Activity, Network: Globe, Configuration: FileSliders, Timeline: History,
-  Image: Container, Pods: Boxes, Scaling: SlidersHorizontal, Delivery: GitPullRequest };
+  Image: Container, Pods: Boxes, Scaling: SlidersHorizontal, Delivery: GitPullRequest, Recovery: ArchiveRestore, Resources: ChartNoAxesCombined };
 export type DeploymentSection = keyof typeof icons;
 type Props = {
   actions?: ReactNode;
@@ -176,6 +179,12 @@ export default function DeploymentWorkspace({ item, actions, initial, writable, 
           {record.state === "ready" && <button className="primary" disabled={busy} onClick={close}>View Deployment</button>}
         </div>
       </div>}
+      {section === "Recovery" && <Suspense fallback={<p role="status">Opening recovery…</p>}>
+        <WorkloadProtection key={uid} {...{namespace, name, uid, writable}} />
+      </Suspense>}
+      {section === "Resources" && <Suspense fallback={<p role="status">Opening resource history…</p>}>
+        <ResourceAdvice key={uid} {...{namespace, name, uid, writable}} />
+      </Suspense>}
       {section === "Scaling" && <HorizontalScaling item={item} scaling={scaling} writable={writable} close={close} />}
       {(section === "Health" || section === "Timeline" || section === "Configuration") &&
         <div className={section==="Health"?"ai-dashboard":"ai-full"}>

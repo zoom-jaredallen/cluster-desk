@@ -37,12 +37,15 @@ func TestOperationsAccess(t *testing.T) {
 }
 
 func TestOperationsNodeScheduling(t *testing.T) {
-	for _, tc := range []string{"cordon", "uncordon", "replaced", "foreign", "stale", "admission mutation", "actor", "cancel", "denied", "disabled"} {
+	for _, tc := range []string{"cordon", "uncordon", "replaced", "foreign", "evacuation", "stale", "admission mutation", "actor", "cancel", "denied", "disabled"} {
 		t.Run(tc, func(t *testing.T) {
 			t.Setenv("CLUSTERDESK_NODE_MAINTENANCE", fmt.Sprint(tc != "disabled"))
 			writes, previews, reads := 0, 0, 0
 			version := "1"
 			action := "cordon"
+			if tc == "evacuation" {
+				action = "uncordon"
+			}
 			if tc == "uncordon" {
 				action = tc
 			}
@@ -55,6 +58,10 @@ func TestOperationsNodeScheduling(t *testing.T) {
 				}
 				unscheduled := action == "uncordon"
 				labels := map[string]string{"keep": "me"}
+				var annotations map[string]string
+				if tc == "evacuation" {
+					annotations = map[string]string{"clusterdesk.local/evacuation-run": "run-1"}
+				}
 				if tc == "foreign" {
 					labels["helm.sh/chart"] = "external"
 				}
@@ -86,7 +93,7 @@ func TestOperationsNodeScheduling(t *testing.T) {
 				} else {
 					reads++
 				}
-				json.NewEncoder(w).Encode(map[string]any{"kind": "Node", "apiVersion": "v1", "metadata": map[string]any{"name": "worker", "uid": "u1", "resourceVersion": version, "labels": labels}, "spec": map[string]any{"unschedulable": unscheduled}})
+				json.NewEncoder(w).Encode(map[string]any{"kind": "Node", "apiVersion": "v1", "metadata": map[string]any{"name": "worker", "uid": "u1", "resourceVersion": version, "labels": labels, "annotations": annotations}, "spec": map[string]any{"unschedulable": unscheduled}})
 			}))
 			defer upstream.Close()
 			registry, _ := modules.New("")
@@ -119,7 +126,7 @@ func TestOperationsNodeScheduling(t *testing.T) {
 				}
 			case "denied":
 				call("one", 403)
-			case "foreign", "replaced", "admission mutation":
+			case "evacuation", "foreign", "replaced", "admission mutation":
 				call("one", 409)
 			default:
 				out := call("one", 200)

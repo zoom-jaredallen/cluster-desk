@@ -15982,3 +15982,10 @@ test("custom-resources handles partial discovery, 500 instances and identity cha
 
 import { intelligenceTests } from "./application-intelligence.browser.mjs";
 intelligenceTests({ fixture, base: () => base });
+
+import { evacuationTests } from "./evacuation.browser.mjs";
+evacuationTests({ storageFixture, base: () => base });
+import { adviceTests } from "./resource-advice.browser.mjs";
+adviceTests({ fixture, base: () => base });
+import { protectionTests } from "./workload-protection.browser.mjs";
+protectionTests({ fixture, base: () => base });

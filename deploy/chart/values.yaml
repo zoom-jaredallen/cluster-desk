@@ -159,9 +159,15 @@ observability:
   alertmanagerURL: ""
   alertSilences: false
 
-# Cordon and uncordon only. Install restricted node patch admission before granting RBAC.
+# Optional writes require separate RBAC, restricted admission and durable state.
 operations:
   nodeMaintenance: false
+  # Also requires nodeMaintenance. Eviction permission is separate from node patch.
+  evacuations: false
+  # Requires an approved repository and an admission policy for recovery workers.
+  workloadProtection: false
+  # Shared Prometheus history is restricted to local or unrestricted administrators.
+  resourceAdvice: false
   # Configuration restarts also require persistent storage and separate patch permission.
   configRollouts: false
   # Retains bounded comparisons only for specifically annotated ConfigMaps.

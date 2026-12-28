@@ -277,6 +277,18 @@ spec:
             {{- if .Values.operations.configMapHistory }}
             - {name: CLUSTERDESK_CONFIGMAP_HISTORY, value: "true"}
             {{- end }}
+            {{- if .Values.operations.evacuations }}
+            {{- if not .Values.operations.nodeMaintenance }}
+            {{- fail "Evacuations require operations.nodeMaintenance" }}
+            {{- end }}
+            - {name: CLUSTERDESK_EVACUATIONS, value: "true"}
+            {{- end }}
+            {{- if .Values.operations.workloadProtection }}
+            - {name: CLUSTERDESK_WORKLOAD_PROTECTION, value: "true"}
+            {{- end }}
+            {{- if .Values.operations.resourceAdvice }}
+            - {name: CLUSTERDESK_RESOURCE_ADVICE, value: "true"}
+            {{- end }}
             {{- if .Values.operations.nodeMaintenance }}
             - {name: CLUSTERDESK_NODE_MAINTENANCE, value: "true"}
             {{- end }}
