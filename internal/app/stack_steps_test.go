@@ -21,16 +21,17 @@ import (
 )
 
 type stackFixture struct {
-	t                                                      *testing.T
-	mu                                                     sync.Mutex
-	s                                                      *Server
-	cluster                                                *httptest.Server
-	api                                                    http.Handler
-	db                                                     string
-	objects                                                map[string]json.RawMessage
-	writes                                                 []string
-	namespaceUID                                           string
-	deny, unavailable, reject, lose, holdDelete, fluxOwner string
+	t                                                                    *testing.T
+	mu                                                                   sync.Mutex
+	s                                                                    *Server
+	cluster                                                              *httptest.Server
+	api                                                                  http.Handler
+	db                                                                   string
+	objects                                                              map[string]json.RawMessage
+	writes                                                               []string
+	namespaceUID                                                         string
+	deny, unavailable, reject, lose, holdDelete, fluxOwner, defaultClass string
+	pods                                                                 []core.Pod
 }
 
 func newStackFixture(t *testing.T) *stackFixture {
@@ -102,12 +103,23 @@ func (f *stackFixture) kubernetes(w http.ResponseWriter, r *http.Request) {
 	case "garden":
 		send(core.Namespace{ObjectMeta: meta.ObjectMeta{Name: "garden", UID: types.UID(f.namespaceUID), ResourceVersion: "1"}, Status: core.NamespaceStatus{Phase: core.NamespaceActive}})
 		return
+	case "pods":
+		items := f.pods
+		if items == nil {
+			items = []core.Pod{}
+		}
+		send(core.PodList{Items: items})
+		return
 	case "resourcequotas":
 		send(core.ResourceQuotaList{Items: []core.ResourceQuota{}})
 		return
 	}
 	if f.unavailable != "" && strings.Contains(r.URL.Path, f.unavailable) {
 		status(404, "NotFound")
+		return
+	}
+	if r.Method == "GET" && strings.Contains(r.URL.Path, "/storageclasses/") {
+		send(map[string]any{"metadata": map[string]any{"name": end, "uid": end + "-uid", "resourceVersion": "1"}})
 		return
 	}
 	if end == "endpointslices" {
@@ -139,6 +151,12 @@ func (f *stackFixture) kubernetes(w http.ResponseWriter, r *http.Request) {
 		m["generation"] = 1
 		if !dry {
 			m["uid"], m["resourceVersion"] = name+"-uid", "1"
+		}
+		if end == "persistentvolumeclaims" && f.defaultClass != "" {
+			spec := obj["spec"].(map[string]any)
+			if spec["storageClassName"] == nil {
+				spec["storageClassName"] = f.defaultClass
+			}
 		}
 		if end == "deployments" {
 			obj["status"] = apps.DeploymentStatus{ObservedGeneration: 1, Replicas: 1, UpdatedReplicas: 1, ReadyReplicas: 1, AvailableReplicas: 1}
@@ -420,6 +438,114 @@ func TestStackLifecycleRetirementProgress(t *testing.T) {
 		f.call("POST", "review", client.StackRequest{Action: "retire", OperationId: "first"}, 409)
 		if len(f.writes) != 2 {
 			t.Fatalf("modified an inventory-owned target: %v", f.writes)
+		}
+	})
+}
+
+func TestStackResumeConcurrentRequest(t *testing.T) {
+	t.Run("M7-F17-C/parallel apply has one durable effect", func(t *testing.T) {
+		f := newStackFixture(t)
+		in := f.review(client.StackRequest{Draft: stackTestDraft(t)}, "parallel")
+		raw, err := json.Marshal(in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		start := make(chan struct{})
+		results := make(chan int, 2)
+		var callers sync.WaitGroup
+		for range 2 {
+			callers.Go(func() {
+				<-start
+				r := httptest.NewRequest("POST", "/api/v1/namespaces/garden/stacks/apply", bytes.NewReader(raw))
+				r.Header.Set("Content-Type", "application/json")
+				r.Header.Set("X-ClusterDesk-Request", "1")
+				out := httptest.NewRecorder()
+				f.api.ServeHTTP(out, r)
+				results <- out.Code
+			})
+		}
+		close(start)
+		callers.Wait()
+		close(results)
+		success := 0
+		for code := range results {
+			if code == 200 {
+				success++
+			} else if code != 409 {
+				t.Fatalf("unexpected concurrent result: %d", code)
+			}
+		}
+		if success < 1 || strings.Join(f.writes, ",") != "create/db,create/web" {
+			t.Fatalf("applies=%d writes=%v", success, f.writes)
+		}
+		repeated := f.call("POST", "apply", in, 200)
+		if repeated.RequestId != "parallel" || len(f.writes) != 2 {
+			t.Fatalf("replay changed receipt or resources: %+v", repeated)
+		}
+		in.Draft = stackTestDraft(t)
+		in.Draft.Components[0].Deployment.Replicas = 2
+		f.call("POST", "apply", in, 409)
+	})
+}
+
+func TestStackLifecycleDefaultClass(t *testing.T) {
+	t.Run("M7-F17-D/default storage class is held by review", func(t *testing.T) {
+		f := newStackFixture(t)
+		d := fixtureStorageDraft(t)
+		d.Volumes[0].Create, d.Volumes[0].Size = true, "1Gi"
+		f.defaultClass = "fast"
+		in := f.review(client.StackRequest{Draft: d}, "first")
+		f.defaultClass = "slow"
+		f.call("POST", "apply", in, 409)
+		if len(f.writes) != 0 {
+			t.Fatalf("used a class that was never reviewed: %v", f.writes)
+		}
+	})
+}
+
+func TestStackLifecycleExclusiveStorage(t *testing.T) {
+	t.Run("M7-F17-D/existing RWO consumer blocks deployment", func(t *testing.T) {
+		f := newStackFixture(t)
+		fixtureStackClaim(f, "in-use", nil)
+		f.pods = []core.Pod{{ObjectMeta: meta.ObjectMeta{Name: "independent", Namespace: "garden", UID: "other-pod", ResourceVersion: "1"}, Spec: core.PodSpec{
+			Volumes: []core.Volume{{Name: "pv", VolumeSource: core.VolumeSource{PersistentVolumeClaim: &core.PersistentVolumeClaimVolumeSource{ClaimName: "data"}}}},
+		}}}
+		f.call("POST", "review", client.StackRequest{Draft: fixtureStorageDraft(t)}, 409)
+		if len(f.writes) != 0 {
+			t.Fatalf("wrote while an unrelated Pod uses storage: %v", f.writes)
+		}
+	})
+	t.Run("M7-F17-D/UID-proven stack consumer permits resume", func(t *testing.T) {
+		f := newStackFixture(t)
+		fixtureStackClaim(f, "stack-data", nil)
+		in := f.review(client.StackRequest{Draft: fixtureStorageDraft(t)}, "first")
+		f.reject = "web"
+		f.call("POST", "apply", in, 200)
+		f.pods = []core.Pod{{ObjectMeta: meta.ObjectMeta{Name: "database", Namespace: "garden", UID: "db-pod", ResourceVersion: "1",
+			OwnerReferences: []meta.OwnerReference{{Kind: "ReplicaSet", APIVersion: "apps/v1", Name: "db-rs", UID: "rs-one", Controller: new(true)}}},
+			Spec: core.PodSpec{Volumes: []core.Volume{{Name: "pv", VolumeSource: core.VolumeSource{PersistentVolumeClaim: &core.PersistentVolumeClaimVolumeSource{ClaimName: "data"}}}}},
+		}}
+		f.objects["/apis/apps/v1/namespaces/garden/replicasets/db-rs"], _ = json.Marshal(apps.ReplicaSet{ObjectMeta: meta.ObjectMeta{
+			Name: "db-rs", Namespace: "garden", UID: "rs-one", ResourceVersion: "1",
+			OwnerReferences: []meta.OwnerReference{{Kind: "Deployment", APIVersion: "apps/v1", Name: "db", UID: "db-uid", Controller: new(true)}},
+		}})
+		f.reject = ""
+		confirmed := f.review(client.StackRequest{Action: "resume", OperationId: "first"}, "continue")
+		if out := f.call("POST", "apply", confirmed, 200); out.Phase != "complete" {
+			t.Fatalf("did not resume with an owned consumer: %+v", out)
+		}
+		if strings.Join(f.writes, ",") != "create/db,create/web" {
+			t.Fatalf("did not reuse owned database: %v", f.writes)
+		}
+	})
+
+	t.Run("M7-F17-D/denied Pod list blocks RWO evidence", func(t *testing.T) {
+		f := newStackFixture(t)
+		fixtureStackClaim(f, "in-use", nil)
+		f.deny = "list/pods"
+		f.call("POST", "review", client.StackRequest{Draft: fixtureStorageDraft(t)}, 403)
+		if len(f.writes) != 0 {
+			t.Fatalf("wrote without Pod evidence: %v", f.writes)
 		}
 	})
 }

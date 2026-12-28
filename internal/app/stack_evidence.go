@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"clusterdesk.local/clusterdesk/internal/kube"
+	apps "k8s.io/api/apps/v1"
 	auth "k8s.io/api/authorization/v1"
 	core "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
@@ -94,6 +95,7 @@ func (q *stackRequest) references() error {
 		}
 	}
 	classes := map[string]bool{}
+	exclusive := map[string]bool{}
 	for i := range q.run.Steps {
 		step := &q.run.Steps[i]
 		if step.Kind != "PersistentVolumeClaim" {
@@ -109,10 +111,14 @@ func (q *stackRequest) references() error {
 					if err := q.binding("claim/"+step.Name, live, step.Name); err != nil {
 						return err
 					}
+					exclusive[step.Name] = true
 				}
 			}
-			if desired.Spec.StorageClassName != nil && !classes[*desired.Spec.StorageClassName] {
-				name := *desired.Spec.StorageClassName
+			name := q.run.Bindings["default-class/"+step.Name]
+			if desired.Spec.StorageClassName != nil {
+				name = *desired.Spec.StorageClassName
+			}
+			if name != "" && !classes[name] {
 				if err := q.storageClass(name); err != nil {
 					return err
 				}
@@ -132,26 +138,34 @@ func (q *stackRequest) references() error {
 		}
 		rwx := slices.Contains(v.Spec.AccessModes, core.ReadWriteMany)
 		rox := slices.Contains(v.Spec.AccessModes, core.ReadOnlyMany)
-		rwo := slices.Contains(v.Spec.AccessModes, core.ReadWriteOnce)
+		rwo := slices.Contains(v.Spec.AccessModes, core.ReadWriteOnce) || slices.Contains(v.Spec.AccessModes, core.ReadWriteOncePod)
 		if v.Status.Phase != core.ClaimBound || v.Spec.VolumeName == "" || v.Spec.VolumeMode != nil && *v.Spec.VolumeMode != core.PersistentVolumeFilesystem ||
 			externallyManaged(v.ObjectMeta) || k3sManaged(v.ObjectMeta) {
 			return kube.E(409, "Choose a bound, independently managed filesystem claim.")
 		}
 		use := 0
+		allReadOnly := true
 		for _, c := range q.run.Draft.Components {
 			for _, m := range c.Deployment.Mounts {
 				if m.Claim != step.ComponentId {
 					continue
 				}
 				use += c.Deployment.Replicas
+				allReadOnly = allReadOnly && m.ReadOnly
 				if !rwx && (!rox || !m.ReadOnly) && !rwo {
 					return kube.E(409, "The selected claim has incompatible access modes.")
 				}
 			}
 		}
-		if !rwx && !rox && use > 1 {
-			return kube.E(409, "Multiple replicas or components require shared claim access.")
+		if !rwx && !(rox && allReadOnly) {
+			if use > 1 {
+				return kube.E(409, "Multiple replicas or components require shared claim access.")
+			}
+			exclusive[step.Name] = true
 		}
+	}
+	if len(exclusive) > 0 {
+		return q.exclusiveConsumers(exclusive)
 	}
 	return nil
 }
@@ -245,9 +259,13 @@ func (q *stackRequest) stackQuota() error {
 				count(core.ResourcePersistentVolumeClaims, 1)
 				count("count/persistentvolumeclaims", 1)
 				add(core.ResourceRequestsStorage, *claim.Spec.Resources.Requests.Storage())
-				if class := claim.Spec.StorageClassName; class != nil {
-					count(core.ResourceName(*class+".storageclass.storage.k8s.io/persistentvolumeclaims"), 1)
-					add(core.ResourceName(*class+".storageclass.storage.k8s.io/requests.storage"), *claim.Spec.Resources.Requests.Storage())
+				class := q.run.Bindings["default-class/"+step.Name]
+				if claim.Spec.StorageClassName != nil {
+					class = *claim.Spec.StorageClassName
+				}
+				if class != "" {
+					count(core.ResourceName(class+".storageclass.storage.k8s.io/persistentvolumeclaims"), 1)
+					add(core.ResourceName(class+".storageclass.storage.k8s.io/requests.storage"), *claim.Spec.Resources.Requests.Storage())
 				}
 			}
 		}
@@ -384,6 +402,97 @@ func (q *stackRequest) verifyRetention() error {
 				return err
 			}
 		}
+	}
+	return nil
+}
+
+func (q *stackRequest) exclusiveConsumers(claims map[string]bool) error {
+	if err := q.permit("", "pods", "list", ""); err != nil {
+		return err
+	}
+	var conflict error
+	replicasets := map[string]*apps.ReplicaSet{}
+	deployments := map[string]*apps.Deployment{}
+	err := scopedPages(q.ctx, q.ns, func(options meta.ListOptions) ([]core.Pod, string, error) {
+		page, err := q.core.Pods(q.ns).List(q.ctx, options)
+		if err != nil {
+			return nil, "", err
+		}
+		return page.Items, page.Continue, nil
+	}, func(p *core.Pod) {
+		if conflict != nil || p.Status.Phase == core.PodFailed || p.Status.Phase == core.PodSucceeded {
+			return
+		}
+		for _, v := range p.Spec.Volumes {
+			if ref := v.PersistentVolumeClaim; ref != nil && claims[ref.ClaimName] {
+				if err := q.stackPodConsumer(p, ref.ClaimName, replicasets, deployments); err != nil {
+					conflict = err
+					return
+				}
+			}
+		}
+	})
+	if err != nil {
+		return stackUpstream(err, "Cannot verify exclusive claim consumers.")
+	}
+	return conflict
+}
+
+func (q *stackRequest) stackPodConsumer(pod *core.Pod, claim string, replicasets map[string]*apps.ReplicaSet, deployments map[string]*apps.Deployment) error {
+	busy := kube.E(409, "An existing Pod already uses the exclusive claim. Choose independent storage or verify the current consumer.")
+	ref := meta.GetControllerOf(pod)
+	if !diagnosticIdentity(pod, q.ns, "") || ref == nil || ref.APIVersion != "apps/v1" || ref.Kind != "ReplicaSet" || ref.UID == "" || !kube.Name(ref.Name) {
+		return busy
+	}
+	rs := replicasets[ref.Name]
+	if rs == nil {
+		if err := q.permit("apps", "replicasets", "get", ref.Name); err != nil {
+			return err
+		}
+		var err error
+		rs, err = q.replicaSets.Get(q.ctx, ref.Name, meta.GetOptions{})
+		if err != nil {
+			return stackUpstream(err, "Cannot verify the existing storage consumer's ReplicaSet.")
+		}
+		if !diagnosticIdentity(rs, q.ns, ref.Name) {
+			return busy
+		}
+		replicasets[ref.Name] = rs
+	}
+	if !lbAppsOwner(pod, "ReplicaSet", rs) {
+		return busy
+	}
+	owner := meta.GetControllerOf(rs)
+	if owner == nil || owner.APIVersion != "apps/v1" || owner.Kind != "Deployment" || owner.UID == "" || !kube.Name(owner.Name) {
+		return busy
+	}
+	dep := deployments[owner.Name]
+	if dep == nil {
+		for i := range q.run.Steps {
+			step := &q.run.Steps[i]
+			if step.Kind != "Deployment" || !step.Submitted || step.Name != owner.Name ||
+				!slices.ContainsFunc(q.objects.deployments[step.ComponentId].Spec.Template.Spec.Volumes, func(v core.Volume) bool {
+					return v.PersistentVolumeClaim != nil && v.PersistentVolumeClaim.ClaimName == claim
+				}) {
+				continue
+			}
+			actual, err := q.readStep(step, true)
+			if err != nil {
+				return err
+			}
+			dep, _ = actual.(*apps.Deployment)
+			if dep == nil {
+				return busy
+			}
+			deployments[owner.Name] = dep
+			break
+		}
+	}
+	if dep == nil || !lbAppsOwner(rs, "Deployment", dep) ||
+		!slices.ContainsFunc(dep.Spec.Template.Spec.Volumes, func(v core.Volume) bool {
+			return v.PersistentVolumeClaim != nil && v.PersistentVolumeClaim.ClaimName == claim
+		}) {
+		return busy
 	}
 	return nil
 }

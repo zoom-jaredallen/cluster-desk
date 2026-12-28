@@ -59,6 +59,7 @@ type stackRequest struct {
 	h                         *http.Client
 	core                      typedcore.CoreV1Interface
 	apps                      typedapps.DeploymentInterface
+	replicaSets               typedapps.ReplicaSetInterface
 	discovery                 typeddiscovery.EndpointSliceInterface
 	clusterKey, prefix, nsUID string
 	before, run               stackRun
@@ -291,6 +292,7 @@ func (q *stackRequest) connect() error {
 		return err
 	}
 	q.apps = a.Deployments(q.ns)
+	q.replicaSets = a.ReplicaSets(q.ns)
 	d, err := q.clients.DiscoveryV1()
 	if err != nil {
 		return err

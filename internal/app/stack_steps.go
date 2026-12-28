@@ -169,9 +169,6 @@ func (q *stackRequest) preview() error {
 		if err := q.references(); err != nil {
 			return err
 		}
-		if err := q.stackQuota(); err != nil {
-			return err
-		}
 	} else {
 		if err := q.verifyRetention(); err != nil {
 			return err
@@ -213,6 +210,9 @@ func (q *stackRequest) preview() error {
 				return err
 			}
 		}
+	}
+	if q.run.Action != "retire" {
+		return q.stackQuota()
 	}
 	return nil
 }
@@ -344,9 +344,13 @@ func (q *stackRequest) matchesStep(step *stackStep, obj meta.Object) error {
 	case *core.PersistentVolumeClaim:
 		want := q.objects.claims[step.ComponentId]
 		if want != nil {
+			class := want.Spec.StorageClassName
+			if admitted := q.run.Bindings["default-class/"+step.Name]; class == nil && admitted != "" {
+				class = &admitted
+			}
 			need, have := want.Spec.Resources.Requests.Storage(), actual.Spec.Resources.Requests.Storage()
 			ok = slices.Equal(actual.Spec.AccessModes, want.Spec.AccessModes) && need.Cmp(*have) == 0 &&
-				(want.Spec.StorageClassName == nil || actual.Spec.StorageClassName != nil && *actual.Spec.StorageClassName == *want.Spec.StorageClassName) &&
+				(class == nil || actual.Spec.StorageClassName != nil && *actual.Spec.StorageClassName == *class) &&
 				(actual.Spec.VolumeMode == nil || *actual.Spec.VolumeMode == core.PersistentVolumeFilesystem) &&
 				actual.Spec.DataSource == nil && actual.Spec.DataSourceRef == nil && actual.Spec.Selector == nil
 		}
@@ -389,6 +393,9 @@ func (q *stackRequest) createStep(step *stackStep, dry bool) (meta.Object, error
 		obj, err = q.core.Services(q.ns).Create(q.ctx, svc, opt)
 	case "PersistentVolumeClaim":
 		claim := q.objects.claims[step.ComponentId].DeepCopy()
+		if admitted := q.run.Bindings["default-class/"+step.Name]; !dry && claim.Spec.StorageClassName == nil && admitted != "" {
+			claim.Spec.StorageClassName = &admitted
+		}
 		mark(claim)
 		obj, err = q.core.PersistentVolumeClaims(q.ns).Create(q.ctx, claim, opt)
 	}
@@ -399,7 +406,24 @@ func (q *stackRequest) createStep(step *stackStep, dry bool) (meta.Object, error
 		len(obj.GetOwnerReferences()) != 0 || externallyManaged(meta.ObjectMeta{Labels: obj.GetLabels(), Annotations: obj.GetAnnotations()}) || k3sManaged(meta.ObjectMeta{Labels: obj.GetLabels(), Annotations: obj.GetAnnotations()}) {
 		return nil, stackConflict()
 	}
-	return obj, q.matchesStep(step, obj)
+	if err := q.matchesStep(step, obj); err != nil {
+		return nil, err
+	}
+	if claim, ok := obj.(*core.PersistentVolumeClaim); dry && ok && q.objects.claims[step.ComponentId].Spec.StorageClassName == nil {
+		if claim.Spec.StorageClassName == nil || *claim.Spec.StorageClassName == "" {
+			return nil, kube.E(422, "No default StorageClass was admitted. Choose a visible class or bind an existing claim.")
+		}
+		class := *claim.Spec.StorageClassName
+		if err := q.storageClass(class); err != nil {
+			return nil, err
+		}
+		key := "default-class/" + step.Name
+		if q.run.Bindings[key] == "" {
+			q.run.Bindings[key] = class
+			q.warnings = append(q.warnings, step.Name+" uses the reviewed default StorageClass "+class+".")
+		}
+	}
+	return obj, nil
 }
 
 func stackWriteVerb(dry bool, verb string) string {
