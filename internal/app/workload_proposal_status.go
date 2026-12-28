@@ -1,10 +1,12 @@
 package app
 
 import (
+	"errors"
 	"strconv"
 	"strings"
 
 	"clusterdesk.local/clusterdesk/api/client"
+	"clusterdesk.local/clusterdesk/internal/gitvm"
 	apps "k8s.io/api/apps/v1"
 	core "k8s.io/api/core/v1"
 	discovery "k8s.io/api/discovery/v1"
@@ -14,18 +16,30 @@ import (
 )
 
 func (q proposalSession) status(id string) (client.WorkloadProposal, error) {
+	out, _, err := q.observeStatus(id)
+	if errors.Is(err, gitvm.ErrWorkloadMissing) {
+		err = proposalGitError(err)
+	}
+	return out, err
+}
+
+func (q proposalSession) observeStatus(id string) (client.WorkloadProposal, gitvm.WorkloadPull, error) {
 	var out client.WorkloadProposal
+	var pull gitvm.WorkloadPull
 	p, err := q.open(id)
 	if err != nil {
-		return out, err
+		return out, pull, err
 	}
 	live, err := q.live(p.Name)
 	if err != nil {
-		return out, err
+		return out, pull, err
 	}
-	pull, err := q.git.WorkloadPull(q.ctx, p.draft())
+	pull, err = q.git.WorkloadPull(q.ctx, p.draft())
 	if err != nil {
-		return out, proposalGitError(err)
+		if !errors.Is(err, gitvm.ErrWorkloadMissing) {
+			err = proposalGitError(err)
+		}
+		return out, pull, err
 	}
 	out = client.WorkloadProposal{Namespace: q.namespace, Name: p.Name, RequestId: id, DraftBranch: p.draft().Branch,
 		Field: p.Field, Container: p.Container, Before: p.Before, After: p.After, CanReverse: new(false)}
@@ -34,21 +48,21 @@ func (q proposalSession) status(id string) (client.WorkloadProposal, error) {
 	live.describe(&out)
 	if p.UID != out.UID || p.Identity != live.identity || p.Owner != live.owner || p.Source != live.source {
 		out.State, out.Reconciliation, out.Reason = "superseded", "unknown", "Deployment or Flux identity changed. Inspect the current owner and source."
-		return out, nil
+		return out, pull, nil
 	}
 	scaleToZero := p.Field == "replicas" && p.After == "0"
 	out.Rollout, out.Endpoints = q.health(live.dep, p.Container, live.image(p.Container), scaleToZero)
 	if pull.State != "merged" {
-		return out, nil
+		return out, pull, nil
 	}
 	if !live.current || !q.git.ContainsWorkloadMerge(q.ctx, live.applied, pull.MergeCommit) {
 		out.Reason = "Waiting for a verified Flux revision containing the merge."
-		return out, nil
+		return out, pull, nil
 	}
 	src, err := q.locate(live, live.applied, p.Container, p.Before)
 	if err != nil || src.Path != p.Path {
 		out.Reconciliation, out.Reason = "unknown", "Cannot confirm the field in the applied source. Inspect Flux and GitHub."
-		return out, nil
+		return out, pull, nil
 	}
 	retained := live.image(p.Container) == p.After
 	if p.Field == "replicas" {
@@ -56,13 +70,13 @@ func (q proposalSession) status(id string) (client.WorkloadProposal, error) {
 		owner, err := horizontalOwner(q.namespace, "Deployment", p.Name, horizontalInventory(q.ctx, q.clients, q.namespace))
 		if err != nil {
 			out.Reconciliation, out.Reason = "unknown", "Cannot verify autoscaler ownership. Check the current policies."
-			return out, nil
+			return out, pull, nil
 		}
 		retained = src.ExplicitReplicas(n) && int(*live.dep.Spec.Replicas) == n && owner == nil
 	}
 	if !retained {
 		out.State, out.Reconciliation, out.Reason = "superseded", "superseded", "The applied revision or current controller no longer retains the proposed field."
-		return out, nil
+		return out, pull, nil
 	}
 	out.Reconciliation = "applied"
 	out.Reason = "Flux applied the change. Check the rollout and Service endpoints."
@@ -79,7 +93,7 @@ func (q proposalSession) status(id string) (client.WorkloadProposal, error) {
 	} else if _, err = src.Image(); err == nil {
 		*out.CanReverse = true
 	}
-	return out, nil
+	return out, pull, nil
 }
 
 // Health is a separate observation from Git delivery. Verify exact controller

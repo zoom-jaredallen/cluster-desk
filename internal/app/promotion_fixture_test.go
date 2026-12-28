@@ -543,8 +543,10 @@ func TestPromotionFluxDeliveryAndRecovery(t *testing.T) {
 	}
 	in.RequestID, in.ReviewID, in.Confirmation = "git-receipt", review.ReviewID, review.Confirmation
 	f.git.losePR = true
+	f.git.reviewDecision = "REVIEW_REQUIRED"
 	out := f.report(http.MethodPost, "production/promotions/apply", in, 200)
-	if out.Phase != "waiting-for-git" || out.ProposalURL == "" || f.git.pulls != 1 || f.writes != 0 || out.CanReverse {
+	if out.Phase != "waiting-for-git" || out.ProposalURL == "" || f.git.pulls != 1 || f.writes != 0 || out.CanReverse ||
+		!slices.Contains(out.Checks, "GitHub approval: review required.") {
 		t.Fatalf("an unmerged draft must remain pending after lost acknowledgement: %+v", out)
 	}
 	f.restart()
@@ -553,9 +555,21 @@ func TestPromotionFluxDeliveryAndRecovery(t *testing.T) {
 	if out.Phase != "waiting-for-git" || out.ProposalURL == "" || f.git.pulls != 1 || f.writes != 0 {
 		t.Fatalf("receipt replay duplicated the pull request or wrote to Kubernetes: %+v", out)
 	}
-	f.git.pr = "MERGED"
+	for _, decision := range []struct{ observed, expected string }{
+		{"CHANGES_REQUESTED", "changes requested"},
+		{"APPROVED", "approved"},
+		{"UNRECOGNIZED_ENUM", "unavailable"},
+	} {
+		f.git.reviewDecision = decision.observed
+		out = f.report(http.MethodGet, "production/promotions/operations/git-receipt", promotionInput{}, 200)
+		if out.Phase != "waiting-for-git" || !slices.Contains(out.Checks, "GitHub approval: "+decision.expected+".") {
+			t.Fatalf("approval and delivery were conflated for %s: %+v", decision.observed, out)
+		}
+	}
+	f.git.pr, f.git.reviewDecision = "MERGED", nil
 	out = f.report(http.MethodGet, "production/promotions/operations/git-receipt", promotionInput{}, 200)
-	if out.Phase != "waiting-for-git" || !slices.Contains(out.Checks, "GitHub pull request: merged.") {
+	if out.Phase != "waiting-for-git" || !slices.Contains(out.Checks, "GitHub pull request: merged.") ||
+		!slices.Contains(out.Checks, "GitHub approval: unavailable.") {
 		t.Fatalf("merge was reported as reconciliation: %+v", out)
 	}
 	f.git.head, f.git.applied, f.git.document = f.git.merge, f.git.merge, f.git.patch

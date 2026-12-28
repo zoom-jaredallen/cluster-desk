@@ -465,7 +465,7 @@ func (q *promotionSession) observe(rec promotionRecord) (out promotionReport, ob
 		return rec.historical(out, "The destination owner changed. Review recovery with the current owner."), observation
 	}
 	if out.Owner == "flux" {
-		result, missing, err := q.gitObservation(step)
+		result, decision, missing, err := q.gitObservation(step)
 		if err != nil {
 			return out, observation
 		}
@@ -474,8 +474,8 @@ func (q *promotionSession) observe(rec promotionRecord) (out promotionReport, ob
 			return out, observation
 		}
 		out.ProposalURL = result.PullUrl
-		out.Checks = append(out.Checks, "GitHub pull request: "+result.Merge+".", "GitHub checks: "+result.Checks+".",
-			"Flux reconciliation: "+result.Reconciliation+".")
+		out.Checks = append(out.Checks, "GitHub pull request: "+result.Merge+".", "GitHub approval: "+decision+".",
+			"GitHub checks: "+result.Checks+".", "Flux reconciliation: "+result.Reconciliation+".")
 		if result.State == "closed" || result.State == "superseded" {
 			observation.Release = result.State == "closed"
 			return rec.historical(out, result.Reason), observation
@@ -543,25 +543,17 @@ func (q *promotionSession) observe(rec promotionRecord) (out promotionReport, ob
 	return out, observation
 }
 
-func (q *promotionSession) gitObservation(step imageUpdateStep) (client.WorkloadProposal, bool, error) {
+func (q *promotionSession) gitObservation(step imageUpdateStep) (client.WorkloadProposal, string, bool, error) {
 	var out client.WorkloadProposal
 	git, err := q.updates.updateProposal()
 	if err != nil {
-		return out, false, err
+		return out, "", false, err
 	}
-	p, err := git.open(step.GitRequest)
-	if err != nil {
-		return out, false, err
-	}
-	_, err = git.git.WorkloadPull(q.ctx, p.draft())
+	out, pull, err := git.observeStatus(step.GitRequest)
 	if errors.Is(err, gitvm.ErrWorkloadMissing) {
-		return out, true, nil
+		return out, "", true, nil
 	}
-	if err != nil {
-		return out, false, err
-	}
-	out, err = git.status(step.GitRequest)
-	return out, false, err
+	return out, pull.ReviewDecision, false, err
 }
 
 func (rec promotionRecord) historical(out promotionReport, live string) promotionReport {

@@ -38,6 +38,7 @@ func TestWorkloadProposalRestricted(t *testing.T) {
 
 type proposalFixture struct {
 	deploymentStatus                                                          object
+	reviewDecision                                                            any
 	pods                                                                      []object
 	commit                                                                    func(branch, file string) string
 	podImage                                                                  string
@@ -202,6 +203,9 @@ func (f *proposalFixture) github(r *http.Request) (*http.Response, error) {
 			t.Fatal("unverified base")
 		}
 	case strings.Contains(q, "WorkloadPull"):
+		if f.reviewDecision != nil && !strings.Contains(q, "reviewDecision") {
+			t.Error("pull request query omitted the observable review decision")
+		}
 		commit := object{"oid": f.ref, "changedFilesIfAvailable": 1, "parents": object{"nodes": []object{{"oid": f.base}}}}
 		if f.collision {
 			commit["changedFilesIfAvailable"] = 2
@@ -211,7 +215,7 @@ func (f *proposalFixture) github(r *http.Request) (*http.Response, error) {
 		}
 		pulls := []object{}
 		if f.pr != "" && v.Branch == f.branch {
-			pulls = append(pulls, object{"number": 9, "baseRefName": "main", "headRefName": f.branch, "headRefOid": f.tip, "headRepository": object{"id": "repo"}, "state": f.pr, "mergeCommit": object{"oid": f.merge}, "commits": object{"nodes": []object{{"commit": commit}}}})
+			pulls = append(pulls, object{"number": 9, "baseRefName": "main", "headRefName": f.branch, "headRefOid": f.tip, "headRepository": object{"id": "repo"}, "state": f.pr, "reviewDecision": f.reviewDecision, "mergeCommit": object{"oid": f.merge}, "commits": object{"nodes": []object{{"commit": commit}}}})
 		}
 		repo["pullRequests"] = object{"nodes": pulls}
 	case strings.Contains(q, "WorkloadChecks"):

@@ -22,7 +22,7 @@ type WorkloadDraft struct {
 }
 
 type WorkloadPull struct {
-	URL, State, MergeCommit, Checks string
+	URL, State, MergeCommit, Checks, ReviewDecision string
 }
 
 type workloadCommit struct {
@@ -40,6 +40,7 @@ type workloadRepository struct {
 		Nodes []struct {
 			Number                                      int
 			BaseRefName, HeadRefName, HeadRefOid, State string
+			ReviewDecision                              string
 			HeadRepository                              struct{ ID string }
 			MergeCommit                                 struct{ OID string }
 			Commits                                     struct {
@@ -58,7 +59,7 @@ const workloadPullQuery = `query WorkloadPull($o:String!,$n:String!,$base:String
 		base:ref(qualifiedName:$base){target{oid}}
 		draft:ref(qualifiedName:$draft){target{oid ... on Commit{...Proof}}}
 		pullRequests(first:2,headRefName:$branch){
-			nodes{number baseRefName headRefName headRefOid headRepository{id} state mergeCommit{oid}
+			nodes{number baseRefName headRefName headRefOid headRepository{id} state reviewDecision mergeCommit{oid}
 				commits(last:1){nodes{commit{oid ...Proof}}}}}
 	}}
 	fragment Proof on Commit {changedFilesIfAvailable parents(first:2){nodes{oid}}}`
@@ -137,6 +138,16 @@ func (g Git) workloadPull(ctx context.Context, d WorkloadDraft, repo *workloadRe
 	}
 	out.URL = "https://github.com/" + g.Repo + "/pull/" + strconv.Itoa(p.Number)
 	out.State = strings.ToLower(p.State)
+	switch p.ReviewDecision {
+	case "APPROVED":
+		out.ReviewDecision = "approved"
+	case "CHANGES_REQUESTED":
+		out.ReviewDecision = "changes requested"
+	case "REVIEW_REQUIRED":
+		out.ReviewDecision = "review required"
+	default:
+		out.ReviewDecision = "unavailable"
+	}
 	if p.State == "MERGED" && oid.MatchString(p.MergeCommit.OID) {
 		out.MergeCommit = p.MergeCommit.OID
 	}
