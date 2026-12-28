@@ -1,0 +1,128 @@
+.resource-advice {
+  display: grid;
+  gap: var(--deployment-gap, 16px);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.resource-advice-tools {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.resource-advice-tools select {
+  width: auto;
+  min-height: 42px;
+}
+
+.resource-advice h3 {
+  margin: 0 0 8px;
+}
+
+.resource-advice-container + .resource-advice-container,
+.resource-advice-claim + .resource-advice-claim {
+  margin-block-start: 16px;
+  padding-block-start: 16px;
+  border-block-start: 1px solid var(--line);
+}
+
+.resource-advice-container table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-block-end: 8px;
+}
+
+.resource-advice-container th,
+.resource-advice-container td {
+  padding: 8px;
+  text-align: start;
+  vertical-align: top;
+  border-block-end: 1px solid var(--line);
+}
+
+.resource-advice-container thead,
+.resource-advice small,
+.resource-advice-claim {
+  color: var(--muted);
+}
+
+.resource-advice small {
+  display: block;
+  margin-top: 4px;
+}
+
+.resource-advice-choice {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+}
+
+.resource-advice-choice input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+}
+
+.resource-advice .resource-advice-notes {
+  margin: 8px 0;
+  padding-inline-start: 20px;
+  line-height: 1.5;
+}
+
+.resource-advice-claim,
+.resource-advice-diff > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 8px;
+  align-items: start;
+}
+
+.resource-advice-diff {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+}
+
+.resource-advice-diff dd {
+  margin: 0;
+  font-weight: 600;
+}
+
+.resource-advice .work-buttons {
+  flex-wrap: wrap;
+  margin-top: 12px;
+}
+
+@media (max-width: 640px) {
+  .resource-advice-container thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+    overflow: hidden;
+  }
+
+  .resource-advice-container :is(table, tbody, tr) {
+    display: block;
+  }
+
+  .resource-advice-container tr {
+    padding-block: 8px;
+    border-block-end: 1px solid var(--line);
+  }
+
+  .resource-advice-container :is(th, td) {
+    display: block;
+    padding: 5px 0;
+    border: 0;
+  }
+
+  .resource-advice-container td::before {
+    display: block;
+    color: var(--muted);
+    content: attr(data-label);
+  }
+}
