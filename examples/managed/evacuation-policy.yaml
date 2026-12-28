@@ -1,0 +1,59 @@
+# Optional replacement for the node policy and binding in operations-policy.yaml.
+# Keep the independent limit policy. Adapt the service account before installation.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: cluster-desk-node-scheduling
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: [UPDATE]
+        resources: [nodes]
+  matchConditions:
+    - name: desk
+      expression: "request.userInfo.username == 'system:serviceaccount:cluster-desk:cluster-desk'"
+  variables:
+    - name: marker
+      expression: "'clusterdesk.local/evacuation-run'"
+    - name: before
+      expression: "oldObject.metadata.?annotations.orValue({})"
+    - name: after
+      expression: "object.metadata.?annotations.orValue({})"
+  validations:
+    - expression: >-
+        object.spec.?unschedulable.orValue(false) != oldObject.spec.?unschedulable.orValue(false) &&
+        object.spec.?podCIDR == oldObject.spec.?podCIDR &&
+        object.spec.?podCIDRs == oldObject.spec.?podCIDRs &&
+        object.spec.?providerID == oldObject.spec.?providerID &&
+        object.spec.?taints == oldObject.spec.?taints &&
+        object.spec.?configSource == oldObject.spec.?configSource &&
+        object.spec.?externalID == oldObject.spec.?externalID &&
+        object.metadata.?labels == oldObject.metadata.?labels &&
+        variables.before.all(k, k == variables.marker ||
+          (k in variables.after && variables.after[k] == variables.before[k])) &&
+        variables.after.all(k, k == variables.marker || k in variables.before) &&
+        ((!(variables.marker in variables.before) && !(variables.marker in variables.after)) ||
+          (object.spec.?unschedulable.orValue(false)
+            ? !(variables.marker in variables.before) && variables.marker in variables.after &&
+              variables.after[variables.marker].matches('^[0-9a-f]{32}$')
+            : !(variables.marker in variables.after) && variables.marker in variables.before &&
+              variables.before[variables.marker].matches('^[0-9a-f]{32}$'))) &&
+        object.metadata.?ownerReferences == oldObject.metadata.?ownerReferences &&
+        object.metadata.?finalizers == oldObject.metadata.?finalizers &&
+        [oldObject.metadata].all(m, !has(m.deletionTimestamp) && size(m.?ownerReferences.orValue([])) == 0 &&
+        [m.?labels.orValue({}), m.?annotations.orValue({})].all(tags,
+          tags.all(k, k != 'clusterdesk.local/protected' && !k.contains('fluxcd.io/') &&
+            !k.contains('argocd') && !k.contains('helm.sh/') &&
+            (k != 'app.kubernetes.io/managed-by' || tags[k] == 'clusterdesk'))))
+      message: Cluster Desk may only toggle scheduling and its evacuation marker on an independent node.
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: cluster-desk-node-scheduling
+spec:
+  policyName: cluster-desk-node-scheduling
+  validationActions: [Deny]

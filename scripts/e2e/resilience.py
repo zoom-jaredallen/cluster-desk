@@ -256,6 +256,51 @@ def confirm_admission(lab, worker):
     )
 
 
+def check_node_policy(lab, node):
+    # Match only our private control-plane client. The original example scopes
+    # validation to a managed console service account.
+    username = lab.k("auth", "whoami", "-ojsonpath={.status.userInfo.username}")
+    require(username == "system:admin", "Unknown disposable API identity")
+    policy = (
+        Path(__file__).resolve().parents[2] / "examples/managed/evacuation-policy.yaml"
+    )
+    document = policy.read_text().replace(
+        "system:serviceaccount:cluster-desk:cluster-desk", username
+    )
+    docker("exec", "-i", lab.server, "kubectl", "create", "-f", "-", body=document)
+    marker = "clusterdesk.local/evacuation-run"
+
+    def probe(annotations):
+        patch = {
+            "metadata": {"annotations": annotations},
+            "spec": {"unschedulable": True},
+        }
+        return docker(
+            "exec",
+            lab.server,
+            "kubectl",
+            "patch",
+            "node",
+            node,
+            "--dry-run=server",
+            "--type=merge",
+            "-p",
+            json.dumps(patch),
+            check=False,
+        )
+
+    until(
+        "F14-A node policy active",
+        lambda: "its evacuation marker" in probe({marker: "invalid"}).stderr,
+        25,
+    )
+    require(probe({marker: "a" * 32}).returncode == 0, "Reviewed marker refused")
+    require(
+        "its evacuation marker" in probe({marker: "a" * 32, "unrelated": "no"}).stderr,
+        "Unrelated annotation accepted",
+    )
+
+
 def evacuate(lab):
     source = lab.worker("source")
     labels = {"app": "fieldnotes"}
@@ -355,6 +400,7 @@ def evacuate(lab):
             return None
         return item
 
+    check_node_policy(lab, source)
     chosen = until("F14-A placement available", plan, 25)
     require(
         all(p.get("destination") == dest for g in chosen["groups"] for p in g["pods"]),
