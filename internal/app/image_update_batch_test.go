@@ -417,6 +417,16 @@ func TestImageCandidatePlatform(t *testing.T) {
 		if len(out.Items) != 2 || out.Items[0].RetryAt == "" || out.Items[0].State == "current" {
 			t.Fatalf("%+v", out)
 		}
+		f.registryCode = http.StatusForbidden
+		out = f.call("POST", "/check", in, 200)
+		if len(out.Items) != 2 || f.writes != 0 {
+			t.Fatal("registry denial changed the selection or wrote a workload")
+		}
+		for _, item := range out.Items {
+			if item.State == "current" || item.State == "available" || item.RetryAt != "" || item.Reason == "" {
+				t.Fatalf("registry denial reused candidate or rate-limit evidence: %+v", item)
+			}
+		}
 	})
 }
 

@@ -2,6 +2,8 @@ package app
 
 import (
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -23,8 +25,12 @@ func TestComposeBoundary(t *testing.T) {
 		})
 	}
 	t.Run("M7-F17-A/offline", func(t *testing.T) {
+		include := filepath.Join(t.TempDir(), "private.yaml")
+		if err := os.WriteFile(include, []byte("services: {private-sentinel: {image: hidden:1}}"), 0600); err != nil {
+			t.Fatal(err)
+		}
 		d, findings, err := parseStack([]byte(`name: fieldnotes
-include: /private/file
+include: ` + include + `
 services:
   web:
     image: web:2.3.4
@@ -44,7 +50,7 @@ services:
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, forbidden := range []string{"private-environment", "STACK_SENTINEL", "/private/file", "./data"} {
+		for _, forbidden := range []string{"private-environment", "STACK_SENTINEL", include, "private-sentinel", "hidden:1", "./data"} {
 			if strings.Contains(string(b), forbidden) {
 				t.Fatalf("import disclosed input content: %q", forbidden)
 			}
