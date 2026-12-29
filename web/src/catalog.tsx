@@ -1,7 +1,7 @@
 import { hostReading, HostUsage } from "./host-usage";
 import { ViewerTable } from "./viewer-table";
 import { guestURL } from "./vm-route";
-import { useContext, useState } from "react";
+import { useContext, useLayoutEffect, useRef, useState } from "react";
 import { ToolButton } from "./vm-tool-button";
 import { InventoryFavourites } from "./inventory-favourites";
 import { resourceURL } from "./resource-route";
@@ -434,6 +434,14 @@ function InventoryTable({
     : undefined;
   const selection = fleet?.selection ?? [],
     setSelection = fleet?.setSelection ?? (() => {});
+  const pageCheckbox = useRef<HTMLInputElement | null>(null);
+  const focusAfterRemoval = useRef(false);
+  useLayoutEffect(() => {
+    if (focusAfterRemoval.current && !selection.length) {
+      focusAfterRemoval.current = false;
+      pageCheckbox.current?.focus();
+    }
+  }, [selection]);
   const selectable = shown.flatMap((e) =>
     e.type === "vms" && e.item.uid ? [e.item] : [],
   );
@@ -465,7 +473,10 @@ function InventoryTable({
             fleet && selection.length > 0 ? (
               <VMToolbar
                 pageSelection={selectable}
-                remove={(vm) => toggle([vm], false)}
+                remove={(vm) => {
+                  focusAfterRemoval.current = selection.length === 1;
+                  toggle([vm], false);
+                }}
                 favourite={
                   favourites
                     ? () =>
@@ -589,6 +600,7 @@ function InventoryTable({
                       aria-label="Select VMs on this page"
                       checked={all}
                       ref={(node) => {
+                        pageCheckbox.current = node;
                         if (node)
                           node.indeterminate = !all && selectable.some(picked);
                       }}

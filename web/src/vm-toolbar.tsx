@@ -79,6 +79,7 @@ const powerIcons = {
 export function VMToolbar(props: Props) {
   const [labels, setLabels] = useState(initialLabels);
   const [showSelected, show] = useState(false);
+  const deselect = useRef<(HTMLButtonElement | null)[]>([]);
   const [review, setReview] = useState<
     | Power
     | "more"
@@ -368,8 +369,10 @@ export function VMToolbar(props: Props) {
                       : "Outside this page"}
                 </small>
                 <button
+                  ref={(node) => { deselect.current[i] = node; }}
                   aria-label={"Deselect " + vm.namespace + "/" + vm.name}
                   onClick={() => {
+                    (deselect.current[i + 1] ?? deselect.current[i - 1])?.focus();
                     props.remove?.(vm);
                     if (chosen.length === 1) show(false);
                   }}
@@ -482,6 +485,7 @@ type Row = {
   reason?: string;
   outcome?: string;
   pending?: boolean;
+  skipped?: boolean;
 };
 function BulkReview({
   selection: initialSelection,
@@ -629,7 +633,8 @@ function BulkReview({
         : "")
     );
   }
-  const decisions = selection.map((vm) => ({
+  const [submitted, setSubmitted] = useState<{ vm: VM; skip: string }[]>();
+  const decisions = submitted ?? selection.map((vm) => ({
     vm,
     skip: reason(
       vm,
@@ -639,13 +644,15 @@ function BulkReview({
     ),
   }));
   const count = decisions.filter((x) => !x.skip).length;
+  const skipped = selection.filter((vm) => rows[vm.uid]?.skipped).length;
   const ready = selection.every((vm) => !!rows[vm.uid]);
   async function submit() {
+    setSubmitted(decisions);
     setPhase("sending");
     if (tasks.batch) {
       const eligible = decisions.filter(({ vm, skip }) => {
         const why = skip || reason(vm, current(vm), visible.current);
-        if (why) update(vm, { outcome: "Skipped · " + why });
+        if (why) update(vm, { skipped: true, outcome: "Skipped · " + why });
         return !why;
       });
       if (eligible.length)
@@ -682,7 +689,7 @@ function BulkReview({
         why = skip || reason(vm, live, visible.current);
       if (why || !live) {
         tasks.set(id, "Skipped", why);
-        update(vm, { outcome: "Skipped · " + why });
+        update(vm, { skipped: true, outcome: "Skipped · " + why });
         continue;
       }
       update(vm, { pending: true });
@@ -756,9 +763,11 @@ function BulkReview({
         </label>
       )}
       <strong>
-        {ready
-          ? count + " eligible · " + (selection.length - count) + " skipped"
-          : "Checking permissions and guest identities…"}
+        {phase === "done"
+          ? (selection.length - skipped) + " requested · " + skipped + " skipped"
+          : ready
+            ? count + " eligible · " + (selection.length - count) + " skipped"
+            : "Checking permissions and guest identities…"}
       </strong>
       <p className="hint">
         Each request runs independently. Follow observed results in Recent
