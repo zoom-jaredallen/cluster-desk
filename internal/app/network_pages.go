@@ -73,7 +73,7 @@ func walkCursors(ctx context.Context, size, pages int, read func(meta.ListOption
 // check. An empty namespace is intentional for cluster-wide reads.
 func scopedPages[T any, P interface {
 	*T
-	meta.Object
+	GetNamespace() string
 }](ctx context.Context, ns string, read func(meta.ListOptions) ([]T, string, error), visit func(*T)) error {
 	err := walkPages(ctx, pageBudget{size: 100, pages: 64, rows: 5000}, read, func(rows []T) error {
 		if rows == nil {

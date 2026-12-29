@@ -59,6 +59,25 @@ func (s *Server) lbInventory(ctx context.Context, h *http.Client, ns string) (*l
 	return s.guestInventory(ctx, h, ns, s.targetPods(ctx, h, ns))
 }
 
+// Target selection never needs a Pod spec, managed fields or annotations.
+// Check scope on every row, including terminal Pods, before filtering.
+type targetPod struct {
+	m.TypeMeta
+	Metadata struct {
+		Namespace         string             `json:"namespace"`
+		Name              string             `json:"name"`
+		UID               types.UID          `json:"uid"`
+		Labels            map[string]string  `json:"labels"`
+		DeletionTimestamp *m.Time            `json:"deletionTimestamp"`
+		OwnerReferences   []m.OwnerReference `json:"ownerReferences"`
+	} `json:"metadata"`
+	Status struct {
+		Phase v1.PodPhase `json:"phase"`
+	} `json:"status"`
+}
+
+func (p *targetPod) GetNamespace() string { return p.Metadata.Namespace }
+
 // Reuse only within one target review. Writes create their own observation
 // under the current caller's permissions, even after a successful preview.
 type podObservation func() ([]m.ObjectMeta, error)
@@ -69,16 +88,29 @@ func (s *Server) targetPods(ctx context.Context, h *http.Client, ns string) podO
 		if err != nil {
 			return nil, err
 		}
+		reader := corePageReader[targetPod]{api: api, namespace: ns, resource: "pods"}
 		var pods []m.ObjectMeta
-		err = scopedPages(ctx, ns, func(opts m.ListOptions) ([]v1.Pod, string, error) {
-			list, err := api.Pods(ns).List(ctx, opts)
+		err = scopedPages(ctx, ns, func(opts m.ListOptions) ([]targetPod, string, error) {
+			list, err := reader.read(ctx, opts)
 			if err != nil {
 				return nil, "", err
 			}
+			if !coreInventoryType(list.TypeMeta, "PodList") {
+				return nil, "", errBadPage
+			}
+			for i := range list.Items {
+				if !coreInventoryType(list.Items[i].TypeMeta, "Pod") {
+					return nil, "", errBadPage
+				}
+			}
 			return list.Items, list.Continue, nil
-		}, func(p *v1.Pod) {
+		}, func(p *targetPod) {
 			if p.Status.Phase != v1.PodSucceeded && p.Status.Phase != v1.PodFailed {
-				pods = append(pods, m.ObjectMeta{Name: p.Name, Namespace: p.Namespace, UID: p.UID, Labels: p.Labels, DeletionTimestamp: p.DeletionTimestamp, OwnerReferences: p.OwnerReferences})
+				meta := p.Metadata
+				pods = append(pods, m.ObjectMeta{
+					Name: meta.Name, Namespace: meta.Namespace, UID: meta.UID,
+					Labels: meta.Labels, DeletionTimestamp: meta.DeletionTimestamp, OwnerReferences: meta.OwnerReferences,
+				})
 			}
 		})
 		if err != nil {

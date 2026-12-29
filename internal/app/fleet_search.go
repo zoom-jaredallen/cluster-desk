@@ -200,6 +200,24 @@ func fleetNamespaceUIDs(ctx context.Context, api coreclient.CoreV1Interface, nam
 	return result, false, nil
 }
 
+// Only search results use this projection. Promotion reads the full object
+// separately. Omitted replicas default to one while an explicit zero is valid.
+type fleetDeployment struct {
+	meta.ObjectMeta `json:"metadata"`
+	Spec            struct {
+		Replicas *int32 `json:"replicas"`
+		Template struct {
+			Spec struct {
+				Containers []struct {
+					Name  string `json:"name"`
+					Image string `json:"image"`
+				} `json:"containers"`
+			} `json:"spec"`
+		} `json:"template"`
+	} `json:"spec"`
+	Status apps.DeploymentStatus `json:"status"`
+}
+
 type fleetDeploymentProjection struct {
 	applications []fleetApplication
 	next, stamp  string
@@ -208,7 +226,7 @@ type fleetDeploymentProjection struct {
 
 func fleetDeploymentRows(ctx context.Context, clients *kube.Clients, namespace string, uids map[string]string, q string, pos fleetSearchPosition) (fleetDeploymentProjection, error) {
 	var out fleetDeploymentProjection
-	var list apps.DeploymentList
+	var list inventoryList[fleetDeployment]
 	if err := clients.ListPage(ctx, fleetDeployments, namespace, pos.Cursor, fleetDeploymentPage, &list); err != nil {
 		return out, err
 	}

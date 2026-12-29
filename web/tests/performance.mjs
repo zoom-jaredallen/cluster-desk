@@ -6,6 +6,39 @@ import { join } from "node:path";
 export function performanceTests(test, fixture, base, directory) {
   if (process.env.DESK_TABLE_PROFILE === "1") tableProfile(test, fixture, base);
   const captures = process.env.DESK_PERF_CAPTURES;
+  for (const [width, colorScheme] of [[1440, "light"], [390, "dark"]]) {
+    test("resource checks only mount detailed rows while open at " + width, async (t) => {
+      const { page, nodes } = await fixture(t);
+      await page.setViewportSize({ width, height: 900 });
+      await page.emulateMedia({ colorScheme });
+      for (let i = 1; i <= 100; i++)
+        nodes.push({ ...nodes[0], name: "busy-" + i, cpuUsedCores: 4 });
+      await page.goto(base());
+      const panel = page.locator("details.resource-watch");
+      const summary = panel.locator("summary");
+      const rows = panel.locator(".watch-row");
+      await summary.getByText(/101 nodes to review/).waitFor();
+      assert.equal(await rows.count(), 0);
+      assert.equal(await page.locator(".dashboard-alerts button").count(), 3);
+      await summary.press("Enter");
+      await rows.getByText("busy-100", { exact: true }).waitFor();
+      assert.equal(await rows.count(), 101);
+      const threshold = panel.getByRole("combobox");
+      await threshold.selectOption("90");
+      await summary.press("Space");
+      await rows.first().waitFor({ state: "detached" });
+      if (width === 1440) {
+        nodes.pop();
+        await page.getByRole("button", { name: "Refresh", exact: true }).click();
+        await summary.getByText(/100 nodes to review/).waitFor();
+        assert.equal(await rows.count(), 0);
+      }
+      await summary.press("Enter");
+      await rows.last().waitFor();
+      assert.equal(await rows.count(), nodes.length);
+      assert.equal(await threshold.inputValue(), "90");
+    });
+  }
   test("standalone console never preloads the main application", async () => {
     const html = await readFile(join(directory, "console.html"), "utf8");
     assert.doesNotMatch(html, /\/assets\/(app|shell|workspace-bindings)-/);
@@ -454,6 +487,9 @@ function tableProfile(test, fixture, base) {
         await hosts.locator("tbody .resource-name").first().innerText(),
         last,
       );
+      await cdp.send("HeapProfiler.collectGarbage");
+      const { usedSize } = await cdp.send("Runtime.getHeapUsage");
+      t.diagnostic(`elements=${await page.locator("*").count()} heapBytes=${usedSize}`);
       const samples = [];
       for (let i = 0; i < 22; i++) {
         await search.evaluate((el) => {

@@ -16,6 +16,7 @@ export function Monitoring({
   disks: () => void;
 }) {
   const [threshold, setThreshold] = useState(85);
+  const [expanded, setExpanded] = useState(false);
   const nodes = snapshot.nodes
     .map((node) => {
       const signals: string[] = [];
@@ -64,7 +65,10 @@ export function Monitoring({
           )}
         </section>
       )}
-      <details className="panel resource-watch">
+      <details
+        className="panel resource-watch"
+        onToggle={(event) => setExpanded(event.currentTarget.open)}
+      >
         <summary>
           Resource checks{" "}
           <span>
@@ -91,17 +95,18 @@ export function Monitoring({
             separately from high usage. Disk checks follow the selected
             namespace.
           </p>
-          {nodes.map(({ node, signals }) => (
-            <button
-              key={node.name}
-              className="watch-row"
-              onClick={() => open(node)}
-            >
-              <strong>{node.name}</strong>
-              <span>{signals.join(" · ")}</span>
-            </button>
-          ))}
-          {failed.length > 0 && (
+          {expanded &&
+            nodes.map(({ node, signals }) => (
+              <button
+                key={node.name}
+                className="watch-row"
+                onClick={() => open(node)}
+              >
+                <strong>{node.name}</strong>
+                <span>{signals.join(" · ")}</span>
+              </button>
+            ))}
+          {expanded && failed.length > 0 && (
             <button className="watch-row" onClick={disks}>
               Review failed disks{" "}
               <span>

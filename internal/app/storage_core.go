@@ -6,7 +6,6 @@ import (
 	"net/http"
 	"slices"
 	"sort"
-	"strconv"
 	"strings"
 
 	"clusterdesk.local/clusterdesk/api/client"
@@ -18,7 +17,6 @@ import (
 	"k8s.io/apimachinery/pkg/util/validation"
 	coreclient "k8s.io/client-go/kubernetes/typed/core/v1"
 	storageclient "k8s.io/client-go/kubernetes/typed/storage/v1"
-	strict "sigs.k8s.io/json"
 )
 
 const (
@@ -134,23 +132,13 @@ func storagePages[Item any, T any](
 	ctx context.Context, a storageAPI, ns, res, kind string,
 	project func(*Item) T, valid func(*Item) bool,
 ) ([]T, error) {
+	reader := corePageReader[Item]{api: a.core, namespace: ns, resource: res}
 	return storageList(meta.ListOptions{}, func(opts meta.ListOptions) ([]T, string, error) {
-		req := a.core.RESTClient().Get().NamespaceIfScoped(ns, ns != "").
-			Resource(res).Param("limit", strconv.FormatInt(opts.Limit, 10))
-		if opts.Continue != "" {
-			req.Param("continue", opts.Continue)
-		}
-		raw, err := req.DoRaw(ctx)
-		if err != nil {
+		v, err := reader.read(ctx, opts)
+		if err != nil && err != errBadPage {
 			return nil, "", err
 		}
-		var v struct {
-			meta.TypeMeta
-			meta.ListMeta `json:"metadata"`
-			Items         []Item `json:"items"`
-		}
-		invalid, err := strict.UnmarshalStrict(raw, &v, strict.DisallowDuplicateFields)
-		if err != nil || len(invalid) != 0 || v.Kind != kind+"List" || v.APIVersion != "v1" || v.Items == nil || len(v.Items) > storageListLimit {
+		if err != nil || v.Kind != kind+"List" || v.APIVersion != "v1" {
 			return nil, "", kube.E(http.StatusBadGateway, "Incomplete storage inventory.")
 		}
 		page := make([]T, len(v.Items))
@@ -165,15 +153,10 @@ func storagePages[Item any, T any](
 	})
 }
 
-// Kubernetes list items can omit type metadata. Reject contradictory values.
-func storageItemType(m meta.TypeMeta, kind string) bool {
-	return (m.Kind == "" || m.Kind == kind) && (m.APIVersion == "" || m.APIVersion == "v1")
-}
-
 func collectClaims[T any](ctx context.Context, a storageAPI, ns string, project func(*core.PersistentVolumeClaim) T) ([]T, error) {
 	const kind = "PersistentVolumeClaim"
 	return storagePages(ctx, a, ns, "persistentvolumeclaims", kind, project, func(c *core.PersistentVolumeClaim) bool {
-		return storageItemType(c.TypeMeta, kind) && kube.Label(c.Namespace) &&
+		return coreInventoryType(c.TypeMeta, kind) && kube.Label(c.Namespace) &&
 			(ns == "" || ns == c.Namespace) && storageIdentity(c, c.Namespace, "")
 	})
 }
@@ -181,7 +164,7 @@ func collectClaims[T any](ctx context.Context, a storageAPI, ns string, project 
 func collectVolumes[T any](ctx context.Context, a storageAPI, project func(*core.PersistentVolume) T) ([]T, error) {
 	const kind = "PersistentVolume"
 	return storagePages(ctx, a, "", "persistentvolumes", kind, project, func(v *core.PersistentVolume) bool {
-		return storageItemType(v.TypeMeta, kind) && storageIdentity(v, "", "")
+		return coreInventoryType(v.TypeMeta, kind) && storageIdentity(v, "", "")
 	})
 }
 
