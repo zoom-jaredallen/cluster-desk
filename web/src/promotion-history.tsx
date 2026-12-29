@@ -5,7 +5,7 @@ import { Pair, Status } from "./components";
 import { requestJSON } from "./json-request";
 import { preferenceKey } from "./preference-key";
 
-type ReceiptReference = { id: string; namespace: string; installation: string; uid: string };
+type ReceiptReference = { id: string; namespace: string; installation: string; uid: string; container?: string };
 export type PromotionEvidence = Omit<PromotionReport, "source"> & {
   source?: Omit<NonNullable<PromotionReport["source"]>, "proof">;
 };
@@ -27,7 +27,8 @@ export function usePromotionLedger(sessionKey?: string) {
         typeof entry?.id === "string" && validId(entry.id) &&
         typeof entry?.namespace === "string" && validNamespace(entry.namespace) &&
         typeof entry?.installation === "string" &&
-        typeof entry?.uid === "string"
+        typeof entry?.uid === "string" &&
+        (entry.container === undefined || typeof entry.container === "string")
       ) : [];
     } catch {
       return [];
@@ -138,56 +139,60 @@ export function ReceiptReferences({
 }
 
 export function PromotionHistory({
-  localId, namespace, ledger, reopen,
+  localId, namespace, revision, ledger, reopen,
 }: {
   localId: string;
   namespace: string;
+  revision: number;
   ledger: PromotionLedger;
   reopen: (record: PromotionEvidence) => void;
 }) {
   const [id, setId] = useState("");
   const [ns, setNamespace] = useState(namespace);
   const [entry, setEntry] = useState<ReceiptReference>();
-  const [record, setRecord] = useState<PromotionEvidence>();
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-  const controller = useRef<AbortController>(null);
+  const [response, setResponse] = useState<{
+    entry: ReceiptReference; revision: number; record?: PromotionEvidence; error?: string;
+  }>();
   const heading = useRef<HTMLHeadingElement>(null);
+  const focusRevision = useRef<number | undefined>(undefined);
   const canLookup = !!localId && validNamespace(ns.trim()) && validId(id.trim());
+  const active = entry && entry.installation === localId;
+  const current = active && response?.entry === entry && response.revision === revision ? response : undefined;
+  const record = current?.record;
+  const error = current?.error;
+  const busy = active && !current;
 
-  useEffect(() => () => controller.current?.abort(), []);
   useEffect(() => {
-    if (record) heading.current?.focus();
-  }, [record]);
-
-  function change() {
-    controller.current?.abort();
-    setEntry(undefined);
-    setRecord(undefined);
-    setError("");
-    setBusy(false);
-  }
-
-  async function open(reference: ReceiptReference) {
-    controller.current?.abort();
-    const next = new AbortController();
-    controller.current = next;
-    setEntry(reference);
-    setRecord(undefined);
-    setError("");
-    setBusy(true);
-    try {
-      const result = await lookupPromotion(reference.installation, reference.namespace, reference.id, next.signal);
-      if (reference.uid && result.uid !== reference.uid)
-        throw new Error("The receipt does not match the original Deployment UID.");
-      next.signal.throwIfAborted();
-      setRecord(result);
-    } catch (cause) {
-      if (!next.signal.aborted)
-        setError(cause instanceof Error ? cause.message : "Receipt unavailable.");
-    } finally {
-      if (!next.signal.aborted) setBusy(false);
+    if (!entry || entry.installation !== localId) return;
+    const controller = new AbortController();
+    async function read(reference: ReceiptReference) {
+      try {
+        const value = await lookupPromotion(reference.installation, reference.namespace, reference.id, controller.signal);
+        if (reference.uid && value.uid !== reference.uid)
+          throw new Error("The receipt does not match the original Deployment UID.");
+        if (reference.container && value.container !== reference.container)
+          throw new Error("The receipt does not match the original container.");
+        controller.signal.throwIfAborted();
+        setResponse({ entry: reference, revision, record: value });
+      } catch (cause) {
+        if (!controller.signal.aborted)
+          setResponse({ entry: reference, revision, error: cause instanceof Error ? cause.message : "Receipt unavailable." });
+      }
     }
+    void read(entry);
+    return () => controller.abort();
+  }, [entry, localId, revision]);
+
+  useEffect(() => {
+    if (record && focusRevision.current === revision) {
+      focusRevision.current = undefined;
+      heading.current?.focus();
+    }
+  }, [record, revision]);
+
+  function open(reference: ReceiptReference) {
+    focusRevision.current = revision;
+    setEntry({ ...reference });
   }
 
   return <div className="fleet-split">
@@ -197,18 +202,18 @@ export function PromotionHistory({
       <form className="fleet-search-form" onSubmit={event => {
         event.preventDefault();
         if (canLookup)
-          void open({ id: id.trim(), namespace: ns.trim(), installation: localId, uid: "" });
+          open({ id: id.trim(), namespace: ns.trim(), installation: localId, uid: "" });
       }}>
         <label className="fleet-field"><span>Request ID</span>
-          <input value={id} maxLength={128} onChange={event => { change(); setId(event.target.value); }} />
+          <input value={id} maxLength={128} onChange={event => { setEntry(undefined); setId(event.target.value); }} />
         </label>
         <label className="fleet-field"><span>Namespace</span>
-          <input value={ns} maxLength={63} onChange={event => { change(); setNamespace(event.target.value); }} />
+          <input value={ns} maxLength={63} onChange={event => { setEntry(undefined); setNamespace(event.target.value); }} />
         </label>
         <button type="submit" disabled={!canLookup || busy}>Look up receipt</button>
       </form>
       <ReceiptReferences entries={ledger.entries.filter(item => item.installation === localId)}
-        open={item => { setId(item.id); setNamespace(item.namespace); void open(item); }} />
+        open={item => { setId(item.id); setNamespace(item.namespace); open(item); }} />
     </section>
     <section className="panel fleet-panel">
       <h2 tabIndex={-1} ref={heading}>Promotion receipt</h2>
@@ -219,8 +224,8 @@ export function PromotionHistory({
         <Status value={phaseLabel(record.phase)} />
         <ReceiptDetails value={record} />
       </>}
-      {entry && !busy && <div className="fleet-line">
-        <button type="button" onClick={() => void open(entry)}>Refresh receipt</button>
+      {entry && active && !busy && <div className="fleet-line">
+        <button type="button" onClick={() => open(entry)}>Refresh receipt</button>
         {record?.canReverse && <button className="primary" type="button" onClick={() => reopen(record)}>Open restore workspace</button>}
         {record && <a href={"#/workloads?" + new URLSearchParams({
           namespace: record.namespace, item: record.name, target: record.namespace,

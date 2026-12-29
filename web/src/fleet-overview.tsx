@@ -1,5 +1,5 @@
 import { ArchiveRestore, Boxes, Clock3, GitCompareArrows, History, Network, RefreshCw, Search, Server, TriangleAlert } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { FleetSite } from "./api/generated";
 import { Badge, Meter, Pair, Status } from "./components";
 import ClusterSwitcher from "./cluster-switcher";
@@ -48,6 +48,8 @@ export default function FleetWorkspace({
   const [recovery, setRecovery] = useState<PromotionEvidence>();
   const [focusChoice, setFocusChoice] = useState(false);
   const detail = useRef<HTMLHeadingElement>(null);
+  const destination = useRef<HTMLHeadingElement>(null);
+  const focusDestination = useRef(false);
   const searchHeading = useRef<HTMLHeadingElement>(null);
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const peers = useFleetReport("peers", revision, true);
@@ -114,7 +116,23 @@ export default function FleetWorkspace({
     setRecovery(undefined);
     if (next === "overview" || next === "compare") setTarget(undefined);
   }
+  useLayoutEffect(() => {
+    if (focusDestination.current) {
+      destination.current?.focus();
+      focusDestination.current = false;
+    }
+  }, [target, recovery, view]);
+  function chooseTarget() {
+    focusDestination.current = true;
+    setRecovery(undefined);
+    setTarget(undefined);
+  }
+  function showHistory() {
+    choose("history");
+    tabRefs.current[tabs.findIndex(([value]) => value === "history")]?.focus();
+  }
   function compare(candidate: FleetTarget) {
+    focusDestination.current = candidate.site.id !== localId;
     setRecovery(undefined);
     setTarget(candidate);
     setView("recovery");
@@ -222,27 +240,27 @@ export default function FleetWorkspace({
         recovery ? (
           <RecoveryDestination key={recovery.requestId} receipt={recovery} localId={localId}
             revision={revision} sites={registered} ledger={ledger}
-            chooseTarget={() => { setRecovery(undefined); setTarget(undefined); }} showHistory={() => choose("history")} />
+            chooseTarget={chooseTarget} showHistory={showHistory} />
         ) : target && targetStillRegistered ? target.site.id === localId
           ? <PromotionReview key={appKey(target)} target={target} revision={revision} sites={registered} ledger={ledger}
-              chooseTarget={() => setTarget(undefined)} showHistory={() => choose("history")} />
+              chooseTarget={chooseTarget} showHistory={showHistory} />
           : <section className="panel fleet-panel fleet-remote-destination">
-              <h2>Continue on {target.site.label}</h2>
+              <h2 tabIndex={-1} ref={destination}>Continue on {target.site.label}</h2>
               <p><strong>{target.site.id}</strong> · {target.app.namespace} / {target.app.name} · {target.app.container}</p>
               <p>Sign in to the destination console and select this Deployment there to review a promotion.</p>
               <div className="fleet-line">
-                <button type="button" onClick={() => setTarget(undefined)}>Choose another destination</button>
+                <button type="button" tabIndex={0} onClick={chooseTarget}>Choose another destination</button>
                 <PeerLink site={target.site} localId={localId} />
               </div>
             </section>
           : <section className="panel fleet-panel">
-              <h2>Choose a destination</h2>
+              <h2 tabIndex={-1} ref={destination}>Choose a destination</h2>
               <p className="fleet-muted">Select the Deployment and container you want to change.</p>
               <FleetSearch sites={visible} localId={localId} revision={revision} namespace={namespace} actions={candidate =>
                 <button type="button" onClick={() => compare(candidate)}>Select {candidate.app.name} · {candidate.app.container}</button>
               } />
             </section>
-        ) : <PromotionHistory localId={localId} namespace={target?.app.namespace || namespace} ledger={ledger}
+        ) : <PromotionHistory revision={revision} localId={localId} namespace={target?.app.namespace || namespace} ledger={ledger}
           reopen={record => { setRecovery(record); setTarget(undefined); setScope(localId); setView("recovery"); }} />
       }
     </div>)}
@@ -263,6 +281,7 @@ function RecoveryDestination({
   const [pages, setPages] = useState<string[]>([]);
   const [attempt, retry] = useState(0);
   const heading = useRef<HTMLHeadingElement>(null);
+  useLayoutEffect(() => { heading.current?.focus(); }, []);
   const enabled = !!localId && localId === receipt.destinationId;
   const search = useFleetReport("search", revision + attempt, enabled, {
     peers: [localId], namespace: receipt.namespace, q: receipt.uid, cursor: pages.at(-1),
@@ -286,7 +305,7 @@ function RecoveryDestination({
       : canContinue ? <p>Page {pages.length + 1} did not contain this Deployment UID. Continue to the next results.</p>
       : <p className="error" role="alert">{search.error || "The Deployment in this receipt is unavailable."}</p>}
     <div className="fleet-line">
-      <button type="button" onClick={showHistory}>Back to history</button>
+      <button type="button" tabIndex={0} onClick={showHistory}>Back to history</button>
       {!search.busy && enabled && (canContinue
         ? <button type="button" onClick={() => {
             heading.current?.focus();

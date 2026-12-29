@@ -12,18 +12,18 @@ const origin = {
   indexDigest: "sha256:" + "b".repeat(64), platforms: ["linux/arm64", "linux/amd64"],
   destinationId: local.id, get expiresAt() { return expiry(); }, proof: "sensitive-attestation-fixture",
 };
-const report = {
+export const report = {
   destinationId: local.id, namespace: current.namespace, name: current.name, uid: current.uid,
   container: current.container, currentImage: current.image, proposedImage: origin.image,
   owner: "Standalone", retained: ["Destination replicas and PVCs remain in place."],
   checks: ["ARM64 image verified."],
 };
-const reviewed = {
+export const reviewed = {
   ...report, source: origin, phase: "reviewed", reviewId: "review-fixed", confirmation: "ea-73/lab",
   get expiresAt() { return expiry(); },
 };
 
-async function prepare(page) {
+export async function prepare(page) {
   await page.getByRole("button", { name: "Compare fieldnotes · web", exact: true }).click();
   await page.getByRole("button", { name: "Choose source release" }).click();
   await page.getByRole("button", { name: "Choose fieldnotes · lab · web · Harbour · we-41" }).click();

@@ -1,5 +1,5 @@
 import { Activity, ArrowLeft, ArrowRight, Boxes, CircleAlert, GitCompareArrows, History } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { FleetSite, PromotionInput, PromotionReport } from "./api/generated";
 import { Drawer, Pair, Status } from "./components";
 import { appKey, deploymentLink, siteLabel, type FleetTarget } from "./fleet-data";
@@ -12,7 +12,7 @@ import {
 import "./promotion-review.css";
 
 type Review = { value: PromotionEvidence; draft: PromotionInput };
-type ApplyIntent = PromotionInput & { requestId: string };
+type ApplyIntent = { body: PromotionInput & { requestId: string }; expires: number };
 type Props = {
   target: FleetTarget;
   revision: number;
@@ -33,7 +33,7 @@ export function PromotionReview({ target, revision, sites, ledger, initialReceip
   const [review, setReview] = useState<Review>();
   const [blocked, setBlocked] = useState<PromotionEvidence>();
   const [typed, setTyped] = useState("");
-  const [expired, setExpired] = useState(false);
+  const [expiredDeadline, setExpiredDeadline] = useState<number>();
   const [receipt, setReceipt] = useState<PromotionEvidence | undefined>(initialReceipt);
   const [intent, setIntent] = useState<ApplyIntent>();
   const [lookupId, setLookupId] = useState(initialReceipt?.requestId ?? "");
@@ -44,25 +44,31 @@ export function PromotionReview({ target, revision, sites, ledger, initialReceip
   const title = useRef<HTMLHeadingElement>(null);
   const result = useRef<HTMLHeadingElement>(null);
   const confirm = useRef<HTMLInputElement>(null);
+  const reviewOpener = useRef<HTMLButtonElement>(null);
+  const afterClose = useRef<"opener" | "result" | undefined>(undefined);
   const previousResult = useRef(false);
   const showingResult = !!(lookupId || receipt);
-  const expires = Date.parse(review?.value.expiresAt || "");
+  const expires = review ? Date.parse(review.value.expiresAt || "") : intent?.expires ?? NaN;
+  const expired = expiredDeadline === expires || Date.now() >= expires;
   const canApply = !!review?.value.confirmation && Number.isFinite(expires) && !expired &&
     typed === review.value.confirmation && !busy;
 
   useEffect(() => () => active.current?.abort(), []);
   useEffect(() => { title.current?.focus(); }, []);
-  useEffect(() => {
-    if (showingResult && !previousResult.current)
+  useLayoutEffect(() => {
+    if (!review && afterClose.current === "opener") reviewOpener.current?.focus();
+    else if (showingResult && (!previousResult.current || (!review && afterClose.current === "result")))
       result.current?.focus();
+    if (!review) afterClose.current = undefined;
     previousResult.current = showingResult;
-  }, [showingResult]);
+  }, [showingResult, review]);
+  useEffect(() => { if (review) confirm.current?.focus(); }, [review]);
   useEffect(() => {
-    if (!review) return;
-    confirm.current?.focus();
-    const timer = window.setTimeout(() => setExpired(true), Math.max(0, Math.min(expires - Date.now(), 2 ** 31 - 1)));
+    if (!Number.isFinite(expires)) return;
+    const remaining = Math.max(0, Math.min(expires - Date.now(), 2 ** 31 - 1));
+    const timer = window.setTimeout(() => setExpiredDeadline(expires), remaining);
     return () => window.clearTimeout(timer);
-  }, [review, expires]);
+  }, [expires]);
 
   function matches(value: PromotionEvidence) {
     return value.destinationId === site.id && value.namespace === app.namespace &&
@@ -73,7 +79,11 @@ export function PromotionReview({ target, revision, sites, ledger, initialReceip
     setReview(undefined);
     setBlocked(undefined);
     setTyped("");
-    setExpired(false);
+  }
+
+  function cancelReview() {
+    afterClose.current = "opener";
+    clearReview();
   }
 
   function selectSource(next: FleetTarget) {
@@ -140,19 +150,20 @@ export function PromotionReview({ target, revision, sites, ledger, initialReceip
   }
 
   async function apply(replay?: ApplyIntent) {
-    if (!replay && (!review || !canApply || Date.now() >= expires)) {
-      setExpired(true);
+    if (!Number.isFinite(expires) || Date.now() >= expires) {
+      setExpiredDeadline(expires);
       return;
     }
+    if (replay ? !retryable : !review || !canApply) return;
     const controller = take("apply");
     if (!controller) return;
-    const body = replay ?? {
+    const body = replay?.body ?? {
       ...review!.draft, reviewId: review!.value.reviewId,
       requestId: crypto.randomUUID(), confirmation: typed,
     };
-    setIntent(body);
+    setIntent({ body, expires });
     setRetryable(false);
-    ledger.remember({ installation: site.id, namespace: app.namespace, uid: app.uid, id: body.requestId });
+    ledger.remember({ installation: site.id, namespace: app.namespace, uid: app.uid, container: app.container, id: body.requestId });
     try {
       const value = await requestJSON<PromotionReport>(promotionEndpoint(app.namespace) + "/apply", {
         method: "POST", body, signal: controller.signal,
@@ -161,6 +172,7 @@ export function PromotionReview({ target, revision, sites, ledger, initialReceip
       controller.signal.throwIfAborted();
       if (!matches(value) || value.requestId !== body.requestId)
         throw new ExchangeUnavailable("The acknowledgement had a different identity. Check the original request.");
+      afterClose.current = "result";
       setLookupId(body.requestId);
       setReceipt(displayPromotion(value));
       if (value.phase !== "unconfirmed") setIntent(undefined);
@@ -169,9 +181,11 @@ export function PromotionReview({ target, revision, sites, ledger, initialReceip
       if (controller.signal.aborted) return;
       clearReview();
       if (cause instanceof PromotionFailure && cause.status >= 400 && cause.status < 500 && cause.status !== 408) {
+        afterClose.current = "opener";
         setIntent(undefined);
         setError(message(cause));
       } else {
+        afterClose.current = "result";
         setReceipt(undefined);
         setLookupId(body.requestId);
         setError("Check the destination receipt before taking another action.");
@@ -186,7 +200,7 @@ export function PromotionReview({ target, revision, sites, ledger, initialReceip
     if (!controller) return;
     clearReview();
     setRetryable(false);
-    if (id !== intent?.requestId) setIntent(undefined);
+    if (id !== intent?.body.requestId) setIntent(undefined);
     setLookupId(id);
     setReceipt(undefined);
     try {
@@ -195,14 +209,14 @@ export function PromotionReview({ target, revision, sites, ledger, initialReceip
         throw new Error("The receipt does not belong to this Deployment and container.");
       controller.signal.throwIfAborted();
       setReceipt(value);
-      if (value.phase === "unconfirmed" && id === intent?.requestId) {
+      if (value.phase === "unconfirmed" && id === intent?.body.requestId) {
         setRetryable(true);
       } else {
         setIntent(undefined);
       }
     } catch (cause) {
       if (!controller.signal.aborted) {
-        setRetryable(cause instanceof PromotionFailure && cause.status === 404 && id === intent?.requestId);
+        setRetryable(cause instanceof PromotionFailure && cause.status === 404 && id === intent?.body.requestId);
         setError(message(cause));
       }
     } finally {
@@ -220,7 +234,7 @@ export function PromotionReview({ target, revision, sites, ledger, initialReceip
   }
 
   const related = ledger.entries.filter(entry =>
-    entry.installation === site.id && entry.namespace === app.namespace && entry.uid === app.uid
+    entry.installation === site.id && entry.namespace === app.namespace && entry.uid === app.uid && entry.container === app.container
   );
   const reviewTitle = review?.draft.reverseOf ? "Review restore" : "Review promotion";
 
@@ -242,17 +256,18 @@ export function PromotionReview({ target, revision, sites, ledger, initialReceip
         {showingResult ? <>
           <div className="fleet-line">
             <h2 tabIndex={-1} ref={result}>{receipt ? phaseLabel(receipt.phase) : intent ? "Acknowledgement lost" : "Check promotion receipt"}</h2>
-            {receipt?.canReverse && <button className="primary" type="button" onClick={() => void getReview(receipt.requestId)} disabled={!!busy}>Review restore</button>}
+            {receipt?.canReverse && <button ref={reviewOpener} className="primary" type="button" onClick={() => void getReview(receipt.requestId)} disabled={!!busy}>Review restore</button>}
           </div>
           {!receipt && <p>Request <code>{lookupId}</code></p>}
           {error && <p role="alert" className="error">{error}</p>}
           {blocked && <ReviewBlockers value={blocked} />}
           {receipt && <ReceiptDetails value={receipt} />}
           {busy && <p role="status">{busy === "receipt" ? "Checking receipt…" : busy === "apply" ? "Sending the original request…" : "Reviewing restore…"}</p>}
+          {intent && expired && !review && <p role="status">This review expired. Check the receipt before starting a new comparison.</p>}
           <div className="promotion-actions">
-            <button type="button" onClick={() => void readReceipt(lookupId)} disabled={!!busy}>Check receipt</button>
-            {retryable && intent && <button type="button" onClick={() => void apply(intent)} disabled={!!busy}>Retry original request</button>}
-            {receipt && receipt.phase !== "unconfirmed" &&
+            <button type="button" tabIndex={0} onClick={() => void readReceipt(lookupId)} disabled={!!busy}>Check receipt</button>
+            {retryable && intent && !expired && <button type="button" onClick={() => void apply(intent)} disabled={!!busy}>Retry original request</button>}
+            {((receipt && receipt.phase !== "unconfirmed") || (intent && expired)) &&
               <button type="button" onClick={startAnother} disabled={!!busy}>Compare another release</button>}
           </div>
         </> : <>
@@ -275,7 +290,7 @@ export function PromotionReview({ target, revision, sites, ledger, initialReceip
           {busy === "review" && <p role="status">Checking the live source and destination…</p>}
           <div className="promotion-actions">
             {blocked && <button type="button" onClick={clearReview}>Clear review</button>}
-            <button className="primary" type="button" onClick={() => void getReview()} disabled={!source || !!busy}>Review promotion</button>
+            <button ref={reviewOpener} className="primary" type="button" onClick={() => void getReview()} disabled={!source || !!busy}>Review promotion</button>
           </div>
         </>}
       </section>
@@ -313,9 +328,9 @@ export function PromotionReview({ target, revision, sites, ledger, initialReceip
           Use this release
         </button>} />
     </Drawer>}
-    {review && <Drawer title={reviewTitle} onClose={clearReview} dismissible={busy !== "apply"}
+    {review && <Drawer title={reviewTitle} onClose={cancelReview} dismissible={busy !== "apply"}
       footer={<>
-        <button type="button" onClick={clearReview} disabled={busy === "apply"}>Cancel</button>
+        <button type="button" onClick={cancelReview} disabled={busy === "apply"}>Cancel</button>
         <button className="primary" type="submit" form="promotion-confirm" disabled={!canApply}>
           {busy === "apply" ? "Submitting…" : review.draft.reverseOf ? "Confirm restore" : "Confirm promotion"}
         </button>
