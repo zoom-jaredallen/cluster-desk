@@ -13,7 +13,7 @@ export function inboxTests(browser, base) {
   const other = { ...alert, fingerprint: "qa-worker-two", pod: "worker-two", uid: "two" };
   const otherNamespace = { ...alert, fingerprint: "qa-alt-worker", namespace: alternateScope, pod: "worker-alt", uid: "alt" };
   const requestBody = { reviewId: "qa-review", confirm: alert.rule };
-  const silencePaths = ["/api/v1/operations/alerts/silences/review", "/api/v1/operations/alerts/silences/apply"];
+  const silencePaths = ["/api/v1/operations/alerts/silences/review", "/api/v1/operations/alerts/silences/apply", "/api/v1/operations/alerts/silences/receipt"];
   const button = (root, name) => root.getByRole("button", { name, exact: true });
   const acceptedStatus = (page) => page.getByText(/Alertmanager accepted the silence/);
   const deliveries = (rows) => ({ state: "available", canSilence: true, items: rows, truncated: false });
@@ -66,7 +66,7 @@ export function inboxTests(browser, base) {
           accepted = { ...review, state: "accepted", silenceId: "qa-silence" };
           return send(review);
         }
-        return apply(route, posted.filter((r) => r.path.endsWith("/apply")).length, accepted);
+        return apply(route, posted.length - 1, accepted);
       }
       if (request.method() === "GET") {
         switch (path) {
@@ -143,7 +143,77 @@ export function inboxTests(browser, base) {
     assert.ok(recoveryOffered);
     await receipt.press("Enter");
     await acceptedStatus(f.page).waitFor();
-    assert.deepEqual(f.applies(), [requestBody, requestBody]);
+    assert.deepEqual(f.applies(), [requestBody]);
+    assert.deepEqual(f.posted.at(-1), { path: silencePaths[2], body: requestBody });
+  });
+
+  const available = (route) => route.fulfill({json: deliveries([alert])});
+
+  test("CD-BUG-0092 receipt inspection must never submit a lost request", async t => {
+    const f = await fixture(t, {
+      delivery: available,
+      apply: (route, n, result) => n === 1 ? route.abort("failed")
+        : route.fulfill({json: {...result, state: "not-submitted", silenceId: undefined}}),
+    });
+    await (await prepare(f)).click();
+    await button(f.dialog, "Check receipt").click();
+    assert.deepEqual(f.applies(), [requestBody]);
+    assert.equal(f.posted.at(-1).path, silencePaths[2]);
+    await f.dialog.getByText(/not submitted/i).waitFor();
+    assert.equal(await button(f.dialog, "Confirm silence").count(), 0);
+  });
+
+  for (const lost of [false, true]) test("CD-BUG-0094 conflict retires " + (lost ? "receipt" : "confirmation"), async t => {
+    const f = await fixture(t, {
+      delivery: available,
+      apply: (route, n) => lost && n === 1 ? route.abort("failed")
+        : route.fulfill({status:409,json:{message:"The alert or review changed. Refresh before reviewing again."}}),
+    });
+    await (await prepare(f)).click();
+    if (lost) await button(f.dialog, "Check receipt").click();
+    await f.dialog.getByText(/The alert or review changed/).waitFor();
+    assert.equal(await f.dialog.getByRole("button",{name:/Confirm silence|Check receipt/}).count(), 0);
+    assert.deepEqual(f.applies(), [requestBody]);
+  });
+
+  test("CD-BUG-0095 expired silence retires before submission", async t => {
+    const f = await fixture(t, {delivery:available, apply:route=>route.abort()});
+    await f.page.clock.install({time:new Date()});
+    const confirm = await prepare(f);
+    await f.page.clock.fastForward(125000);
+    if (await confirm.isVisible() && await confirm.isEnabled()) await confirm.click();
+    assert.deepEqual(f.applies(), []);
+    await f.dialog.getByText(/review expired/i).waitFor();
+  });
+
+  test("CD-BUG-0096 a pending confirmation cannot be dismissed", async t => {
+    const gate = Promise.withResolvers();
+    try {
+      const f = await fixture(t, {delivery: available, apply: async (route, n, result) => {
+        await gate.promise;
+        await route.fulfill({json:result});
+      }});
+      const confirm = await prepare(f);
+      await Promise.all([f.page.waitForRequest("**/silences/apply"), confirm.click()]);
+      assert.ok(await button(f.dialog, "Cancel").isDisabled());
+      await f.page.keyboard.press("Escape");
+      assert.ok(await f.dialog.isVisible());
+      gate.resolve();
+      await acceptedStatus(f.page).waitFor();
+    } finally {gate.resolve();}
+  });
+
+  test("CD-BUG-0093 Activity respects the provider outcome on HTTP 200", async t => {
+    const f = await fixture(t, {delivery: available});
+    const row = {actor:"local", resource:"worker", namespace:scope, status:200, time:observed};
+    await f.page.route("**/api/v1/activity?*", route => route.fulfill({json:{items:
+      ["uncertain","accepted","not-submitted"].map((state, i)=>({...row,requestId:state,
+        action:"POST "+silencePaths[i===0?1:2]+"/"+state}))}}));
+    await f.page.goto(base()+"/#/activity?namespace="+scope);
+    await f.page.locator(".activity-list li").first().waitFor();
+    assert.deepEqual(await f.page.locator(".activity-list .status").allTextContents(),["Interrupted","Accepted","Not submitted"]);
+    await f.page.getByLabel("Filter outcome").selectOption("Interrupted");
+    assert.equal(await f.page.locator(".activity-list li").count(),1);
   });
 
   test("CD-BUG-0025 accepted silence suppresses duplicate action while provider confirmation is pending", async (t) => {

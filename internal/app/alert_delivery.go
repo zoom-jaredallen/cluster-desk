@@ -227,12 +227,28 @@ func (d *alertDelivery) receipt(ctx context.Context, t *silenceTicket) string {
 // Never POST again after an uncertain response, including concurrent retries.
 // Reviews are process-local. A restart invalidates outstanding confirmations.
 func (d *alertDelivery) apply(ctx context.Context, actor string, in client.SilenceApply) (client.SilenceResult, error) {
+	return d.resolveSilence(ctx, actor, in, true)
+}
+
+// A receipt lookup never initiates a provider write. Retire an unused ticket
+// while holding the lock so a delayed apply cannot overtake "not submitted".
+func (d *alertDelivery) resolveSilence(ctx context.Context, actor string, in client.SilenceApply, submit bool) (client.SilenceResult, error) {
 	var empty client.SilenceResult
 	d.mu.Lock()
 	t := d.tickets[in.ReviewId]
 	if !d.enabled || t == nil || t.busy || t.body.CreatedBy != actor || t.result.Rule != in.Confirm || !d.now().Before(t.expires) {
 		d.mu.Unlock()
 		return empty, alertConflict
+	}
+	if !submit && t.result.State == "review" {
+		t.result.State = "not-submitted"
+	}
+	if t.result.State == "not-submitted" {
+		d.mu.Unlock()
+		if submit {
+			return empty, alertConflict
+		}
+		return t.result, nil
 	}
 	t.busy = true
 	d.mu.Unlock()
@@ -344,7 +360,7 @@ func (s *Server) registerAlertDelivery(route func(string, bool, func(http.Respon
 		output(w, 200, out)
 		return nil
 	})
-	for _, step := range []string{"review", "apply"} {
+	for _, step := range []string{"review", "apply", "receipt"} {
 		pattern := "POST " + alertBase + "/silences/" + step
 		route(pattern, true, func(w http.ResponseWriter, r *http.Request, _ *http.Client) error {
 			w.Header().Set("Cache-Control", "no-store")
@@ -365,7 +381,7 @@ func (s *Server) registerAlertDelivery(route func(string, bool, func(http.Respon
 				if err = decodeLimit(w, r, &in, 4096); err != nil {
 					return err
 				}
-				out, err = d.apply(r.Context(), actor, in)
+				out, err = d.resolveSilence(r.Context(), actor, in, step == "apply")
 			}
 			if err != nil {
 				return err

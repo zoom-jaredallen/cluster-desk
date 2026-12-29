@@ -136,6 +136,12 @@ const localTime = new Intl.DateTimeFormat(undefined, {
   second: "2-digit",
 });
 function outcome({ action, status }: Entry) {
+  const silence = action.match(/^POST \/api\/v1\/operations\/alerts\/silences\/(?:apply|receipt)\/(uncertain|accepted|not-submitted)$/);
+  if (silence && status === 200) {
+    if (silence[1] === "uncertain") return ["amber", "Interrupted"];
+    if (silence[1] === "accepted") return ["amber", "Accepted"];
+    return ["neutral", "Not submitted"];
+  }
   if (
     /^Marketplace (installation|upgrade|rollback|remove) unknown$/.test(action)
   )
@@ -240,7 +246,7 @@ export function Activity({
         // A possible outcome must stay selectable even if it occurs only
         // beyond the initial preview.
         options: loadAll || !items
-          ? ["Interrupted", "Accepted", "Denied", "Conflict", "Succeeded", "Failed", "Recorded"]
+          ? ["Interrupted", "Accepted", "Not submitted", "Denied", "Conflict", "Succeeded", "Failed", "Recorded"]
           : undefined,
         value: (i) => outcome(i)[1],
       },

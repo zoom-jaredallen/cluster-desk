@@ -13045,6 +13045,45 @@
         }
       }
     },
+    "/api/v1/operations/alerts/silences/receipt": {
+      "post": {
+        "operationId": "checkAlertSilence",
+        "description": "Look up this actor’s silence without submitting it to Alertmanager. A review with no submission is retired and returns not-submitted. Otherwise returns uncertain or accepted.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Observation or reviewed result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SilenceResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SilenceApply"
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/operations/capacity": {
       "get": {
         "operationId": "operationCapacity",

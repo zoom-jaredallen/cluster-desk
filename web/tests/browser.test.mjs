@@ -15582,7 +15582,7 @@ test("incident-inbox exports scoped rules and reviews a single provider silence"
   const item={fingerprint:"f123",namespace:"lab",pod:"worker",uid:"p",rule:"DeskPodRestarts",severity:"warning",startsAt:opsObserved,canSilence:true,receiver:"fixture"};
   await reply("operations/alerts/delivery",{state:"available",items:[item],canSilence:true,truncated:false});
   await reply("operations/alerts/rules/preview",{metricState:"available",manifest:"kind: PrometheusRule"});
-  const review={reviewId:"ticket",state:"review",rule:item.rule,endsAt:opsObserved,expiresAt:opsObserved};
+  const review={reviewId:"ticket",state:"review",rule:item.rule,endsAt:new Date(Date.now()+300_000).toISOString(),expiresAt:new Date(Date.now()+120_000).toISOString()};
   await reply("operations/alerts/silences/review",review);
   await reply("operations/alerts/silences/apply",{...review,state:"accepted",silenceId:"silence"});
   await page.goto(base+"/#/alerts?namespace=lab");

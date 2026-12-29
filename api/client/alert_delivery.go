@@ -35,3 +35,9 @@ func (c *Client) ReviewAlertSilence(ctx context.Context, in SilenceRequest) (Sil
 func (c *Client) ApplyAlertSilence(ctx context.Context, in SilenceApply) (SilenceResult, error) {
 	return postAlert[SilenceResult](ctx, c, "silences/apply", in)
 }
+
+// CheckAlertSilence returns an existing receipt without submitting a silence.
+// If the original apply did not arrive, this retires the unused review.
+func (c *Client) CheckAlertSilence(ctx context.Context, in SilenceApply) (SilenceResult, error) {
+	return postAlert[SilenceResult](ctx, c, "silences/receipt", in)
+}

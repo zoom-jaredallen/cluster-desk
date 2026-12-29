@@ -44,27 +44,47 @@ function Silence({ alert, close, done }: { alert: DeliveryAlert; close: () => vo
   const [review, show] = useState<SilenceResult>();
   const [confirm, type] = useState("");
   const { run, busy, error } = useRequest();
+  const [expired, expire] = useState(false);
+  const [rejected, reject] = useState(false);
+  const deadline = review ? Date.parse(review.expiresAt) : 0;
+  useEffect(() => {
+    if (!deadline) return;
+    const timer = window.setTimeout(() => expire(true), Math.max(0, deadline - Date.now()));
+    return () => window.clearTimeout(timer);
+  }, [deadline]);
+  const checking = review?.state === "uncertain";
+  const unsent = review?.state === "not-submitted";
+  const finished = expired || rejected || unsent;
+  const submitting = busy && !!review;
   const submit = () => run(async signal => {
     if (!review) {
       show(await post<SilenceResult>("silences/review", { fingerprint: alert.fingerprint, reason, minutes }, signal));
       return;
     }
+    if (finished || confirm !== review.rule) return;
+    if (!deadline || Date.now() >= deadline) {
+      expire(true);
+      return;
+    }
     let result: SilenceResult;
     try {
-      result = await post<SilenceResult>("silences/apply", { reviewId: review.reviewId, confirm }, signal);
+      result = await post<SilenceResult>(checking ? "silences/receipt" : "silences/apply", { reviewId: review.reviewId, confirm }, signal);
     } catch (e) {
-      if (!(e instanceof ExchangeUnavailable)) throw e;
+      if (!(e instanceof ExchangeUnavailable)) {
+        reject(true);
+        throw e;
+      }
       show({ ...review, state: "uncertain" });
       return;
     }
     if (result.state === "accepted") done(result);
     else show(result);
   });
-  return <Drawer title="Silence pod alert" onClose={close} footer={<>
-    <button onClick={close}>Cancel</button>
-    <button className="primary" disabled={busy || (!!review && confirm !== review.rule)} onClick={submit}>
-      {busy ? "Checking…" : !review ? "Review silence" : review.state === "uncertain" ? "Check receipt" : "Confirm silence"}
-    </button>
+  return <Drawer title="Silence pod alert" dismissible={!submitting} onClose={close} footer={<>
+    <button onClick={close} disabled={submitting}>{finished ? "Close" : "Cancel"}</button>
+    {!finished && <button className="primary" disabled={busy || (!!review && confirm !== review.rule)} onClick={submit}>
+      {busy ? "Checking…" : !review ? "Review silence" : checking ? "Check receipt" : "Confirm silence"}
+    </button>}
   </>}>
     <div className="alert-controls">
       <Pair name="Rule">{review?.rule ?? alert.rule}</Pair>
@@ -74,8 +94,10 @@ function Silence({ alert, close, done }: { alert: DeliveryAlert; close: () => vo
       {review ? <>
         <p>{reason} · Ends {new Date(review.endsAt).toLocaleString()}</p>
         <p>Review expires at {new Date(review.expiresAt).toLocaleTimeString()}.</p>
-        {review.state === "uncertain" && <p role="alert">No receipt yet. Check the existing request before making a new one.</p>}
-        <label>Type {review.rule} to confirm<input autoComplete="off" value={confirm} onChange={e => type(e.target.value)} /></label>
+        {unsent ? <p role="status">Silence not submitted. Close and start a fresh review to try again.</p>
+          : expired && !busy && !rejected ? <p role="alert">Review expired. Check Alertmanager before starting another review.</p>
+          : checking && !busy && <p role="alert">{rejected ? "Check Alertmanager before starting another review." : "No receipt yet. Check the existing request before making a new one."}</p>}
+        {!finished && <label>Type {review.rule} to confirm<input autoComplete="off" disabled={busy || checking} value={confirm} onChange={e => type(e.target.value)} /></label>}
       </> : <>
         <label>Duration<select disabled={busy} value={minutes} onChange={e => duration(Number(e.target.value))}>
           {[5,15,60].map(m => <option key={m} value={m}>{m} minutes</option>)}

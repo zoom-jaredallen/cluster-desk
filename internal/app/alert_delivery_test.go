@@ -132,7 +132,7 @@ func TestIncidentInboxDeliveryRestricted(t *testing.T) {
 		if response.Code != 200 || !strings.Contains(response.Body.String(), `"state":"restricted"`) {
 			t.Errorf("%s has provider access: %s", role, response.Body.String())
 		}
-		for _, path := range []string{"/silences/review", "/silences/apply", "/rules/preview"} {
+		for _, path := range []string{"/silences/review", "/silences/apply", "/silences/receipt", "/rules/preview"} {
 			r := httptest.NewRequest("POST", alertBase+path, strings.NewReader("{}"))
 			r = r.WithContext(context.WithValue(r.Context(), principalKey{}, principal{actor: "user", role: role}))
 			w := httptest.NewRecorder()
@@ -271,5 +271,63 @@ func TestIncidentInboxSilenceUncertainDoesNotReplay(t *testing.T) {
 	}
 	if writes.Load() != 1 {
 		t.Fatalf("silence repeated %d times", writes.Load())
+	}
+}
+
+// CD-BUG-0092. Simulate losing the initial request before it reaches Desk.
+// A receipt check must not create a silence or let a late apply race the result.
+func TestIncidentInboxReceiptBeforeApply(t *testing.T) {
+	var writes atomic.Int32
+	alert := managerAlert{Fingerprint: "f123", StartsAt: time.Now(), Labels: map[string]string{"alertname": "Restarts", "namespace": "lab", "pod": "worker", "uid": "one"}}
+	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == "POST" {
+			writes.Add(1)
+		}
+		json.NewEncoder(w).Encode([]managerAlert{alert})
+	}))
+	defer provider.Close()
+	t.Setenv("CLUSTERDESK_ALERTMANAGER_URL", provider.URL)
+	t.Setenv("CLUSTERDESK_PROMETHEUS_URL", "")
+	t.Setenv("CLUSTERDESK_ALERT_SILENCES", "true")
+	s := &Server{Mode: "local", Writes: true}
+	mux := http.NewServeMux()
+	s.registerAlertDelivery(func(pattern string, write bool, handler func(http.ResponseWriter, *http.Request, *http.Client) error) {
+		mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
+			if err := handler(w, r, nil); err != nil {
+				fail(w, err)
+			}
+		})
+	})
+	call := func(step, actor string, in any, want int) client.SilenceResult {
+		t.Helper()
+		raw, err := json.Marshal(in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r := httptest.NewRequest("POST", alertBase+"/silences/"+step, strings.NewReader(string(raw)))
+		r = r.WithContext(context.WithValue(r.Context(), principalKey{}, principal{actor: actor}))
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, r)
+		if w.Code != want {
+			t.Fatalf("%s: got %d want %d", step, w.Code, want)
+		}
+		var out client.SilenceResult
+		if want == 200 {
+			if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return out
+	}
+	review := call("review", "admin", client.SilenceRequest{Fingerprint: "f123", Minutes: 5, Reason: "maintenance"}, 200)
+	in := client.SilenceApply{ReviewId: review.ReviewId, Confirm: review.Rule}
+	call("receipt", "other", in, 409)
+	out := call("receipt", "admin", in, 200)
+	if out.State != "not-submitted" || out.SilenceId != "" {
+		t.Fatal(out.State)
+	}
+	call("apply", "admin", in, 409)
+	if writes.Load() != 0 {
+		t.Fatalf("unexpected provider writes: %d", writes.Load())
 	}
 }

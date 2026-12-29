@@ -39,6 +39,8 @@ func TestIncidentInboxDeliveryClient(t *testing.T) {
 			fmt.Fprint(w, `{"metricState":"missing"}`)
 		case "POST " + alertDeliveryRoot + "silences/review":
 			fmt.Fprint(w, `{"reviewId":"one"}`)
+		case "POST " + alertDeliveryRoot + "silences/receipt":
+			fmt.Fprint(w, `{"state":"not-submitted"}`)
 		case "POST " + alertDeliveryRoot + "silences/apply":
 			fmt.Fprint(w, `{"state":"accepted"}`)
 		default:
@@ -57,6 +59,9 @@ func TestIncidentInboxDeliveryClient(t *testing.T) {
 		t.Fatal(out, err)
 	}
 	if out, err := c.ReviewAlertSilence(t.Context(), SilenceRequest{Fingerprint: "abc", Minutes: 5, Reason: "investigating"}); err != nil || out.ReviewId != "one" {
+		t.Fatal(out, err)
+	}
+	if out, err := c.CheckAlertSilence(t.Context(), SilenceApply{ReviewId: "unused", Confirm: "DeskPodRestarts"}); err != nil || out.State != "not-submitted" {
 		t.Fatal(out, err)
 	}
 	if out, err := c.ApplyAlertSilence(t.Context(), SilenceApply{ReviewId: "one", Confirm: "DeskPodRestarts"}); err != nil || out.State != "accepted" {

@@ -325,7 +325,7 @@ func (s *Server) audit(w *activityWriter, r *http.Request, pattern string) {
 		pattern += "/" + w.action
 	}
 	if silence {
-		if slices.Contains([]string{"accepted", "uncertain"}, w.action) {
+		if slices.Contains([]string{"accepted", "uncertain", "not-submitted"}, w.action) {
 			pattern += "/" + w.action
 		}
 	} else if strings.Contains(pattern, "/operations/") && slices.Contains([]string{"review", "apply"}, w.action) {
