@@ -58,6 +58,8 @@ type ProfileContext = {
   profile?: DeskProfile;
   change: (patch: Partial<DeskProfile>) => void;
   pending: boolean;
+  blocked?: boolean;
+  privateFavourites?: DeskProfile["favourites"];
   accountLinks?: boolean;
   shareLinks?: (on: boolean) => void;
 };
@@ -100,6 +102,7 @@ export function ProfileProvider({
           ) {
             last.current = p;
             set(p);
+            fail("");
           }
         })
         .catch((e) => {
@@ -122,7 +125,7 @@ export function ProfileProvider({
     "private-links",
     { views: [], favourites: [] },
   );
-  const accountLinks = !isSharedLogin() || share;
+  const accountLinks = !isSharedLogin() || (!!profile && share);
   function change(patch: Partial<DeskProfile>) {
     if (!accountLinks && (patch.views || patch.favourites)) {
       const {
@@ -173,6 +176,8 @@ export function ProfileProvider({
         profile: profile && !accountLinks ? { ...profile, ...links } : profile,
         change,
         pending,
+        blocked: !!error,
+        privateFavourites: accountLinks ? undefined : links.favourites,
         accountLinks,
         shareLinks,
       }}

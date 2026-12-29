@@ -201,4 +201,82 @@ export function storageRecoveryTests(deskBrowser, base) {
       assert.equal(attempts(), 1);
     }
   });
+
+  test("CD-BUG-0008 a conflict blocks preference edits until a successful reload", async (t) => {
+    const page = await settings(t, "personal", 320, "dark");
+    const tree = page.getByLabel("Show inventory explorer");
+    const compact = page.getByLabel("Compact inventory rows");
+    await tree.waitFor();
+    let writes = 0, failRead = true;
+    const peer = { revision: "2", dense: true, views: [], columns: [], favourites: [] };
+    await page.route("**/desk/profile", route => {
+      if (route.request().method() === "PUT") {
+        if (++writes === 1) return route.fulfill({ status: 409, json: { message: "Profile changed." } });
+        return route.fulfill({ json: { ...route.request().postDataJSON(), revision: "3" } });
+      }
+      return failRead ? route.abort("connectionreset") : route.fulfill({ json: peer });
+    });
+    await tree.press("Space");
+    const alert = page.getByRole("alert").filter({ hasText: "Preferences were not saved" });
+    await alert.waitFor();
+    await page.getByText("Saving…", { exact: true }).waitFor({ state: "hidden" });
+    assert.equal(await page.getByText("Saved across sessions", { exact: true }).count(), 0);
+    assert.ok(await tree.isDisabled());
+    assert.ok(await compact.isDisabled());
+    await page.evaluate(() => scrollTo(0, 0));
+    const top = await page.locator("header.topbar").boundingBox();
+    const warning = await alert.boundingBox();
+    assert.ok(warning.y + warning.height <= top.y || warning.y >= top.y + top.height);
+    await button(alert, "Reload").press("Enter");
+    const unavailable = page.getByRole("alert").filter({ hasText: "Could not load preferences" });
+    await unavailable.waitFor();
+    assert.equal(writes, 1);
+    failRead = false;
+    await button(unavailable, "Reload").press("Enter");
+    await compact.waitFor();
+    assert.ok(await compact.isChecked());
+    const saved = page.waitForRequest(req => req.url().endsWith("/desk/profile") && req.method() === "PUT");
+    await tree.press("Space");
+    const next = (await saved).postDataJSON();
+    assert.equal(next.revision, peer.revision);
+    assert.equal(next.dense, true);
+    assert.equal(next.tree, true);
+  });
+
+  test("CD-BUG-0032 private favourites survive a shared profile outage without uploading", async (t) => {
+    const { page } = await deskBrowser(t);
+    await page.setViewportSize({ width: 320, height: 640 });
+    await page.emulateMedia({ colorScheme: "dark" });
+    let offline = true, writes = 0;
+    await page.route("**/api/v1/session", r => r.fulfill({ json: {
+      authenticated: true, mode: "managed", username: "operator",
+      preferences: true, profileID: "shared", writable: false,
+    } }));
+    await page.route("**/desk/profile", r => {
+      if (r.request().method() === "PUT") ++writes;
+      return offline ? r.fulfill({ status: 503, json: {} })
+        : r.fulfill({ json: { revision: "1", views: [], columns: [], favourites: [] } });
+    });
+    const target = "#/disks?namespace=lab";
+    await page.goto(base() + "/" + target);
+    await page.getByRole("alert").filter({ hasText: "Could not load preferences" }).waitFor();
+    await button(page, "Add to favourites").first().press("Enter");
+    await button(page, "Remove from favourites").first().waitFor();
+    await page.goto(base() + "/#/favourites?namespace=lab");
+    const link = page.locator(".desk-library a[href='" + target + "']");
+    await link.waitFor();
+    await page.reload();
+    await link.waitFor();
+    offline = false;
+    await page.reload();
+    const sharing = page.getByLabel("Shared with this login");
+    await sharing.waitFor();
+    assert.ok(!await sharing.isChecked());
+    assert.equal(await link.count(), 1);
+    await sharing.check();
+    await page.getByText("No favourites yet").waitFor();
+    await sharing.uncheck();
+    assert.equal(await link.count(), 1);
+    assert.equal(writes, 0);
+  });
 }

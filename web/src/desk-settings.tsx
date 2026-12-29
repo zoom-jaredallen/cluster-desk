@@ -87,7 +87,7 @@ function legacy(actor: string): Partial<DeskProfile> | undefined {
   }
 }
 function Personal({ identity }: { identity: Identity }) {
-  const { profile: p, change, pending } = useProfile(),
+  const { profile: p, change, pending, blocked } = useProfile(),
     [importing, show] = useState(false);
   const old = legacy(identity.username || identity.mode || "local");
   if (!p) return <p>Personal preferences are unavailable.</p>;
@@ -97,14 +97,16 @@ function Personal({ identity }: { identity: Identity }) {
       <div className="ds-heading">
         <h2>My workspace</h2>
         <span role="status">
-          {pending
+          {blocked
+            ? "Preferences not saved"
+            : pending
             ? "Saving…"
             : identity.persistentState
               ? "Saved across sessions"
               : "Held in server memory until restart"}
         </span>
       </div>
-      <div className="ds-sheet">
+      <fieldset className="ds-sheet" disabled={blocked} aria-label="Workspace preferences">
         <Line label="Appearance">
           <AppearanceSettings />
         </Line>
@@ -187,7 +189,7 @@ function Personal({ identity }: { identity: Identity }) {
             </button>
           </Line>
         )}
-      </div>
+      </fieldset>
       <div className="ds-heading">
         <h2>Favourites</h2>
       </div>
@@ -199,6 +201,7 @@ function Personal({ identity }: { identity: Identity }) {
           footer={
             <button
               className="primary"
+              disabled={blocked}
               onClick={() => {
                 change(old);
                 show(false);

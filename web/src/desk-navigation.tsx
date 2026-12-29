@@ -123,7 +123,7 @@ function useDeskNavigation({
   enabled,
   actions,
 }: Props) {
-  const { profile, change, accountLinks, shareLinks } = useProfile();
+  const { profile, change, accountLinks, shareLinks, privateFavourites } = useProfile();
   const [local, save] = useTab<Favourite[]>("pins", []);
   const [recent, remember] = useTab<string[]>("recent", []);
   const [track, setTrack] = useTab("remember", true);
@@ -135,7 +135,7 @@ function useDeskNavigation({
   }
   const [message, report] = useState("");
   const trigger = useRef<HTMLButtonElement>(null);
-  const favourites = profile?.favourites ?? local;
+  const favourites = privateFavourites ?? profile?.favourites ?? local;
   const pages = useMemo(() => pagesIn(groups, ns), [groups, ns]);
   const allowed = useMemo(() => new Set(pages.map(p => p.page)), [pages]);
   const [, redraw] = useState(0);
@@ -311,7 +311,7 @@ function useDeskNavigation({
       return;
     }
     report("");
-    if (profile) change({ favourites: next });
+    if (profile || privateFavourites) change({ favourites: next });
     else save(next);
   }
   useEffect(() => {
