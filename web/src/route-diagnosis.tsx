@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AlertTriangle, Box, CircleHelp, Globe, Lock, Network, RefreshCw, Server, Shield } from "lucide-react";
 import type {
   TimelineReference,
@@ -35,13 +35,19 @@ function Check({ option, root, pathId }: { option: RouteCheckOption; root: strin
   const [result, set] = useState<RouteCheckResult>();
   const [busy, wait] = useState(false);
   const [error, fail] = useState("");
+  const request = useRef<AbortController | null>(null);
+  useEffect(() => () => request.current?.abort(), []);
   async function run() {
+    if (request.current) return;
+    const controller = new AbortController();
+    request.current = controller;
     wait(true);
     fail("");
     set(undefined);
     try {
       const data = await requestJSON<RouteCheckResult>(root + "route-checks", {
         method: "POST",
+        signal: controller.signal,
         body: { selection: option.selection, vantage: option.id },
         failure: (_status, message) => new Error(message || "Target unavailable. Refresh paths."),
       });
@@ -49,9 +55,11 @@ function Check({ option, root, pathId }: { option: RouteCheckOption; root: strin
         throw new Error("Path changed. Refresh paths.");
       set(data);
     } catch (e) {
+      if (controller.signal.aborted) return;
       fail(e instanceof Error ? e.message : "Could not check this path.");
     } finally {
-      wait(false);
+      request.current = null;
+      if (!controller.signal.aborted) wait(false);
     }
   }
   return (

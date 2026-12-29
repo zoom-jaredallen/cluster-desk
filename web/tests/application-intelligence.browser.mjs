@@ -489,6 +489,24 @@ export function intelligenceTests({ fixture, base }) {
     assert.equal(await interval.inputValue(), "24h");
     await capture(p, "timeline-after-back");
   });
+  test("CD-PERF-0001 leaving Network aborts a pending diagnostic", { timeout: 20000 }, async (t) => {
+    const { p } = await open(t);
+    await tab(p, "Network").click();
+    const pending = Promise.withResolvers();
+    await p.route("**/lab/operations/route-checks", r => pending.resolve(r));
+    await button(p, "Test internal").click();
+    const route = await pending.promise;
+    try {
+      await Promise.all([
+        p.waitForEvent("requestfailed", { predicate: req => req === route.request(), timeout: 4000 }),
+        tab(p, "Health").click(),
+      ]);
+      await p.getByText("Both API Pods failed readiness.").waitFor();
+      await capture(p, "departed-network");
+    } finally {
+      await route.abort();
+    }
+  });
   test("M5-F12 inspect siblings and separate the two check locations", async (t) => {
     const s = await open(t),
       p = s.p;
