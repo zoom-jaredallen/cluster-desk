@@ -155,3 +155,42 @@ func TestInventorySkipsContainerEnvironment(t *testing.T) {
 		})
 	}
 }
+
+func TestFleetSearchRechecksNamespaceBeforeContinuation(t *testing.T) {
+	for _, mode := range []string{"recreated", "revoked"} {
+		t.Run(mode, func(t *testing.T) {
+			namespaces, deployments := 0, 0
+			h := inventoryClient(func(r *http.Request) (int, string) {
+				switch r.URL.Path {
+				case "/api/v1/namespaces/lab":
+					namespaces++
+					if namespaces > 1 && mode == "revoked" {
+						return 403, `{}`
+					}
+					return 200, fmt.Sprintf(`{"kind":"Namespace","apiVersion":"v1","metadata":{"name":"lab","uid":"ns-%d","resourceVersion":"1"}}`, namespaces)
+				case "/apis/apps/v1/namespaces/lab/deployments":
+					deployments++
+					return 200, searchDeployment
+				default:
+					t.Fatal(r.URL)
+					return 500, ""
+				}
+			})
+			api := kube.NewClients("https://cluster.invalid", h)
+			scopes := []string{"lab"}
+			first, pos, err := fleetSearch(t.Context(), api, scopes, "", fleetSearchPosition{})
+			if err != nil || len(first.Applications) != 1 || pos == nil || pos.Cursor != "next" {
+				t.Fatalf("first page %v %v %v", first, pos, err)
+			}
+			next, _, err := fleetSearch(t.Context(), api, scopes, "", *pos)
+			want := 409
+			if mode == "revoked" {
+				want = 403
+			}
+			var problem *kube.Error
+			if !errors.As(err, &problem) || problem.Code != want || deployments != 1 || namespaces != 2 || len(next.Applications) != 0 {
+				t.Fatalf("namespace reads=%d deployment reads=%d err=%v next=%v", namespaces, deployments, err, next)
+			}
+		})
+	}
+}

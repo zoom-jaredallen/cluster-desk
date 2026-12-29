@@ -1,7 +1,11 @@
 package app
 
 import (
+	"encoding/json"
+	"net/http"
+
 	"clusterdesk.local/clusterdesk/api/client"
+	"clusterdesk.local/clusterdesk/internal/kube"
 	v1 "k8s.io/api/core/v1"
 	d "k8s.io/api/discovery/v1"
 	m "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -67,6 +71,44 @@ func TestLBPoolIdentity(t *testing.T) {
 	if b.target.Reason != "" || len(b.members) != 1 {
 		t.Fatal(b)
 	}
+	t.Run("launcher handoff changes reviewed membership", func(t *testing.T) {
+		source := pod.DeepCopy()
+		now := m.Now()
+		source.DeletionTimestamp = &now
+		destination := pod.DeepCopy()
+		destination.Name, destination.UID = "destination", "new"
+		list := v1.PodList{TypeMeta: m.TypeMeta{APIVersion: "v1", Kind: "PodList"}, Items: []v1.Pod{*source, *destination}}
+		h := inventoryClient(func(*http.Request) (int, string) {
+			data, err := json.Marshal(list)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return 200, string(data)
+		})
+		s := Server{Cluster: &kube.Connection{Base: "https://cluster.invalid"}}
+		current := a
+		observe := func() lbBinding {
+			pods, err := s.targetPods(t.Context(), h, "lab")()
+			if err != nil {
+				t.Fatal(err)
+			}
+			current.pods = pods
+			binding := current.binding("VirtualMachinePool", p.Name, false)
+			if binding.target.Reason != "" {
+				t.Fatal(binding.target.Reason)
+			}
+			return binding
+		}
+		both := observe()
+		if len(both.members) != 2 || both.members[0].PodUID != "new" || both.members[1].PodUID != "pod" {
+			t.Fatal(both.members)
+		}
+		list.Items[0].Status.Phase = v1.PodSucceeded
+		moved := observe()
+		if len(moved.members) != 1 || moved.members[0].PodUID != "new" || lbToken(moved.members) == lbToken(b.members) {
+			t.Fatal(moved.members)
+		}
+	})
 	svc := &v1.Service{ObjectMeta: m.ObjectMeta{Name: "web", Namespace: "lab", UID: "service", ResourceVersion: "3", Labels: b.labels, OwnerReferences: []m.OwnerReference{b.owner}}, Spec: v1.ServiceSpec{Selector: b.selector}}
 	if _, e := a.owned(svc); e != nil {
 		t.Fatal(e)
