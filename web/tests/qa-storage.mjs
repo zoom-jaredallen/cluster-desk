@@ -110,4 +110,34 @@ export function storageRecoveryTests(deskBrowser, base) {
     await dialog.waitFor({ state: "hidden" });
     assert.ok(await focused(opener));
   });
+
+  test("CD-BUG-0019 pending retention and schedule values stay locked until acknowledgement", async (t) => {
+    const page = await settings(t, "storage");
+    const started = Promise.withResolvers(), reply = Promise.withResolvers();
+    await page.route("**/desk/settings", async route => {
+      if (route.request().method() === "GET") return route.fallback();
+      started.resolve(route.request().postDataJSON());
+      await reply.promise;
+      await route.fulfill({ status: 400, json: { message: "Check the schedule." } });
+    });
+    await button(page, "Edit retention").click();
+    const dialog = page.getByRole("dialog");
+    const days = dialog.getByLabel("Activity retention (days)");
+    await days.fill("84");
+    await button(dialog, "Save settings").click();
+    try {
+      assert.equal((await started.promise).activityDays, 84);
+      assert.ok(await button(dialog, "Save settings").isDisabled());
+      assert.equal(await days.isEditable(), false);
+      assert.equal(await dialog.getByLabel("Schedule in UTC").isEditable(), false);
+      assert.ok(await dialog.getByLabel("Create automatic backups").isDisabled());
+    } finally {
+      reply.resolve();
+    }
+    await dialog.getByRole("alert").waitFor();
+    assert.equal(await days.inputValue(), "84");
+    assert.ok(await days.isEditable());
+    assert.ok(await dialog.getByLabel("Schedule in UTC").isEditable());
+    assert.ok(await dialog.getByLabel("Create automatic backups").isEnabled());
+  });
 }

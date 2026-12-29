@@ -821,6 +821,7 @@ function Administration({
       {draft && (
         <Drawer
           title="Retention and backup schedule"
+          dismissible={!busy}
           onClose={close}
           footer={
             <button
@@ -858,6 +859,7 @@ function Administration({
                   type="number"
                   min={1}
                   max={k === "backupDays" ? 90 : 365}
+                  disabled={busy}
                   value={draft[k]}
                   onChange={(e) =>
                     edit({ ...draft, [k]: Number(e.target.value) })
@@ -869,7 +871,7 @@ function Administration({
               <input
                 type="checkbox"
                 checked={draft.scheduled}
-                disabled={!d.keyReady && !draft.scheduled}
+                disabled={busy || (!d.keyReady && !draft.scheduled)}
                 onChange={(e) =>
                   edit({ ...draft, scheduled: e.target.checked })
                 }
@@ -879,6 +881,7 @@ function Administration({
             <label>
               Schedule in UTC
               <input
+                disabled={busy}
                 value={draft.schedule}
                 onChange={(e) => edit({ ...draft, schedule: e.target.value })}
               />
