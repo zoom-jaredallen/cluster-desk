@@ -162,7 +162,11 @@ export default function ImageDeployment({
         })
       : undefined;
   function focus() {
+    const previous = document.activeElement;
     requestAnimationFrame(() => {
+      // A keyboard user may have already reached a control in the new view.
+      const current = document.activeElement;
+      if (current && current !== document.body && current !== previous) return;
       root.current
         ?.querySelector<HTMLElement>("[data-focus]")
         ?.focus({ preventScroll: true });

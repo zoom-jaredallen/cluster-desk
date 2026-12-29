@@ -44,6 +44,30 @@ export function deploymentRegressionTests({ fixture, access, base }) {
   }
 
   for (const width of [320, 1440]) for (const theme of ["light", "dark"]) {
+    test(`CD-BUG-0014 entering Templates preserves keyboard focus at ${width} ${theme}`, async t => {
+      const { page, field, button, ui } = await draft(t, width, theme);
+      await field("Container image").fill(image);
+      await field("Workload name").fill("local-draft");
+      // Reach the new control as soon as React inserts it, before the next
+      // animation frame. A deferred focus reset would swallow Enter.
+      await ui.evaluate(root => {
+        const observer = new MutationObserver(() => {
+          const next = Array.from(root.querySelectorAll("button")).find(b => b.textContent === "Export template");
+          if (!next) return;
+          observer.disconnect();
+          next.focus();
+        });
+        observer.observe(root, { childList: true, subtree: true });
+      });
+      await button("Save as private template").press("Enter");
+      const control = button("Export template");
+      await control.waitFor();
+      await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+      assert.ok(await control.evaluate(el => el === document.activeElement), "Export lost keyboard focus");
+      const [download] = await Promise.all([page.waitForEvent("download"), page.keyboard.press("Enter")]);
+      assert.equal(download.suggestedFilename(), "workload-template.json");
+    });
+
     test(`CD-BUG-0001 leaving an unsaved draft requires consent at ${width} ${theme}`, async t => {
       const { page, field } = await draft(t, width, theme);
       await field("Workload name").fill("campaign-notes");
