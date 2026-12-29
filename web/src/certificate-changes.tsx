@@ -1,4 +1,5 @@
-import { requestJSON } from "./json-request";
+import { ExchangeUnavailable, requestJSON } from "./json-request";
+import { useData } from "./use-data";
 import { DNSAdvice } from "./certificate-health";
 import { IssuerPreflight } from "./certificate-preflight";
 import { useEffect, useId, useRef, useState } from "react";
@@ -17,6 +18,7 @@ import {
   downloadCertificateFile,
   namespacePKIPath,
   ownerLabel,
+  renewalStatus,
   safeSourceURL,
 } from "./certificate-navigation";
 
@@ -912,6 +914,36 @@ export function CertificateChange({
   );
 }
 
+function RenewalStatusCheck({ certificate: c }: { certificate: Certificate }) {
+  const [revision, refresh] = useState(0);
+  const result = useData<Certificate>(
+    revision ? certificatePath(c.namespace) + "/" + encodeURIComponent(c.name) : "",
+    revision,
+    undefined,
+    15000,
+  );
+  const current = result.data;
+  let status = "Checking certificate…";
+  if (!result.busy) {
+    if (result.error || !current) {
+      status = "Certificate status is unavailable. Check again before retrying.";
+    } else if (current.uid !== c.uid || current.name !== c.name || current.namespace !== c.namespace) {
+      status = "The certificate identity changed. Select it again.";
+    } else {
+      status = "Renewal · " + renewalStatus[current.renewal];
+      if (current.revision !== undefined) status += " · Revision " + current.revision;
+    }
+  }
+  return (
+    <div>
+      <button type="button" disabled={result.busy} onClick={() => refresh((n) => n + 1)}>
+        Check status
+      </button>
+      {revision > 0 && <p role="status">{status}</p>}
+    </div>
+  );
+}
+
 type BatchItem = {
   certificate: Certificate;
   state: string;
@@ -1043,7 +1075,9 @@ export function CertificateBatch({
         }
       } catch (error) {
         update({
-          state: "Failed",
+          // A review can be repeated safely. An interrupted apply may already
+          // have issued a renewal and must stay out of the retry set.
+          state: applying && error instanceof ExchangeUnavailable ? "Unknown" : "Failed",
           detail: errorText(error),
           review: undefined,
           intent: undefined,
@@ -1121,6 +1155,7 @@ export function CertificateBatch({
             </small>
             <Status value={state} />
             {detail && <small>{detail}</small>}
+            {state === "Unknown" && <RenewalStatusCheck certificate={c} />}
           </li>
         ))}
       </ul>

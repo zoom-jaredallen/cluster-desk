@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
@@ -447,5 +448,56 @@ export function identityTests({ storageFixture, dnsFixture, base }) {
     await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     assert.equal(new URL(page.url()).hash, "#/dashboard");
     assert.equal(writes, 1);
+  });
+
+  async function certs(t) {
+    const { page, reply } = await storageFixture(t);
+    await reply("capabilities*", { modules: ["workloads", "certificates"], features: ["workloads", "certificates"] });
+    const first = {
+      name: "leaf", namespace: "lab", uid: "cert-one", resourceVersion: "3", revision: 2,
+      status: "ready", conditions: [], source: "clusterDesk", owner: "Direct", renewal: "scheduled",
+      issuer: { kind: "Issuer", name: "private", namespace: "lab", group: "cert-manager.io" },
+      secretName: "leaf-tls", dnsNames: ["leaf.example.test"], renewalTime: "2031-02-15T10:00:00Z",
+    };
+    await reply("certificates?*", { state: "available", items: [
+      first, { ...first, name: "second", uid: "cert-two", renewalTime: "2031-03-25T10:00:00Z" },
+    ] });
+    return { page, first };
+  }
+
+  test("CD-BUG-0030 a lost batch renewal response allows a status check without retrying the write", async (t) => {
+    const { page, first } = await certs(t);
+    const changes = [];
+    let current = first;
+    await page.route("**/namespaces/lab/certificates/leaf", r => r.fulfill({ json: current }));
+    await page.route("**/namespaces/lab/pki/change", r => {
+      const body = r.request().postDataJSON();
+      changes.push(!!body.confirm);
+      if (body.confirm) {
+        current = { ...first, resourceVersion: "4", revision: 3 };
+        return r.abort("connectionreset");
+      }
+      return r.fulfill({ json: {
+        state: "review", summary: "Plan", warnings: [], token: "leaf-renew", expires: Math.floor(Date.now() / 1000) + 180,
+      } });
+    });
+    await page.goto(base() + "/#/certificates?namespace=lab");
+    await page.getByLabel("Select leaf in lab").check();
+    await button(page, "Review batch renewal").click();
+    const dialog = page.getByRole("dialog", { name: "Batch renewal" });
+    await button(dialog, "Review selected certificates").click();
+    await dialog.getByLabel(/Type renew 1/).fill("renew 1");
+    await button(dialog, "Renew 1 certificate").click();
+    await dialog.getByText(/Outcome unknown/).waitFor();
+    assert.equal(await dialog.getByText("Failed", { exact: true }).count(), 0);
+    assert.equal(await button(dialog, "Review remaining certificates").count(), 0);
+    const check = button(dialog, "Check status");
+    await check.click();
+    await dialog.getByText(/Revision 3/).waitFor();
+    current = { ...current, uid: "replacement", revision: 4 };
+    await check.click();
+    await dialog.getByText(/certificate identity changed/i).waitFor();
+    assert.equal(await dialog.getByText(/Revision [34]/).count(), 0);
+    assert.deepEqual(changes, [false, true]);
   });
 }
