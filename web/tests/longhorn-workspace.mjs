@@ -726,4 +726,139 @@ export function longhornWorkspaceTests(storageFixture, url) {
       assert.equal(reads, responses.length);
     });
   }
+
+  const button = (scope, name) => scope.getByRole("button", { name, exact: true });
+  async function openChange(t, action) {
+    const { page, reply } = await storageFixture(t);
+    const create = action === "create";
+    const purge = action === "snapshotPurge";
+    const section = create ? "systembackups" : "volumes";
+    const title = create ? "Create system backup" : purge ? "Purge removed snapshots" : "Expand volume";
+    const fields = create ? ["volumeBackupPolicy:if-not-present|always|disabled"] : purge ? [] : ["size:quantity"];
+    const command = { action, title, create, destructive: purge, fields, impact: "Fixture change" };
+    const items = ["orders-db", "reports-db"].map(name => ({
+      name, uid: name + "-id", revision: "42", created: "2026-11-01T01:00:00Z", managed: false,
+      fields: { state: "attached", claim: name, namespace: "lab", size: String(80 * 2 ** 30),
+        robustness: "healthy", numberOfReplicas: "3" },
+    }));
+    const state = { posts: [] };
+    await reply("storage/longhorn?*", { state: "available", items: [] });
+    await page.route("**/api/v1/storage/longhorn-ops/**", async route => {
+      const request = route.request();
+      const active = new URL(request.url()).pathname.endsWith("/" + section);
+      if (request.method() === "GET") return route.fulfill({ json: {
+        state: "available", observed: new Date().toISOString(),
+        items: active && !create ? items : [], commands: active ? [command] : [],
+      } });
+      assert.ok(active);
+      const body = request.postDataJSON();
+      state.posts.push(body);
+      if (state.gate) await state.gate.promise;
+      if (state.reject?.(body)) return route.fulfill({ status: 409, json: { error: { message: "Review rejected." } } });
+      return route.fulfill({ status: body.confirm ? 202 : 200, json: {
+        name: body.name, namespace: "longhorn-system", impact: [command.impact],
+        ...(body.confirm ? { state: "accepted", taskId: "task-" + body.name } : {
+          state: "review", token: "review-token", expires: Math.floor(Date.now() / 1000) + 300,
+        }),
+      } });
+    });
+    await page.goto(url() + "/#/longhorn?section=" + (create ? "recovery&view=" : "") + section);
+    if (!create) await page.getByLabel("Select orders-db", { exact: true }).check();
+    if (purge) await page.getByLabel("Select reports-db", { exact: true }).check();
+    await button(page, title).click();
+    const dialog = page.getByRole("dialog");
+    if (create) {
+      await dialog.getByLabel("Resource name").fill("orders-safety");
+      await dialog.locator("select").selectOption("always");
+    } else if (!purge) await dialog.getByLabel("Size").fill("100Gi");
+    return { state, page, dialog };
+  }
+
+  for (const action of ["create", "expand"]) {
+    test("CD-BUG-0081 Longhorn " + action + " cannot change while its review is pending", async t => {
+      const { state, page, dialog } = await openChange(t, action);
+      const field = dialog.getByLabel(action === "create" ? "Resource name" : "Size");
+      const expected = await field.inputValue();
+      state.gate = Promise.withResolvers();
+      try {
+        await Promise.all([page.waitForRequest("**/longhorn-ops/*"), button(dialog, "Review change").click()]);
+        assert.equal(await field.isEditable(), false);
+      } finally {
+        state.gate.resolve();
+      }
+      await button(dialog, "Confirm 1 request").click();
+      await button(dialog, "Close").waitFor();
+      const [, submitted] = state.posts;
+      assert.equal(action === "create" ? submitted.name : submitted.values.size, expected);
+    });
+  }
+
+  test("CD-BUG-0082 Longhorn purges confirm exactly the eligible volumes on retry", async t => {
+    const { state, dialog } = await openChange(t, "snapshotPurge");
+    state.reject = body => body.name === "reports-db";
+    const review = button(dialog, "Review change");
+    const confirm = button(dialog, "Confirm 1 request");
+    await review.click();
+    await confirm.waitFor();
+    assert.equal(await dialog.locator("label b").innerText(), "orders-db");
+    await dialog.getByLabel(/Type orders-db to confirm/).fill("orders-db");
+    await confirm.click();
+    await button(dialog, "Review excluded rows").click();
+    state.reject = undefined;
+    await review.click();
+    await confirm.waitFor();
+    assert.equal(await dialog.locator("label b").innerText(), "reports-db");
+    assert.equal(await dialog.locator("header p").innerText(), "reports-db");
+    const input = dialog.getByLabel("Type reports-db to confirm");
+    await input.fill("2");
+    assert.ok(await confirm.isDisabled());
+    await input.fill("reports-db");
+    await confirm.click();
+    await button(dialog, "Close").waitFor();
+    assert.deepEqual(state.posts.filter(x => x.confirm).map(x => x.name), ["orders-db", "reports-db"]);
+  });
+
+  test("CD-BUG-0083 Longhorn expired reviews preserve the draft and require a fresh check", async t => {
+    const { state, page, dialog } = await openChange(t, "expand");
+    await page.clock.install({ time: new Date() });
+    await button(dialog, "Review change").click();
+    const confirm = button(dialog, "Confirm 1 request");
+    await confirm.waitFor();
+    await page.clock.fastForward(310_000);
+    assert.ok(await confirm.isDisabled());
+    await dialog.getByText(/review expired/i).waitFor();
+    await button(dialog, "Edit").click();
+    assert.equal(await dialog.getByLabel("Size").inputValue(), "100Gi");
+    assert.equal(state.posts.length, 1);
+  });
+
+  test("CD-BUG-0083 Longhorn skips a row that expires while the previous confirmation is pending", async t => {
+    const { state, page, dialog } = await openChange(t, "snapshotPurge");
+    await page.clock.install({ time: new Date() });
+    await button(dialog, "Review change").click();
+    await dialog.getByLabel("Type 2 to confirm").fill("2");
+    state.gate = Promise.withResolvers();
+    try {
+      await Promise.all([page.waitForRequest("**/longhorn-ops/volumes"), button(dialog, "Confirm 2 requests").click()]);
+      await page.clock.fastForward(310_000);
+    } finally {
+      state.gate.resolve();
+    }
+    await button(dialog, "Review excluded rows").waitFor();
+    assert.deepEqual(state.posts.filter(x => x.confirm).map(x => x.name), ["orders-db"]);
+    await dialog.getByText(/Review expired before submission/).waitFor();
+  });
+
+  test("CD-BUG-0083 Longhorn rejection reports no task and permits re-review", async t => {
+    const { state, dialog } = await openChange(t, "expand");
+    state.reject = body => !!body.confirm;
+    await button(dialog, "Review change").click();
+    await button(dialog, "Confirm 1 request").click();
+    await dialog.getByText(/Review rejected/).waitFor();
+    assert.doesNotMatch(await dialog.innerText(), /Follow progress/);
+    await button(dialog, "Edit").click();
+    await button(dialog, "Review change").click();
+    await button(dialog, "Confirm 1 request").waitFor();
+    assert.equal(state.posts.length, 3);
+  });
 }

@@ -1,3 +1,4 @@
+import { reviewExpired, useReviewExpired } from "./use-review-expiry";
 import { Observation, TaskObservation } from "./longhorn-observation";
 import { useEffect, useRef, useState } from "react";
 import type {
@@ -323,7 +324,8 @@ async function submit(
       };
     }
     const result = await res.json();
-    if (!res.ok || result.state !== (intent.confirm ? "accepted" : "review"))
+    if (!res.ok || result.state !== (intent.confirm ? "accepted" : "review") ||
+        (!intent.confirm && (!result.token || !Number.isFinite(result.expires))))
       return {
         intent,
         conflict: res.status === 409,
@@ -394,7 +396,8 @@ function Review({
     };
   }, []);
   const [retryOnly, retry] = useState<string[]>();
-  const phrase = targets.length > 1 ? String(targets.length) : name;
+  const selected = retryOnly ? targets.filter(target => retryOnly.includes(target.uid)) : targets;
+  const accepted = results.some(item => item.result?.state === "accepted");
   const reviewed = results.length > 0;
   const taskIds = results.flatMap((x) =>
     x.result?.taskId ? [x.result.taskId] : [],
@@ -415,6 +418,10 @@ function Review({
     return () => window.removeEventListener("beforeunload", warn);
   }, [cmd.action, row, fields.value, done]);
   const valid = results.filter((x) => x.result?.state === "review");
+  const phrase = valid.length > 1 ? String(valid.length) : valid[0]?.intent.name;
+  const deadline = valid.length ? Math.min(...valid.map(x => x.result?.expires ?? 0)) : undefined;
+  const expired = useReviewExpired(deadline);
+  const canConfirm = valid.length > 0 && !expired && (!cmd.destructive || typed === phrase);
   useEffect(() => {
     const modal = ref.current!;
     modal.showModal();
@@ -441,9 +448,8 @@ function Review({
     );
     const updates: Outcome[] = [];
     if (!reviewed) {
-      for (const target of targets.length ? targets : [undefined]) {
+      for (const target of targets.length ? selected : [undefined]) {
         if (!mounted.current) return;
-        if (retryOnly && target && !retryOnly.includes(target.uid)) continue;
         updates.push(
           await submit(kind, {
             name: target?.name ?? name,
@@ -466,6 +472,11 @@ function Review({
           updates.push(item);
           continue;
         }
+        // Earlier rows may have taken the remainder of this review window.
+        if (reviewExpired(result.expires)) {
+          updates.push({ intent, error: "Review expired before submission. Review this row again." });
+          continue;
+        }
         updates.push(
           await submit(
             kind,
@@ -481,14 +492,18 @@ function Review({
           ),
         );
       }
-      finish(true);
-      window.dispatchEvent(
-        new CustomEvent("clusterdesk:longhorn-tasks", {
-          detail: updates.flatMap((x) =>
-            x.result?.taskId ? [x.result.taskId] : [],
-          ),
-        }),
-      );
+      // A conflict is a definite rejection. Keep the draft editable when
+      // nothing was accepted and no submission has an uncertain outcome.
+      finish(updates.some(x => x.intent.confirm && !x.conflict));
+      if (updates.some(x => x.result?.state === "accepted")) {
+        window.dispatchEvent(
+          new CustomEvent("clusterdesk:longhorn-tasks", {
+            detail: updates.flatMap((x) =>
+              x.result?.taskId ? [x.result.taskId] : [],
+            ),
+          }),
+        );
+      }
       refresh();
     }
     report(updates);
@@ -510,8 +525,7 @@ function Review({
           if (
             bulkCopies &&
             !reviewed &&
-            new Set(Object.values(destinations)).size !==
-              Object.keys(destinations).length
+            new Set(selected.map(target => destinations[target.uid])).size !== selected.length
           ) {
             window.alert("Choose a different volume name for each source.");
             return;
@@ -519,22 +533,21 @@ function Review({
           if (
             !busy &&
             !done &&
-            (!reviewed ||
-              (valid.length > 0 && (!cmd.destructive || typed === phrase)))
+            (!reviewed || (canConfirm && !reviewExpired(deadline)))
           )
             void run();
         }}
       >
         <header>
           <h2 id="lh-action">{cmd.title}</h2>
-          <p>{targets.length > 1 ? targets.length + " selected" : name}</p>
+          <p>{selected.length > 1 ? selected.length + " selected" : selected[0]?.name ?? name}</p>
         </header>
         <div className="lh-scroll lh-stack">
           <p className={cmd.destructive ? "lh-warn" : "lh-note"}>
             {cmd.impact}
           </p>
           {!reviewed ? (
-            <div className="lh-form">
+            <fieldset className="lh-form" disabled={busy}>
               {owner && (
                 <label>
                   Flux manifest for {owner}
@@ -560,8 +573,7 @@ function Review({
               {cmd.fields.map((field) => {
                 const k = field.split(":")[0];
                 if (bulkCopies && k === "name")
-                  return targets
-                    .filter((t) => !retryOnly || retryOnly.includes(t.uid))
+                  return selected
                     .map((target) => (
                       <label key={target.uid}>
                         New volume for {target.name}
@@ -671,13 +683,16 @@ function Review({
                     : "No applied replica default available. Enter a replica count."}
                 </p>
               )}
-              {targets.length > 1 && (
-                <p>{targets.map((r) => r.name).join(", ")}</p>
+              {selected.length > 1 && (
+                <p>{selected.map((r) => r.name).join(", ")}</p>
               )}
-            </div>
+            </fieldset>
           ) : (
             <>
-              {valid.length > 0 && (
+              {valid.length > 0 && expired && !busy && (
+                <p role="alert">This review expired. Choose Edit and review the change again.</p>
+              )}
+              {valid.length > 0 && !expired && (
                 <>
                   <strong>
                     {valid.length} ready for confirmation in{" "}
@@ -721,7 +736,7 @@ function Review({
                     " · " + x.result.name}
                 </p>
               ))}
-              {done &&
+              {done && accepted &&
                 cmd.action !== "revealBackupURL" &&
                 (taskIds.length ? (
                   <TaskObservation ids={taskIds} />
@@ -734,7 +749,7 @@ function Review({
                   />
                 ))}
               {done ? (
-                cmd.action === "revealBackupURL" ? null : (
+                !accepted || cmd.action === "revealBackupURL" ? null : (
                   <p>
                     Follow progress in Recent tasks. Check recovered data before
                     switching workloads.
@@ -742,7 +757,7 @@ function Review({
                 )
               ) : (
                 cmd.destructive &&
-                valid.length > 0 && (
+                valid.length > 0 && !expired && (
                   <label>
                     <span>
                       Type <b>{phrase}</b> to confirm
@@ -809,11 +824,7 @@ function Review({
           {!done && (!reviewed || valid.length > 0) && (
             <button
               className="primary"
-              disabled={
-                busy ||
-                (reviewed &&
-                  (!valid.length || (cmd.destructive && typed !== phrase)))
-              }
+              disabled={busy || (reviewed && !canConfirm)}
             >
               {busy
                 ? "Working…"
