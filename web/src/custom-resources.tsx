@@ -148,9 +148,9 @@ function Instances({ type, version, namespace, item, warnings, select, refresh }
       { key: "name", label: "Name", value: (row) => row.name,
         render: (row) => <button className="text" data-cr-uid={row.uid} aria-pressed={item?.uid === row.uid}
           onClick={() => open(row)}>{row.name}</button> },
-      { key: "age", label: "Age", value: (row) => age(row.createdAt), sort: (row) => -Date.parse(row.createdAt),
+      { key: "age", label: "Age", searchable: false, value: (row) => age(row.createdAt), sort: (row) => -Date.parse(row.createdAt),
         render: (row) => <time dateTime={row.createdAt} title={row.createdAt}>{age(row.createdAt)}</time> },
-      { key: "condition", label: "Condition", value: conditionLabel,
+      { key: "condition", label: "Condition", searchable: false, value: conditionLabel,
         render: (row) => <Status value={conditionLabel(row)} /> },
     ],
   });
@@ -298,7 +298,8 @@ export function CustomResources({ namespace, revision, embedded }: Props) {
     </div>}
     {type && cleared && <div className="cr-notice" role="alert">The previous definition or version is no longer available. Selection cleared.
       <button onClick={() => setCleared(false)}>Dismiss</button></div>}
-    {type && <Instances key={[namespace, type.typeId, version, directory.sampled?.getTime()].join("/")}
+    {/* Mount only after choose has removed obsolete table state from the URL. */}
+    {type && !changed && <Instances key={[namespace, type.typeId, version, directory.sampled?.getTime()].join("/")}
       namespace={namespace} type={type} version={version} item={item} refresh={refresh}
       warnings={directory.data?.warnings ?? []} select={(v, row, reset) => choose(type, v, row, reset)} />}
   </section>;

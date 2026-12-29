@@ -14,6 +14,7 @@ import { ArrowDown, ArrowUp, ArrowUpDown, Search, X } from "lucide-react";
 import { collator, orderedRows, statusCounts, type Value } from "./table-order";
 export type Column<T> = {
   initiallyHidden?: boolean;
+  searchable?: boolean;
   key: string;
   label: string;
   value: (row: T) => Value;
@@ -239,7 +240,7 @@ export function useRows<T>({
     const cached = searchText?.get(row);
     if (cached !== undefined) return cached;
     const text = [
-      ...columns.map((c) => c.value(row)),
+      ...columns.map((c) => c.searchable === false ? "" : c.value(row)),
       ...facets.map((f) => f.value(row)),
       ...(extra?.(row) ?? []),
     ].join(" ").toLowerCase();

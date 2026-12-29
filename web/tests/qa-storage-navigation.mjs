@@ -110,4 +110,53 @@ export function navigationRecoveryTests(deskBrowser, base) {
     await button(page, "Return to first page").press("Enter");
     await page.waitForURL(url => !url.hash.includes("cr-page="));
   });
+
+  test("CD-BUG-0009 retired instance versions discard their filter on entry and refresh", async t => {
+    const { page, state, search } = await resources(t);
+    state.total = 40;
+    state.versions = ["v1"];
+    const beta = base() + "/" + instances + "v1beta1&cr-q=relay-012";
+    async function corrected() {
+      await page.getByRole("alert").filter({ hasText: "version is no longer available" }).waitFor();
+      assert.equal(await page.getByLabel("Version", { exact: true }).inputValue(), "v1");
+      assert.equal(new URL(page.url()).hash, instances + "v1");
+      assert.equal(await search.inputValue(), "");
+      await button(page, "relay-000").waitFor();
+      await page.reload();
+      await button(page, "relay-000").waitFor();
+      assert.equal(await search.inputValue(), "");
+      await search.fill("relay-007");
+      await button(page, "relay-007").waitFor();
+      assert.equal(await button(page, "relay-000").count(), 0);
+    }
+    await page.goto(beta);
+    await corrected();
+    state.versions.push("v1beta1");
+    await page.reload();
+    await button(page, "relay-007").waitFor();
+    await page.goto(beta);
+    await button(page, "relay-012").waitFor();
+    assert.equal(await search.inputValue(), "relay-012");
+    state.versions = ["v1"];
+    await button(page, "Refresh discovery").press("Enter");
+    await corrected();
+  });
+
+  test("CD-UI-0002 instance name search excludes conditions and retains the coverage warning", async t => {
+    const { page, search } = await resources(t);
+    await page.goto(base() + "/" + instances + "v1");
+    await button(page, "relay-000").waitFor();
+    await search.fill("ready");
+    await page.getByText("Results cover 500 loaded instances.").waitFor();
+    assert.equal(await page.locator("[data-cr-uid]").count(), 0);
+    await page.getByText("No resources match these filters.").waitFor();
+    await search.fill("LAY-499");
+    await button(page, "relay-499").waitFor();
+    await search.fill("relay-610");
+    await page.getByText("No resources match these filters.").waitFor();
+    await button(page, "Load more").press("Enter");
+    await page.getByText("Results cover 600 loaded instances.").waitFor();
+    await button(page, "Load more").press("Enter");
+    await button(page, "relay-610").waitFor();
+  });
 }
