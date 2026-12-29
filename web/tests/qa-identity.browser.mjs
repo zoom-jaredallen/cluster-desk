@@ -58,4 +58,47 @@ export function identityTests({ storageFixture, base }) {
     await expectReplacement(page, rollback, "Review restart");
     assert.deepEqual(writes, []);
   });
+
+  test("CD-BUG-0006 snapshot actions stay bound to the listed UID across Back and refresh", async (t) => {
+    const { page } = await storageFixture(t);
+    const snap = { name: "archive", namespace: "lab", uid: "original", sourceClaim: "data",
+      kind: "snapshot", status: "ready", retentionPolicy: "Delete", managed: true,
+      deletable: true, restorable: true, binding: "verified" };
+    let live = snap;
+    await page.route("**/api/v1/storage/snapshots?*", r =>
+      r.fulfill({ json: { state: "available", items: [live] } }));
+    await page.route("**/api/v1/namespaces/lab/storage/snapshots/archive", r =>
+      r.fulfill({ json: live }));
+    const writes = [];
+    await page.route("**/api/v1/namespaces/lab/storage/snapshots", r => {
+      writes.push(r.request().postDataJSON());
+      return r.fulfill({ status: 409, json: { message: "Changed." } });
+    });
+    const root = base() + "/#/snapshots?namespace=lab";
+    await page.goto(root);
+    const row = link(page, "archive");
+    await row.waitFor();
+    live = { ...snap, uid: "replacement" };
+    await row.click();
+    await expectReplacement(page, "Delete snapshot", "Restore to new claim");
+    assert.equal(query(page).get("uid"), snap.uid);
+    await link(page, "Back to Volume snapshots").click();
+    await row.waitFor();
+    assert.equal(query(page).has("uid"), false);
+    await page.goBack();
+    await expectReplacement(page, "Delete snapshot", "Restore to new claim");
+    await link(page, "Back to Volume snapshots").click();
+    await row.click();
+    await button(page, "Delete snapshot").waitFor();
+    assert.equal(query(page).get("uid"), live.uid);
+    await button(page, "Restore to new claim").waitFor();
+    // A legacy name-only bookmark initially binds to the first observed snapshot.
+    await page.goto(root + "&scope=lab&snapshot=archive");
+    await button(page, "Delete snapshot").waitFor();
+    live = { ...snap, uid: "third" };
+    await button(page, "Refresh snapshot").click();
+    await alert(page).waitFor();
+    await expectReplacement(page, "Delete snapshot", "Restore to new claim");
+    assert.deepEqual(writes, []);
+  });
 }

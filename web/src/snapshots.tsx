@@ -18,6 +18,7 @@ import {
   retentionText,
   snapshotAPI,
 } from "./storage-recovery-drawer";
+import { useSelectedUID } from "./use-selected-uid";
 import { useData } from "./use-data";
 import "./network-detail.css";
 import "./storage-recovery.css";
@@ -27,13 +28,18 @@ const params = () => new URLSearchParams(location.hash.split("?")[1]);
 
 export function snapshotLocation() {
   const query = params();
-  return { name: query.get("snapshot") || "", ns: query.get("scope") || "" };
+  return {
+    name: query.get("snapshot") || "",
+    ns: query.get("scope") || "",
+    uid: query.get("uid") || "",
+  };
 }
 
-function snapshotLink(ns: string, name: string) {
+function snapshotLink(ns: string, name: string, uid?: string) {
   const query = new URLSearchParams(directoryLink().split("?")[1]);
   query.set("scope", ns);
   query.set("snapshot", name);
+  if (uid) query.set("uid", uid);
   return "#/snapshots?" + query;
 }
 
@@ -148,7 +154,7 @@ function SnapshotDirectory({ namespace, revision, writable }: Props) {
         label: "Snapshot",
         value: (item) => item.name,
         render: (item) => (
-          <a href={snapshotLink(item.namespace, item.name)}>{item.name}</a>
+          <a href={snapshotLink(item.namespace, item.name, item.uid)}>{item.name}</a>
         ),
       },
       { key: "namespace", label: "Namespace", value: (item) => item.namespace },
@@ -261,7 +267,7 @@ function SnapshotDirectory({ namespace, revision, writable }: Props) {
           close={close}
           accepted={(change) => {
             setAction(undefined);
-            const target = snapshotLink(change.namespace, change.name);
+            const target = snapshotLink(change.namespace, change.name, change.uid);
             if (linkedCreate) location.replace(target);
             else location.hash = target;
           }}
@@ -285,7 +291,8 @@ function SnapshotDetail({
   writable,
   ns,
   name,
-}: Props & { ns: string; name: string }) {
+  uid,
+}: Props & { ns: string; name: string; uid: string }) {
   const [action, setAction] =
     useState<
       Extract<StorageRecoveryRequest["operation"], "restore" | "delete">
@@ -297,6 +304,14 @@ function SnapshotDetail({
     revision + refresh,
   );
   const item = result.data;
+  const selected = useSelectedUID(uid, item?.uid);
+  if (item && (!selected || item.uid !== selected)) {
+    return (
+      <p className="panel storage-recovery-notice" role="alert">
+        This snapshot was replaced. <a href={directoryLink()}>Return to Volume snapshots</a> and select the current snapshot.
+      </p>
+    );
+  }
   const backup = item?.kind === "backup";
   return (
     <div className="network-detail storage-recovery-detail">
@@ -435,9 +450,9 @@ function bindingLabel(binding: NonNullable<RecoverySnapshot["binding"]>) {
 }
 
 export function Snapshots(props: Props) {
-  const { ns, name } = snapshotLocation();
+  const { ns, name, uid } = snapshotLocation();
   return ns && name ? (
-    <SnapshotDetail key={`${ns}/${name}`} {...props} ns={ns} name={name} />
+    <SnapshotDetail key={JSON.stringify([ns, name, uid])} {...props} ns={ns} name={name} uid={uid} />
   ) : (
     <SnapshotDirectory key={props.namespace} {...props} />
   );
