@@ -1326,6 +1326,8 @@ type VMDiagnostics struct {
 	SampledAt             string              `json:"sampledAt"`
 	Findings              []DiagnosticFinding `json:"findings,omitempty"`
 	LastFailedInstanceUID string              `json:"lastFailedInstanceUID,omitempty"`
+	EventRevision         string              `json:"eventRevision,omitempty"`
+	EventsDeferred        *bool               `json:"eventsDeferred,omitempty"`
 }
 
 type VMInterface struct {

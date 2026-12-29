@@ -3,6 +3,7 @@ import { namespaced, totalOrUnknown, type ModuleList, type Page, type Snapshot }
 import { useData } from "./use-data";
 import { useHistory } from "./history-view";
 import {
+  kinds,
   useInventoryEvents,
   canRefreshSection,
   mergeInventory,
@@ -57,7 +58,7 @@ export function useConsoleInventory(
 }
 
 export function useModuleInventory({
-  page, namespace, readScope, revision, moduleID, watch, pollOnly,
+  page, namespace, readScope, revision, moduleID, watch, pollOnly, itemKind,
 }: {
   page: Page;
   namespace: string;
@@ -66,17 +67,22 @@ export function useModuleInventory({
   moduleID: string;
   watch: boolean;
   pollOnly: boolean;
+  itemKind: string | null;
 }) {
   const [changes, refreshModule] = useReducer(n => n + 1, 0);
   // Retrying a failed continuation must not change its inventory scope.
   const [attempt, retryBatch] = useReducer(n => n + 1, 0);
   const moduleRevision = revision + changes;
+  // A detail route can read one kind. List facets and global search still
+  // need the complete inventory, even with a visible kind filter.
+  const singleKind = page === "workloads" && moduleID === "workloads" && pollOnly &&
+    itemKind && kinds.includes(itemKind) ? itemKind : "";
   const workloadChange = useInventoryEvents(
     moduleID === "workloads" && watch
       ? "/api/v1/events?topic=workloads" +
           (namespace ? "&namespace=" + encodeURIComponent(namespace) : "")
       : "",
-    readScope,
+    JSON.stringify([readScope, singleKind]),
     true,
     pollOnly,
   );
@@ -118,17 +124,18 @@ export function useModuleInventory({
       ? "/api/v1/modules/" +
           encodeURIComponent(moduleID) +
           namespaced(namespace) +
-          viewerPage
+          viewerPage +
+          (singleKind ? "?kind=" + singleKind : "")
       : "",
     moduleRevision + attempt,
     page === "workloads"
       ? {
           ...workloadChange,
           parameter: "kind",
-          canMerge: (old) => !old.warnings.length,
+          canMerge: (old) => !singleKind && !old.warnings.length,
           merge: mergeWorkloads,
         }
       : readScope,
   );
-  return { mod, tokens, token, pagedViewer, moveBatch, retryBatch, refreshModule, moduleRevision };
+  return { mod, singleKind, tokens, token, pagedViewer, moveBatch, retryBatch, refreshModule, moduleRevision };
 }

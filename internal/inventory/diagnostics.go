@@ -2,7 +2,10 @@ package inventory
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"slices"
@@ -30,6 +33,7 @@ type diagnosticObject struct {
 		}
 		MigrationState struct {
 			Failed                                               bool
+			MigrationUID, StartTimestamp                         string
 			FailureReason, TargetNode, EndTimestamp, AbortStatus string
 		}
 		StartFailure struct {
@@ -195,7 +199,7 @@ func (o diagnosticObject) observeMigration(report *client.VMDiagnostics) {
 	report.Findings = append(report.Findings, f)
 }
 
-func (d diagnosticReader) instance(vmi diagnosticObject) {
+func (d diagnosticReader) instance(vmi diagnosticObject) (unstable bool) {
 	report := d.report
 	report.Node = vmi.Status.NodeName
 	os := vmi.Status.GuestOSInfo
@@ -212,11 +216,11 @@ func (d diagnosticReader) instance(vmi diagnosticObject) {
 	}
 	report.Conditions = append(report.Conditions, vmi.conditions("Instance")...)
 	vmi.observeMigration(report)
-	d.events(vmi.Metadata.UID, "Instance")
+
 	var pods struct{ Items []diagnosticObject }
 	path := "/api/v1/namespaces/" + d.ns + "/pods?limit=10&labelSelector=" + url.QueryEscape("kubevirt.io/created-by="+vmi.Metadata.UID)
 	if !d.optional(path, "Launcher pods", &pods) {
-		return
+		return true
 	}
 	for _, p := range pods.Items {
 		if !p.ownedBy("VirtualMachineInstance", vmi.Metadata.UID) || !kube.Name(p.Metadata.Name) {
@@ -228,14 +232,53 @@ func (d diagnosticReader) instance(vmi diagnosticObject) {
 		}
 		for _, state := range append(p.Status.InitContainerStatuses, p.Status.ContainerStatuses...) {
 			state.observe(report, p.Metadata.Name)
+			if state.State.Waiting != nil || state.RestartCount > 0 {
+				unstable = true
+			}
 		}
 		report.Launchers = append(report.Launchers, pod)
 		report.Conditions = append(report.Conditions, p.conditions(pod.Name)...)
-		d.events(p.Metadata.UID, pod.Name)
 	}
+	return unstable
 }
 
-func Diagnostics(ctx context.Context, c *http.Client, base, ns, name, uid string) (client.VMDiagnostics, error) {
+// Only a single, healthy launcher qualifies. Metrics and sampling times change
+// on every read. Identity, placement, conditions and migration transitions must
+// invalidate a hint even when the printable VM status still says Running.
+func eventRevision(r *client.VMDiagnostics, instance diagnosticObject) string {
+	m := instance.Status.MigrationState
+	if r.Status != "Running" || instance.Status.Phase != "Running" || instance.Metadata.UID == "" ||
+		r.Failures != 0 || r.RetryAt != "" || r.LastFailedInstanceUID != "" ||
+		len(r.Launchers) != 1 || len(r.Warnings) != 0 || len(r.Findings) != 0 ||
+		m.Failed || (m.EndTimestamp == "" && (m.TargetNode != "" || m.MigrationUID != "" || m.StartTimestamp != "")) {
+		return ""
+	}
+	pod := r.Launchers[0]
+	if pod.Phase != "Running" || pod.UID == "" {
+		return ""
+	}
+	for _, c := range r.Conditions {
+		switch c.Type {
+		case "Ready", "Synchronized", "ContainersReady", "PodScheduled", "Initialized":
+			if c.Status != "True" {
+				return ""
+			}
+		case "Container exit":
+			return ""
+		case "Failure", "Paused":
+			if c.Status != "False" {
+				return ""
+			}
+		}
+	}
+	data, err := json.Marshal([]any{r.Namespace, r.Name, r.UID, r.Node, instance.Metadata.UID, m, pod.Name, pod.UID, pod.Node, r.Conditions})
+	if err != nil {
+		return ""
+	}
+	return fmt.Sprintf("%x", sha256.Sum256(data))
+}
+
+func Diagnostics(ctx context.Context, c *http.Client, base, ns, name, uid, previousRevision string) (client.VMDiagnostics, error) {
 	report := client.VMDiagnostics{Namespace: ns, Name: name, UID: uid, Addresses: []string{}, Conditions: []client.VMCondition{}, Events: []client.VMEvent{}, Launchers: []client.Launcher{}, Warnings: []string{}}
 	if uid == "" {
 		return report, kube.E(400, "Select a VM with a known UID")
@@ -258,17 +301,34 @@ func Diagnostics(ctx context.Context, c *http.Client, base, ns, name, uid string
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	d := diagnosticReader{ctx: ctx, http: c, base: base, ns: ns, report: &report}
-	d.events(uid, "VM")
 	var instance diagnosticObject
-	if d.optional(root+"/virtualmachineinstances/"+name, "Guest instance", &instance) && instance.ownedBy("VirtualMachine", uid) {
-		d.instance(instance)
+	owned := d.optional(root+"/virtualmachineinstances/"+name, "Guest instance", &instance) && instance.ownedBy("VirtualMachine", uid)
+	if owned {
+		unstable := d.instance(instance)
+		if !unstable {
+			report.EventRevision = eventRevision(&report, instance)
+		}
 	}
-	if failure.LastFailedVMIUID != "" && failure.LastFailedVMIUID != instance.Metadata.UID {
-		d.events(failure.LastFailedVMIUID, "Previous launch")
+	if previousRevision != "" && previousRevision == report.EventRevision {
+		report.EventsDeferred = new(true)
+	} else {
+		d.events(uid, "VM")
+		if owned {
+			d.events(instance.Metadata.UID, "Instance")
+			for _, pod := range report.Launchers {
+				d.events(pod.UID, pod.Name)
+			}
+		}
+		if failure.LastFailedVMIUID != "" && failure.LastFailedVMIUID != instance.Metadata.UID {
+			d.events(failure.LastFailedVMIUID, "Previous launch")
+		}
 	}
 	slices.SortStableFunc(report.Events, func(a, b client.VMEvent) int { return strings.Compare(b.Time, a.Time) })
 	report.Events = report.Events[:min(30, len(report.Events))]
 	diagnose(&report)
+	if len(report.Warnings) != 0 || len(report.Findings) != 0 || slices.ContainsFunc(report.Events, func(e client.VMEvent) bool { return e.Type == "Warning" }) {
+		report.EventRevision = ""
+	}
 	report.SampledAt = time.Now().UTC().Format(time.RFC3339)
 	return report, nil
 }

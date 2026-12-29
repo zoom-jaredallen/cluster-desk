@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"io"
@@ -49,6 +50,7 @@ type remoteStore struct {
 	wake            chan struct{}
 	mu              sync.Mutex
 	active          atomic.Bool
+	summary         atomic.Pointer[remoteSummary]
 	backfillFrom    string // in-memory scheduling hint, protected by mu
 }
 type remoteJournal struct {
@@ -79,27 +81,45 @@ func (d *Desk) enableRemote(bucket archiveBucket, destination string, days, veri
 	}
 	return err
 }
+func readRemoteJournal(raw []byte) (remoteJournal, error) {
+	var j remoteJournal
+	if err := json.Unmarshal(raw, &j); err != nil {
+		return remoteJournal{}, err
+	}
+	if j.Owned == nil {
+		return remoteJournal{}, state.ErrArchive
+	}
+	return j, nil
+}
+
+// Only the full journal can confer upload, retention or download authority.
 func (d *Desk) journal() (j remoteJournal, err error) {
 	err = d.db.View(func(tx state.Tx) error {
-		if err := json.Unmarshal(tx.Get(state.Meta, d.remote.id), &j); err != nil {
-			return err
+		var e error
+		j, e = readRemoteJournal(tx.Get(state.Meta, d.remote.id))
+		if e != nil {
+			return e
 		}
-		if j.Owned == nil {
-			return state.ErrArchive
-		}
-		// Recover receipts committed before an interrupted final status update.
-		prefix := d.remote.id + "/receipt/"
-		return tx.EachPrefix(state.Meta, prefix, func(k string, value []byte) error {
-			name := strings.TrimPrefix(k, prefix)
-			if !backupName.MatchString(name) || len(value) == 0 {
-				return state.ErrArchive
-			}
-			j.Owned[name] = string(value)
-			j.receipts = append(j.receipts, k)
-			return nil
-		})
+		return d.uploadReceipts(tx, &j)
 	})
 	return
+}
+
+// Interrupted uploads do not change the last committed verification status.
+// Validate receipts on both paths, but fold them only into an ownership read.
+func (d *Desk) uploadReceipts(tx state.Tx, j *remoteJournal) error {
+	prefix := d.remote.id + "/receipt/"
+	return tx.EachPrefix(state.Meta, prefix, func(k string, value []byte) error {
+		name := strings.TrimPrefix(k, prefix)
+		if !backupName.MatchString(name) || len(value) == 0 {
+			return state.ErrArchive
+		}
+		if j != nil {
+			j.Owned[name] = string(value)
+			j.receipts = append(j.receipts, k)
+		}
+		return nil
+	})
 }
 
 // Persist each acknowledgement immediately without encoding the accumulated
@@ -129,18 +149,46 @@ func (d *Desk) writeJournal(j remoteJournal) error {
 		return nil
 	})
 }
+
+// Status and ownership are already committed in the same record. Match its
+// exact bytes inside the read transaction, including after rollback or reopen.
+// Keep one immutable display projection per destination, never the ownership
+// maps or a slice of bbolt memory. A concurrent older read can only cause a miss.
+type remoteSummary struct {
+	revision [sha256.Size]byte
+	status   client.RemoteStatus
+}
+
 func (d *Desk) remoteStatus() (*client.RemoteStatus, error) {
-	if d.remote == nil {
+	r := d.remote
+	if r == nil {
 		return nil, nil
 	}
-	j, e := d.journal()
-	if e != nil {
-		return nil, e
+	var status client.RemoteStatus
+	err := d.db.View(func(tx state.Tx) error {
+		raw := tx.Get(state.Meta, r.id)
+		rev := sha256.Sum256(raw)
+		summary := r.summary.Load()
+		if summary == nil || summary.revision != rev {
+			j, err := readRemoteJournal(raw)
+			if err != nil {
+				return err
+			}
+			summary = &remoteSummary{revision: rev, status: j.Status}
+			r.summary.Store(summary)
+		}
+		status = summary.status
+		return d.uploadReceipts(tx, nil)
+	})
+	if err != nil {
+		return nil, err
 	}
-	j.Status.Destination = d.remote.destination
-	j.Status.Busy = d.remote.active.Load() || j.Status.Busy
-	return &j.Status, nil
+	status.Backups = slices.Clone(status.Backups)
+	status.Destination = r.destination
+	status.Busy = r.active.Load() || status.Busy
+	return &status, nil
 }
+
 func (d *Desk) notifyRemote() {
 	if d.remote != nil {
 		select {

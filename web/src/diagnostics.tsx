@@ -103,15 +103,25 @@ function download(report: VMDiagnostics) {
   link.click();
   window.setTimeout(() => URL.revokeObjectURL(link.href), 30000);
 }
+type OverviewReport = VMDiagnostics & { eventsCheckedAt?: string };
+
+function mergeDiagnostics(old: OverviewReport, next: OverviewReport, revision: string) {
+  if (!next.eventsDeferred) return next;
+  if (next.uid !== old.uid || next.eventRevision !== revision) return undefined;
+  return { ...next, eventsCheckedAt: old.eventsCheckedAt || old.sampledAt };
+}
+
 export function Diagnostics({
   vm,
+  revision,
   summary = false,
 }: {
   vm: VM;
+  revision: number;
   summary?: boolean;
 }) {
   const [rev, setRev] = useState(0);
-  useVisibleRefresh(15000, () => setRev((v) => v + 1));
+  const [poll, setPoll] = useState({ revision: 0, filter: "" });
   const url = vm.uid
     ? "/api/v1/namespaces/" +
       encodeURIComponent(vm.namespace) +
@@ -120,7 +130,22 @@ export function Diagnostics({
       "/diagnostics?uid=" +
       encodeURIComponent(vm.uid)
     : "";
-  const { data: d, error, busy } = useData<VMDiagnostics>(url, rev);
+  const { data: d, error, busy } = useData<OverviewReport>(url, revision + rev, {
+    ...poll,
+    scope: JSON.stringify([summary, vm.uid, vm.status, vm.instanceUID, vm.node, vm.ready]),
+    parameter: "eventRevision",
+    canMerge: (old, filter) => old.eventRevision === filter,
+    merge: mergeDiagnostics,
+  });
+  useVisibleRefresh(
+    15000,
+    () => setPoll((old) => ({
+      revision: old.revision + 1,
+      filter: summary && old.revision % 4 !== 3 ? d?.eventRevision || "" : "",
+    })),
+    true,
+    () => setRev((v) => v + 1),
+  );
   if (!url) return null;
   if (summary)
     return (
@@ -141,6 +166,13 @@ export function Diagnostics({
             )}
             {d.findings?.[0] && <p>{d.findings[0].nextStep}</p>}
             {d.sampledAt && <small>Observed {stamp(d.sampledAt)}</small>}
+            {d.sampledAt && (
+              <small>
+                {d.warnings.some((w) => w.startsWith("Events:"))
+                  ? "Event evidence unavailable"
+                  : "Events checked " + stamp(d.eventsCheckedAt || d.sampledAt)}
+              </small>
+            )}
             {!d.launchers.length && <p>No launcher metrics reported.</p>}
             {d.launchers.map((p) => (
               <section key={p.uid || p.name}>

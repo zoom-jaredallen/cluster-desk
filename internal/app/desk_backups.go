@@ -232,11 +232,9 @@ func (s *Server) deskSettings(w http.ResponseWriter, r *http.Request, _ *http.Cl
 		return storeError(e)
 	}
 	e = d.db.View(func(t state.Tx) error {
-		for b, n := range map[string]*int{state.Profiles: &status.Profiles, state.Activity: &status.Activity, state.Tasks: &status.Tasks} {
-			if e := t.Each(b, func(_ string, _ []byte) error { *n++; return nil }); e != nil {
-				return e
-			}
-		}
+		status.Profiles = t.Count(state.Profiles)
+		status.Activity = t.Count(state.Activity)
+		status.Tasks = t.Count(state.Tasks)
 		status.LastBackup = string(t.Get(state.Meta, "last"))
 		status.BackupError = string(t.Get(state.Meta, "error"))
 		p, e := deskPolicy(t)

@@ -272,6 +272,113 @@ export function refreshTests(test, fixture, base) {
     });
   }
 
+  for (const width of [390, 1440]) {
+    test("VM overview keeps event freshness separate at " + width, async (t) => {
+      const { page } = await fixture(t);
+      await page.setViewportSize({ width, height: 900 });
+      await page.emulateMedia({ colorScheme: width === 390 ? "dark" : "light" });
+      await page.clock.install();
+      await mockStreams(page);
+      const reads = [];
+      await page.route("**/vms/pi-vm/diagnostics?*", (r) => {
+        const revision = new URL(r.request().url()).searchParams.get("eventRevision");
+        reads.push(revision);
+        return r.fulfill({ json: {
+          name: "pi-vm", namespace: "lab", uid: "vm-running", status: "Running",
+          eventRevision: "stable", eventsDeferred: !!revision,
+          events: revision ? [] : [{ source: "VM", type: "Normal", message: "Guest ready" }],
+          conditions: [], launchers: [], warnings: [], addresses: [],
+          sampledAt: new Date(Date.UTC(2026, 1, 1, 0, reads.length)).toISOString(),
+        } });
+      });
+      const route = base() + "/#/vms?target=lab&vm=pi-vm&uid=vm-running";
+      await page.goto(route);
+      await page.getByText("No launcher metrics reported.").waitFor();
+      const update = async (action) => {
+        const previous = await page.getByText(/^Observed /).first().innerText();
+        const response = page.waitForResponse("**/vms/pi-vm/diagnostics?*");
+        await action();
+        await response;
+        await page.getByText(previous, { exact: true }).waitFor({ state: "hidden" });
+      };
+      const tick = () => update(() => page.clock.runFor(15000));
+      await tick();
+      assert.deepEqual(reads, [null, "stable"]);
+      const eventTime = page.getByText(/^Events checked /);
+      const first = await eventTime.innerText();
+      await tick();
+      await tick();
+      assert.equal(await eventTime.innerText(), first);
+      await tick();
+      assert.deepEqual(reads, [null, "stable", "stable", "stable", null]);
+      assert.notEqual(await eventTime.innerText(), first);
+      await page.evaluate(() => window.availability(true, false));
+      await page.clock.runFor(15000);
+      assert.equal(reads.length, 5);
+      await update(() => page.evaluate(() => window.availability(false, true)));
+      assert.deepEqual(reads.slice(5), [null]);
+      if (width === 1440) {
+        await update(() => page.getByRole("button", { name: "Refresh", exact: true }).click());
+        assert.deepEqual(reads.slice(6), [null]);
+      }
+      const beforeEvents = reads.length;
+      await page.goto(route + "&pane=Events");
+      await page.getByRole("button", { name: "Download report" }).waitFor();
+      const refresh = page.waitForResponse("**/vms/pi-vm/diagnostics?*");
+      await page.clock.runFor(15000);
+      await refresh;
+      assert.deepEqual(reads.slice(beforeEvents), [null, null]);
+      const file = page.waitForEvent("download");
+      await page.getByRole("button", { name: "Download report" }).click();
+      const stream = await (await file).createReadStream();
+      let body = "";
+      for await (const chunk of stream) body += chunk;
+      assert.equal(JSON.parse(body).events[0].message, "Guest ready");
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    });
+  }
+
+  test("managed workload detail narrows reads and restores all kinds on return", async (t) => {
+    const { page } = await fixture(t);
+    await mockStreams(page);
+    await page.clock.install();
+    const reads = [];
+    await page.route("**/api/v1/session", (r) => r.fulfill({ json: {
+      authenticated: true, mode: "managed", username: "reader",
+      role: "viewer", writable: false, writeNamespaces: [],
+    }}));
+    await page.route("**/api/v1/modules/workloads*", r => {
+      const params = new URL(r.request().url()).searchParams;
+      reads.push(params.get("kind"));
+      const items = ["Pod", "Job"].map(kind => ({
+        namespace: "lab", kind, uid: kind, name: kind.toLowerCase() + "-demo",
+        status: "Running", fields: {}, detail: "",
+      })).filter(row => !params.has("kind") || row.kind === params.get("kind"));
+      return r.fulfill({ json: { module: "workloads", items, warnings: [] } });
+    });
+    const detail = base() + "/#/workloads?item=pod-demo&target=lab&itemKind=Pod&uid=Pod";
+    const read = () => page.waitForResponse("**/api/v1/modules/workloads*");
+    await Promise.all([read(), page.goto(detail)]);
+    assert.deepEqual(reads, ["Pod"]);
+    await Promise.all([read(), page.clock.runFor(16000)]);
+    assert.deepEqual(reads, ["Pod", "Pod"]);
+    await page.keyboard.press("Control+k");
+    await page.getByLabel("Search section").selectOption("workloads");
+    await page.getByRole("combobox", { name: "Search resources and pages" }).fill("job-demo");
+    await page.getByRole("option", { name: /job-demo/ }).waitFor();
+    assert.equal(reads.at(-1), null);
+    await page.keyboard.press("Escape");
+    await Promise.all([
+      read(),
+      page.goto(base() + "/#/workloads?item=job-demo&target=lab&itemKind=Job&uid=Job"),
+    ]);
+    assert.equal(reads.at(-1), "Job");
+    await page.goto(base() + "/#/workloads");
+    await page.getByRole("button", { name: "job-demo", exact: true }).waitFor();
+    await page.getByRole("button", { name: "pod-demo", exact: true }).waitFor();
+    assert.equal(reads.at(-1), null);
+  });
+
   test("managed workload polling slows only for unchanged healthy views and resumes promptly", async (t) => {
     const { page } = await fixture(t);
     await page.clock.install();

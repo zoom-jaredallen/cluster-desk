@@ -2,16 +2,16 @@ import { useEffect, useEffectEvent } from "react";
 
 // Stop timers while the view is hidden or disconnected. Resume with a
 // single immediate read, even when focus and visibility arrive together.
-export function useVisibleRefresh(ms: number, refresh: () => void, focus = false) {
-  const run = useEffectEvent(refresh);
+export function useVisibleRefresh(ms: number, refresh: () => void, focus = false, onResume = refresh) {
+  const run = useEffectEvent((resume: boolean) => (resume ? onResume : refresh)());
   useEffect(() => {
     if (!ms) return;
     let timer: number | undefined;
     let last = -Infinity;
-    function tick() {
+    function tick(resume = false) {
       if (document.hidden || !navigator.onLine || performance.now() - last < 250) return;
       last = performance.now();
-      run();
+      run(resume);
     }
     function schedule() {
       window.clearInterval(timer);
@@ -25,7 +25,7 @@ export function useVisibleRefresh(ms: number, refresh: () => void, focus = false
     }
     function resume() {
       schedule();
-      tick();
+      tick(true);
     }
     schedule();
     document.addEventListener("visibilitychange", resume);

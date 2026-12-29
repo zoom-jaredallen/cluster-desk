@@ -538,11 +538,12 @@ function Console({ loginState, revision, setRev }: {
     !activityPage;
   const { inv, snapshot: s, history, totals, refreshInventory, inventoryRevision } =
     useConsoleInventory(needsInventory, namespace, readScope, revision);
-  const { mod, tokens, token, pagedViewer, moveBatch, retryBatch, refreshModule, moduleRevision } =
+  const { mod, singleKind, tokens, token, pagedViewer, moveBatch, retryBatch, refreshModule, moduleRevision } =
     useModuleInventory({
       page, namespace, readScope, revision,
       moduleID: enabled && optional && (!observePage || proxyViewer) &&
         !certificateWorkspace && known.has(moduleID) ? moduleID : "",
+      itemKind: itemPage ? networkQuery.get("itemKind") : null,
       watch: !sheet,
       pollOnly: session.data?.mode === "managed" && !session.data.allNamespaceAdmin && !namespace,
     });
@@ -1734,6 +1735,7 @@ function Console({ loginState, revision, setRev }: {
                       refresh={refreshInventory}
                       panel={(vm, pane) => (
                         <VMPanels
+                          revision={revision}
                           vm={vm}
                           pane={pane}
                           s={s}
@@ -2027,7 +2029,8 @@ function Console({ loginState, revision, setRev }: {
             ns={context}
             groups={navigation}
             inventory={inv.data}
-            workloads={page === "workloads" ? mod.data : undefined}
+            workloads={page === "workloads" && !singleKind ? mod.data : undefined}
+            workloadDetail={singleKind ? mod.data : undefined}
             actions={actions}
             revision={revision + sessionRevision}
           >

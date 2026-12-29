@@ -328,7 +328,7 @@ func (s *Server) Handler() http.Handler {
 	vmRoute("PATCH /api/v1/namespaces/{ns}/pools/{name}", true, s.pools)
 	vmRoute("DELETE /api/v1/namespaces/{ns}/pools/{name}", true, s.pools)
 	vmRoute("GET /api/v1/namespaces/{ns}/vms/{name}/diagnostics", false, func(w http.ResponseWriter, r *http.Request, c *http.Client) error {
-		report, err := inventory.Diagnostics(r.Context(), c, s.Cluster.Base, r.PathValue("ns"), r.PathValue("name"), r.URL.Query().Get("uid"))
+		report, err := inventory.Diagnostics(r.Context(), c, s.Cluster.Base, r.PathValue("ns"), r.PathValue("name"), r.URL.Query().Get("uid"), r.URL.Query().Get("eventRevision"))
 		if err == nil {
 			output(w, 200, report)
 		}

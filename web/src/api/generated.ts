@@ -1325,6 +1325,8 @@ export type VMDiagnostics = {
   sampledAt: string;
   findings?: Array<DiagnosticFinding>;
   lastFailedInstanceUID?: string;
+  eventRevision?: string;
+  eventsDeferred?: boolean;
 };
 
 export type VMInterface = {

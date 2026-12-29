@@ -54,6 +54,7 @@ type Props = {
   groups: Record<string, Destination[]>;
   inventory?: Snapshot;
   workloads?: ModuleList;
+  workloadDetail?: ModuleList;
   revision: number;
   readScope: string;
   enabled: boolean;
@@ -118,6 +119,7 @@ function useDeskNavigation({
   groups,
   inventory,
   workloads,
+  workloadDetail,
   revision,
   readScope,
   enabled,
@@ -217,7 +219,9 @@ function useDeskNavigation({
   );
   const needsDirectory = browsing || isResource(current);
   const snapshot = inventory ?? inv.data;
-  const workloadList = workloads ?? apps.data;
+  // A single-kind read can identify the open resource for favourites and
+  // recent visits. Never present it as a complete search result.
+  const workloadList = workloads ?? apps.data ?? (browsing ? undefined : workloadDetail);
   const resources = useMemo(() => needsDirectory
     ? directory(ns, allowed, snapshot, workloadList, claimList, certList, namespaces.data)
     : [], [needsDirectory, ns, allowed, snapshot, workloadList, claimList, certList, namespaces.data]);

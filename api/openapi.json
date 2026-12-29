@@ -4213,6 +4213,15 @@
               "type": "string"
             },
             "in": "query"
+          },
+          {
+            "name": "eventRevision",
+            "in": "query",
+            "description": "Overview only. Send the previous healthy revision for up to three 15-second polls. Omit for complete event evidence.",
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            }
           }
         ],
         "responses": {
@@ -20127,6 +20136,14 @@
           },
           "lastFailedInstanceUID": {
             "type": "string"
+          },
+          "eventRevision": {
+            "type": "string",
+            "description": "Opaque identity and health revision eligible for reduced overview polling."
+          },
+          "eventsDeferred": {
+            "type": "boolean",
+            "description": "No event queries were made. The events array is empty and sampledAt applies only to live status."
           }
         }
       },

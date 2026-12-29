@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import type { ModuleList, Snapshot } from "./model";
 
-const kinds = ["Deployment", "StatefulSet", "DaemonSet", "Job", "CronJob", "Pod"];
+export const kinds = ["Deployment", "StatefulSet", "DaemonSet", "Job", "CronJob", "Pod"];
 
 // Only optional failures in the untouched section survive a partial refresh.
 // Older servers omit warningDetails. Do not parse localized messages.

@@ -20,6 +20,7 @@ import { VMActions } from "./vm-actions";
 
 export function VMPanels({
   vm,
+  revision,
   pane,
   s,
   pick,
@@ -30,6 +31,7 @@ export function VMPanels({
   notify,
 }: {
   vm: VM;
+  revision: number;
   pane: Pane;
   s: Snapshot;
   pick: (x: Selection) => void;
@@ -89,7 +91,7 @@ export function VMPanels({
             )}
           </section>
           <section className="vm-card">
-            <Diagnostics vm={vm} summary />
+            <Diagnostics vm={vm} revision={revision} summary />
           </section>
         </div>
       );
@@ -216,7 +218,7 @@ export function VMPanels({
     case "Events":
       return (
         <section className="vm-card">
-          <Diagnostics vm={vm} />
+          <Diagnostics vm={vm} revision={revision} />
         </section>
       );
     case "Settings":

@@ -40,6 +40,8 @@ var ErrSchema = errors.New("unsupported or incomplete Cluster Desk database sche
 
 // Values belong to the transaction. Copy them before retaining them.
 type Tx interface {
+	// Count observes the current transaction without copying keys or values.
+	Count(bucket string) int
 	Get(bucket, key string) []byte
 	Each(bucket string, visit func(string, []byte) error) error
 	EachPrefix(bucket, prefix string, visit func(string, []byte) error) error
@@ -63,6 +65,14 @@ func (t transaction) b(b string) *bolt.Bucket         { return t.tx.Bucket([]byt
 func (t transaction) Get(b, k string) []byte          { return t.b(b).Get([]byte(k)) }
 func (t transaction) Put(b, k string, v []byte) error { return t.b(b).Put([]byte(k), v) }
 func (t transaction) Delete(b, k string) error        { return t.b(b).Delete([]byte(k)) }
+func (t transaction) Count(b string) int {
+	cursor := t.b(b).Cursor()
+	n := 0
+	for k, _ := cursor.First(); k != nil; k, _ = cursor.Next() {
+		n++
+	}
+	return n
+}
 func (t transaction) Each(b string, f func(string, []byte) error) error {
 	return t.b(b).ForEach(func(k, v []byte) error { return f(string(k), v) })
 }
@@ -214,6 +224,7 @@ type ramTx struct {
 }
 
 func (t ramTx) Get(b, k string) []byte { return bytes.Clone(t.data[b][k]) }
+func (t ramTx) Count(b string) int     { return len(t.data[b]) }
 func (t ramTx) Each(b string, f func(string, []byte) error) error {
 	return t.EachPrefix(b, "", f)
 }

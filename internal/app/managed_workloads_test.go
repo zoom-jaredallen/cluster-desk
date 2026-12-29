@@ -153,8 +153,15 @@ func BenchmarkManagedWorkloads(b *testing.B) {
 	for i := range namespaces {
 		namespaces[i] = fmt.Sprintf("lab-%d", i)
 	}
-	for _, n := range []int{1, 2} {
-		b.Run(fmt.Sprintf("parallelism=%d", n), func(b *testing.B) {
+	for _, tc := range []struct {
+		n, lists int
+		kind     string
+	}{{1, 60, ""}, {2, 60, ""}, {2, 10, "Deployment"}} {
+		label := fmt.Sprintf("parallelism=%d", tc.n)
+		if tc.kind != "" {
+			label += "/" + tc.kind
+		}
+		b.Run(label, func(b *testing.B) {
 			var lists atomic.Int64
 			s := managedWorkloadServer(b, namespaces, func(r *http.Request) (*http.Response, error) {
 				lists.Add(1)
@@ -164,15 +171,15 @@ func BenchmarkManagedWorkloads(b *testing.B) {
 				return workloadPage(200, ns), nil
 			})
 			client := s.Cluster.Client("")
-			slots := make(chan struct{}, n)
+			slots := make(chan struct{}, tc.n)
 			b.ReportAllocs()
 			for b.Loop() {
-				result, err := s.readManagedWorkloads(b.Context(), client, "", slots)
-				if err != nil || len(result.Items) != 60 {
+				result, err := s.readManagedWorkloads(b.Context(), client, tc.kind, slots)
+				if err != nil || len(result.Items) != tc.lists {
 					b.Fatalf("got %d items, error %v", len(result.Items), err)
 				}
 			}
-			if lists.Load() != int64(b.N)*60 {
+			if lists.Load() != int64(b.N*tc.lists) {
 				b.Fatalf("%d lists for %d reads", lists.Load(), b.N)
 			}
 			b.ReportMetric(float64(lists.Load())/float64(b.N), "lists/op")

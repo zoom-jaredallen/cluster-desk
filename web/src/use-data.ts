@@ -18,7 +18,7 @@ type Incremental<T> = {
   scope: string;
   revision: number;
   filter: string;
-  parameter: "section" | "kind";
+  parameter: "section" | "kind" | "eventRevision";
   sample?: (previous?: T, next?: T) => void;
   canMerge: (old: T, filter: string) => boolean;
   merge: (old: T, next: T, filter: string) => T | undefined;
