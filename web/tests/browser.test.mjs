@@ -16015,3 +16015,7 @@ import { capacityTests } from "./qa-capacity.mjs";
 capacityTests(() => browser, () => base);
 import { activityTests } from "./qa-activity.mjs";
 activityTests(() => browser, () => base);
+import { navigationRecoveryTests } from "./qa-storage-navigation.mjs";
+import { appearanceRecoveryTests } from "./qa-storage-appearance.mjs";
+navigationRecoveryTests(deskBrowser, () => base);
+appearanceRecoveryTests(deskBrowser, () => base);
