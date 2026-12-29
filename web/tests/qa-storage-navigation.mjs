@@ -159,4 +159,62 @@ export function navigationRecoveryTests(deskBrowser, base) {
     await button(page, "Load more").press("Enter");
     await button(page, "relay-610").waitFor();
   });
+
+  test("CD-BUG-0033 filtered favourites identify each destination and remove only that view", async t => {
+    const page = await workloads(t);
+    const search = page.getByLabel("Search resources", { exact: true });
+    const terms = ["alpha-worker", "beta-worker", "worker".repeat(70)];
+    for (const term of terms) {
+      await search.fill(term);
+      await page.waitForURL(url => url.hash === workload(term));
+      const save = page.waitForResponse(r => r.request().method() === "PUT" && r.url().endsWith("/desk/profile"));
+      await button(page, "Add to favourites").first().press("Enter");
+      await save;
+    }
+    const favourites = base() + "/#/favourites?namespace=lab";
+    const links = page.locator(".library-item a");
+    const removals = page.locator(".library-item button");
+    await page.goto(favourites);
+    await links.nth(2).waitFor();
+    await page.reload();
+    await links.nth(2).waitFor();
+    const names = await links.allInnerTexts();
+    const labels = await removals.evaluateAll(items => items.map(b => b.getAttribute("aria-label")));
+    assert.equal(new Set(names).size, 3);
+    assert.equal(new Set(labels).size, 3);
+    for (const [i, term] of terms.entries()) {
+      assert.equal(await links.nth(i).getAttribute("href"), workload(term));
+      assert.ok(names[i].includes(term.slice(0, 11)) && labels[i].includes(term.slice(0, 11)));
+    }
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await links.nth(1).press("Enter");
+    await button(page, "beta-worker").waitFor();
+    await page.goto(favourites);
+    await button(page, labels[1]).press("Enter");
+    await links.nth(2).waitFor({ state: "detached" });
+    assert.equal(await links.nth(0).getAttribute("href"), workload(terms[0]));
+    assert.equal(await links.nth(1).getAttribute("href"), workload(terms[2]));
+  });
+
+  test("CD-BUG-0033 shared favourite labels distinguish views without displaying filter text", async t => {
+    const page = await browser(t);
+    await page.route("**/api/v1/session", r => r.fulfill({ json: {
+      authenticated: true, mode: "managed", username: "operator", preferences: true, profileID: "shared",
+    } }));
+    await page.route("**/desk/profile", r => r.fulfill({ json: {
+      revision: "1", columns: [], views: [], favourites: ["alpha-worker", "beta-worker"]
+        .map(term => ({ name: "Workloads", url: workload(term) })),
+    } }));
+    await page.goto(base() + "/#/favourites?namespace=lab");
+    await page.getByLabel("Shared with this login").check();
+    const links = page.locator(".library-item a");
+    await links.nth(1).waitFor();
+    const names = await links.allInnerTexts();
+    const labels = await page.locator(".library-item button").evaluateAll(
+      items => items.map(b => b.getAttribute("aria-label")),
+    );
+    assert.equal(new Set(names).size, 2);
+    assert.equal(new Set(labels).size, 2);
+    assert.doesNotMatch([...names, ...labels].join(" "), /alpha|beta/);
+  });
 }

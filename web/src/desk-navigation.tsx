@@ -714,14 +714,19 @@ export function Library({ recent = false }: { recent?: boolean }) {
           </p>
         </div>
       )}
-      {urls.map((url) => {
+      {urls.map((url, index) => {
         const hit = n.resolve(url);
+        // Derive labels locally. A shared list can distinguish filters without
+        // publishing their contents in the visible or accessible name.
+        const filter = hit && !isResource(url) && split(url).q.get("q");
+        const view = filter && "Filtered view " + (index + 1) +
+          (n.shared && n.accountLinks ? "" : " · " + (filter.length > 60 ? filter.slice(0, 60) + "…" : filter));
         return (
           <div className="library-item" key={url}>
             {hit ? (
               <a href={hit.url}>
                 {hit.name}
-                <small>{hit.meta}</small>
+                <small>{view || hit.meta}</small>
               </a>
             ) : (
               <span>
@@ -729,7 +734,7 @@ export function Library({ recent = false }: { recent?: boolean }) {
               </span>
             )}
             <button
-              aria-label={"Remove " + (hit?.name ?? "unavailable entry")}
+              aria-label={"Remove " + (hit?.name ?? "unavailable entry") + (view ? " · " + view : "")}
               title="Remove"
               onClick={() =>
                 recent
