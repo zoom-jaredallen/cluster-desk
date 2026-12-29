@@ -86,6 +86,16 @@ export function activityTests(browser, base) {
     assert.equal(matching, 1);
   });
 
+  test("CD-BUG-0050 an unavailable full search can return to the preview", async (t) => {
+    const { page, calls } = await fixture(t, ({ query, send }) =>
+      query.limit ? send(first) : send({ message: "History interrupted" }, 503));
+    await filter(page).fill(resource(101));
+    await page.getByRole("alert").filter({ hasText: "History interrupted" }).waitFor();
+    await button(page, "Clear filters").click();
+    await rows(page).first().waitFor();
+    assert.deepEqual(calls.map(q => q.limit), ["100", undefined, "100"]);
+  });
+
   test("CD-BUG-0050 clearing a pending global filter restores usable preview rows without waiting for full history", { timeout: 15_000 }, async (t) => {
     const held = Promise.withResolvers();
     const release = Promise.withResolvers();

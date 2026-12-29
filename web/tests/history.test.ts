@@ -32,3 +32,15 @@ test("a missing launcher sample clears the current reading and breaks the line",
   h = record(h, 30000, [2]);
   assert.equal(series(h, 0, 60000).length, 2);
 });
+
+test("CD-BUG-0027 partial samples keep other observations at their own times in one bucket", () => {
+  let h = record([], 30000, [1, 2, 10]);
+  h = record(h, 31000, [undefined, undefined, 11]);
+  assert.deepEqual(series(h, 0, 90000), [[[30000, 1]]]);
+  assert.deepEqual(series(h, 2, 90000), [[[31000, 11]]]);
+  h = record(h, 32000, [2, 3, undefined]);
+  assert.deepEqual(series(h, 2, 90000), [[[31000, 11]]]);
+  h = record(h, 45000, [4, 5, 13]);
+  assert.deepEqual(series(h, 1, 90000), [[[32000, 3], [45000, 5]]]);
+  assert.deepEqual(series(h, 2, 90000), [[[31000, 11], [45000, 13]]]);
+});

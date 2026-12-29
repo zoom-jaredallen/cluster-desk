@@ -1,4 +1,4 @@
-import { useEffect, useState, useId } from "react";
+import { useEffect, useEffectEvent, useState, useId } from "react";
 import { Activity } from "lucide-react";
 import { record, series, windowed, type Sample } from "./history";
 import "./history.css";
@@ -13,14 +13,17 @@ export function useHistory(
     scope,
     rows: [],
   });
-  const encoded = JSON.stringify(values);
+  // A render alone is not a new sample. Snapshot the readings only for
+  // the response timestamp, preserving unsampled entries.
+  const readings = useEffectEvent(() => values);
   useEffect(() => {
+    const sample = readings();
     setHistory((old) => {
       const base = scope === old.scope ? old.rows : [];
-      const rows = scope ? record(base, at, JSON.parse(encoded)) : [];
+      const rows = scope ? record(base, at, sample) : [];
       return old.scope === scope && old.rows === rows ? old : { scope, rows };
     });
-  }, [scope, at, encoded]);
+  }, [scope, at]);
   return history.scope === scope ? history.rows : [];
 }
 const clock = (at: number) =>

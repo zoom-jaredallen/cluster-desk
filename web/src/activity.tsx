@@ -257,18 +257,17 @@ export function Activity({
     if (view.needsAll) loadAll?.();
     else if (!view.globalView) cancelExpansion?.();
   }, [view.needsAll, view.globalView, loadAll, cancelExpansion]);
-  if (error) return (
-    <div className="error" role="alert">
-      <b>Unable to load activity</b>
-      <p>{error}</p>
-      <button onClick={retry}>Retry</button>
-    </div>
-  );
   const loading = !items || view.needsAll;
   return (
     <section className="panel activity-grid">
-      {(view.active || view.shown.length > 0) && view.tools}
-      {loading ? (
+      {(view.globalView || view.shown.length > 0) && view.tools}
+      {error ? (
+        <div className="error" role="alert">
+          <b>Unable to load activity</b>
+          <p>{error}</p>
+          {retry && <button onClick={retry}>Retry</button>}
+        </div>
+      ) : loading ? (
         <p role="status">Loading activity…</p>
       ) : view.shown.length ? (
         <ol className="activity-list">

@@ -48,7 +48,7 @@ export function useConsoleInventory(
   const history = useHistory(
     keepHistory ? JSON.stringify([readScope, namespace]) : "",
     inv.data && section !== "vms" ? inv.sampled?.getTime() ?? NaN : NaN,
-    [compute ? totals.cpu : null, compute ? totals.memory : null, storage ? totals.requested : null],
+    [compute ? totals.cpu : undefined, compute ? totals.memory : undefined, storage ? totals.requested : undefined],
   );
   return {
     inv, snapshot, totals, history, refreshInventory,
