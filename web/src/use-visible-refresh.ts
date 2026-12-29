@@ -18,6 +18,11 @@ export function useVisibleRefresh(ms: number, refresh: () => void, focus = false
       if (document.hidden || !navigator.onLine) return;
       timer = window.setInterval(tick, ms);
     }
+    function offline() {
+      // An interrupted read cannot satisfy the next online refresh.
+      last = -Infinity;
+      schedule();
+    }
     function resume() {
       schedule();
       tick();
@@ -25,13 +30,13 @@ export function useVisibleRefresh(ms: number, refresh: () => void, focus = false
     schedule();
     document.addEventListener("visibilitychange", resume);
     window.addEventListener("online", resume);
-    window.addEventListener("offline", schedule);
+    window.addEventListener("offline", offline);
     if (focus) window.addEventListener("focus", resume);
     return () => {
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", resume);
       window.removeEventListener("online", resume);
-      window.removeEventListener("offline", schedule);
+      window.removeEventListener("offline", offline);
       window.removeEventListener("focus", resume);
     };
   }, [ms, focus]);

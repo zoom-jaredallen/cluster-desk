@@ -413,16 +413,18 @@ function AddKey({
                 disabled={busy}
                 onChange={async (e) => {
                   const f = e.target.files?.[0];
-                  await inspect("");
+                  void inspect("");
+                  const id = sequence.current;
                   if (!f) return;
                   if (f.size > 8192) {
                     setError("Choose a .pub file up to 8 KiB.");
                     return;
                   }
                   try {
-                    await inspect(await f.text());
+                    const value = await f.text();
+                    if (id === sequence.current) await inspect(value);
                   } catch {
-                    setError("Could not read this file.");
+                    if (id === sequence.current) setError("Could not read this file.");
                   }
                 }}
               />

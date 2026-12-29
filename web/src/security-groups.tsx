@@ -788,13 +788,15 @@ function Workspace({
     }
   }
   if (!state) {
-    const text = result.error || "Loading security groups…";
+    const text = result.error
+      ? <p role="alert">{result.error}</p>
+      : <p role="status">Loading security groups…</p>;
     return close ? (
       <Drawer title="Security groups" onClose={close}>
         {text}
       </Drawer>
     ) : (
-      <p>{text}</p>
+      text
     );
   }
   function preview(operation: string, scope = "", groups: SGGroup[] = []) {
