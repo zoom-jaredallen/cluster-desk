@@ -70,7 +70,9 @@ function Inventory({
         <InventoryTable
           key={preferenceKey("drift." + result.data.uid)}
           report={result.data}
-          observedAt={result.busy ? undefined : result.sampled?.getTime()}
+          observedAt={result.busy || result.sampledRevision !== revision
+            ? undefined
+            : result.sampled?.getTime()}
         />
       ) : (
         <p role="status">Checking Flux inventory…</p>

@@ -53,10 +53,22 @@ export function driftRecoveryTests(deskBrowser, base) {
     const held = Promise.withResolvers();
     state.pending = held.promise;
     state.revision = "B";
+    // Observe the exact instant that the request starts, before a subsequent
+    // React commit can mask a briefly actionable prior observation.
+    await page.evaluate(() => {
+      const fetch = window.fetch.bind(window);
+      window.fetch = (input, init) => {
+        if (String(input).includes("/drift/inventory?"))
+          window.rememberDisabledAtRead = Array.from(document.querySelectorAll("button"))
+            .find(b => b.textContent === "Remember this page")?.disabled;
+        return fetch(input, init);
+      };
+    });
     const requested = page.waitForRequest("**/drift/inventory*");
     try {
       await refresh();
       await requested;
+      assert.equal(await page.evaluate(() => window.rememberDisabledAtRead), true);
       await page.getByRole("status").filter({ hasText: "Refreshing inventory" }).waitFor();
       assert.deepEqual({ enabled: await remember.isEnabled(), timed: dates.includes(original) },
         { enabled: false, timed: true });

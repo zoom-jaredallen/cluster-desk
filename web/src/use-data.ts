@@ -7,6 +7,7 @@ export type Result<T> = {
   error?: string;
   status?: number;
   sampled?: Date;
+  sampledRevision?: number;
   // The section actually read, after merge fallback and queued invalidations.
   sampledSection?: string;
   // A partial update can retain older rows. Only certify a complete read.
@@ -54,6 +55,8 @@ export function useData<T>(
         return;
       }
       running = true;
+      // Capture the initiating revision before any newer refresh is queued.
+      const sampledRevision = last.current.revision;
       const started = Date.now();
       setResult((old) =>
         old.url === url && old.scope === scope
@@ -125,7 +128,7 @@ export function useData<T>(
         change?.sample?.(current, data);
         current = data;
         setResult({
-          url, scope, data, busy: false, sampled: new Date(),
+          url, scope, data, busy: false, sampled: new Date(), sampledRevision,
           sampledSection: partial ? filter : undefined,
           fullReadStarted: partial ? undefined : started,
         });
