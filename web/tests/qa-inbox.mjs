@@ -12,14 +12,7 @@ export function inboxTests(browser, base) {
   };
   const other = { ...alert, fingerprint: "qa-worker-two", pod: "worker-two", uid: "two" };
   const otherNamespace = { ...alert, fingerprint: "qa-alt-worker", namespace: alternateScope, pod: "worker-alt", uid: "alt" };
-  const started = Date.now();
-  const review = {
-    state: "review", reviewId: "qa-review", rule: alert.rule, namespace: scope,
-    pod: alert.pod, uid: alert.uid, expiresAt: new Date(started + 120_000).toISOString(),
-    endsAt: new Date(started + 300_000).toISOString(),
-  };
-  const accepted = { ...review, state: "accepted", silenceId: "qa-silence" };
-  const requestBody = { reviewId: review.reviewId, confirm: alert.rule };
+  const requestBody = { reviewId: "qa-review", confirm: alert.rule };
   const silencePaths = ["/api/v1/operations/alerts/silences/review", "/api/v1/operations/alerts/silences/apply"];
   const button = (root, name) => root.getByRole("button", { name, exact: true });
   const acceptedStatus = (page) => page.getByText(/Alertmanager accepted the silence/);
@@ -37,6 +30,7 @@ export function inboxTests(browser, base) {
   });
 
   async function fixture(t, { apply, delivery, local = (route) => route.fulfill({ json: incidents(scope) }) }) {
+    let accepted;
     const context = await browser().newContext({
       viewport: { width: 320, height: 640 }, colorScheme: "dark", hasTouch: true,
       reducedMotion: "reduce", serviceWorkers: "block",
@@ -61,8 +55,18 @@ export function inboxTests(browser, base) {
       if (request.method() === "POST" && silencePaths.includes(path)) {
         const body = request.postDataJSON();
         posted.push({ path, body });
-        if (path.endsWith("/review")) return send(review);
-        return apply(route, posted.filter((r) => r.path.endsWith("/apply")).length);
+        if (path.endsWith("/review")) {
+          // A full run can take longer than the silence itself before reaching this test.
+          const started = Date.now();
+          const review = {
+            state: "review", reviewId: requestBody.reviewId, rule: alert.rule, namespace: scope,
+            pod: alert.pod, uid: alert.uid, expiresAt: new Date(started + 120_000).toISOString(),
+            endsAt: new Date(started + body.minutes * 60_000).toISOString(),
+          };
+          accepted = { ...review, state: "accepted", silenceId: "qa-silence" };
+          return send(review);
+        }
+        return apply(route, posted.filter((r) => r.path.endsWith("/apply")).length, accepted);
       }
       if (request.method() === "GET") {
         switch (path) {
@@ -121,7 +125,7 @@ export function inboxTests(browser, base) {
     let simulatedAcceptance;
     const f = await fixture(t, {
       delivery: (route, n) => route.fulfill({ json: deliveries(n === 1 ? [alert, other] : [confirmed, other]) }),
-      apply: (route, n) => {
+      apply: (route, n, accepted) => {
         if (n === 1) {
           simulatedAcceptance = accepted;
           return route.abort("failed");
@@ -153,7 +157,7 @@ export function inboxTests(browser, base) {
           }
           return route.fulfill({ json: deliveries(n === 1 ? [alert, other] : [confirmed, other]) });
         },
-        apply: (route) => route.fulfill({ json: accepted }),
+        apply: (route, _n, accepted) => route.fulfill({ json: accepted }),
       });
       const confirm = await prepare(f);
       await Promise.all([
