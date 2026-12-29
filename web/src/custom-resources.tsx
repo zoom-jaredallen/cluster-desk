@@ -154,11 +154,17 @@ function Instances({ type, version, namespace, item, warnings, select, refresh }
         render: (row) => <Status value={conditionLabel(row)} /> },
     ],
   });
-  // Filtering and sorting need complete coverage. Bound automatic work to
-  // five requests, then let the operator choose whether to fetch more.
+  // Stop when the requested page is available. Filtering and sorting need
+  // complete coverage, with the same five-request limit for automatic reads.
+  const automatic = !!snapshot?.nextCursor && pageCount < 5 && (view.needsAll || !!view.missingPage);
   useEffect(() => {
-    if (view.needsAll && pageCount < 5 && !busy && !failure) more();
-  }, [view.needsAll, pageCount, busy, failure]);
+    if (automatic && !busy && !failure) more();
+  }, [automatic, pageCount, busy, failure]);
+
+  function restart() {
+    select(version, undefined, true);
+    refresh();
+  }
 
   return <>
     {notice && <div className="cr-notice" role="alert">
@@ -175,12 +181,21 @@ function Instances({ type, version, namespace, item, warnings, select, refresh }
         </div>
         {failure && <div className="cr-notice" role="alert">
           {failure}{snapshot && <span>Showing previously loaded instances.</span>}
-          <button onClick={() => { select(version, undefined, true); refresh(); }}>Return to first page</button>
+          <button onClick={restart}>Return to first page</button>
+        </div>}
+        {snapshot && view.missingPage && !busy && !failure && !automatic && <div className="cr-notice" role="alert">
+          {snapshot.nextCursor ? <>
+            Page {view.missingPage} is beyond the {snapshot.items.length} loaded instances.
+            <button onClick={more}>Load more</button>
+          </> : <>
+            Page {view.missingPage} is unavailable in these results.
+            <button onClick={restart}>Return to first page</button>
+          </>}
         </div>}
         {busy && <p className="cr-progress" role="status">{snapshot ? "Loading more instances…" : "Loading instances…"}</p>}
         {snapshot && <RowTable view={view} rowKey={(row) => row.uid} activateRow={open}
           empty={view.active ? "No matches in the loaded instances." : "No instances in " + namespace + "."} />}
-        {snapshot?.nextCursor && !busy && !failure && (pageCount >= 5 || !view.shown.length) &&
+        {snapshot?.nextCursor && !busy && !failure && !view.missingPage && (pageCount >= 5 || !view.shown.length) &&
           <div className="cr-notice"><span>Results cover {snapshot.items.length} loaded instances.</span>
             <button onClick={more}>Load more</button></div>}
       </section>

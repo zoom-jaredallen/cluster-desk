@@ -50,4 +50,64 @@ export function navigationRecoveryTests(deskBrowser, base) {
     await check("beta-worker");
     assert.deepEqual(writes, []);
   });
+
+  const instances = "#/custom-resources?namespace=lab&crScope=lab&crType=widgets.qa.example.test&crVersion=";
+  async function resources(t) {
+    const page = await browser(t);
+    const state = { reads: [], total: 650, expired: false, versions: ["v1", "v1beta1"] };
+    await page.route("**/operations/custom-resource-types?*", r => r.fulfill({ json: {
+      items: [{ typeId: "widgets", group: "qa.example.test", resource: "widgets", kind: "Widget",
+        versions: state.versions, preferredVersion: "v1", scope: "Namespaced", confirmed: true, conditions: true }],
+      warnings: [],
+    } }));
+    await page.route("**/namespaces/lab/custom-resources/**", r => {
+      const params = new URL(r.request().url()).searchParams;
+      const start = Number(params.get("cursor"));
+      state.reads.push(start);
+      if (state.expired && start) return r.fulfill({ status: 410, json: { message: "Continuation expired." } });
+      return r.fulfill({ json: {
+        total: state.total, nextCursor: start + 100 < state.total ? String(start + 100) : undefined,
+        items: Array.from({ length: Math.min(100, state.total - start) }, (_, i) => ({
+          uid: "row-" + (start + i), version: params.get("version"), createdAt: "2026-01-01T00:00:00Z",
+          name: "relay-" + String(start + i).padStart(3, "0"), conditions: [{ type: "Ready", status: "False" }],
+        })),
+      } });
+    });
+    return { page, state, search: page.getByLabel("Search instances", { exact: true }) };
+  }
+
+  test("CD-BUG-0007 shared instance pages load bounded continuations and explain missing ranges", async t => {
+    const { page, state } = await resources(t);
+    const target = n => base() + "/" + instances + "v1&cr-size=100&cr-page=" + n;
+    await page.goto(target(2));
+    await button(page, "relay-100").waitFor({ timeout: 3000 });
+    assert.deepEqual(state.reads, [0, 100]);
+    state.reads.length = 0;
+    await page.reload();
+    await button(page, "relay-100").waitFor();
+    assert.deepEqual(state.reads, [0, 100]);
+    await page.goto(target(6));
+    const warning = page.getByRole("alert").filter({ hasText: "Page 6" });
+    await warning.waitFor();
+    assert.deepEqual(state.reads, [0, 100, 200, 300, 400]);
+    await button(page, "Load more").press("Enter");
+    await button(page, "relay-500").waitFor();
+    assert.equal(await warning.count(), 0);
+    await page.goBack();
+    await button(page, "relay-100").waitFor();
+    state.total = 80;
+    await page.reload();
+    const absent = page.getByRole("alert").filter({ hasText: "Page 2" });
+    await absent.waitFor();
+    await button(absent, "Return to first page").press("Enter");
+    await page.waitForURL(url => !url.hash.includes("cr-page="));
+    await button(page, "relay-000").waitFor();
+    state.total = 111;
+    state.expired = true;
+    await page.goto(target(2));
+    await page.reload();
+    await page.getByRole("alert").filter({ hasText: "Continuation expired" }).waitFor();
+    await button(page, "Return to first page").press("Enter");
+    await page.waitForURL(url => !url.hash.includes("cr-page="));
+  });
 }

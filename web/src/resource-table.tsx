@@ -539,6 +539,7 @@ export function useRows<T>({
     tools,
     footer,
     shown,
+    missingPage: page > last ? page + 1 : undefined,
     needsAll,
     globalView,
     active,
