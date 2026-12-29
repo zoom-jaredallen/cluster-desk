@@ -14,11 +14,12 @@ import type {
 import { PageActions, Pair, ResourceContext, Status } from "./components";
 import { RowTable, useRows } from "./resource-table";
 import { RolloutReview } from "./rollouts-review";
+import { useSelectedUID } from "./use-selected-uid";
 import { useData } from "./use-data";
 import "./rollouts.css";
 
 type Props = { namespace: string; revision: number; writable: boolean };
-type Selection = Pick<RolloutWorkload, "namespace" | "kind" | "name">;
+type Selection = Pick<RolloutWorkload, "namespace" | "kind" | "name" | "uid">;
 type Review = { workload: RolloutWorkload } & (
   | { operation: "restart" }
   | { operation: "rollback"; revision: RolloutRevision }
@@ -37,11 +38,12 @@ function routeQuery() {
 
 function rolloutLink(selection?: Selection, tab = "") {
   const q = routeQuery();
-  for (const key of ["scope", "kind", "workload", "tab"]) q.delete(key);
+  for (const key of ["scope", "kind", "workload", "tab", "uid"]) q.delete(key);
   if (selection) {
     q.set("scope", selection.namespace);
     q.set("kind", selection.kind);
     q.set("workload", selection.name);
+    if (selection.uid) q.set("uid", selection.uid);
     if (tab) q.set("tab", tab);
   }
   return "#/rollouts" + (q.size ? "?" + q : "");
@@ -443,6 +445,14 @@ function RolloutDetailView({
     revision + refreshed,
   );
   const detail = result.data;
+  const uid = useSelectedUID(selection.uid, detail?.workload.uid);
+  if (detail && (!uid || detail.workload.uid !== uid)) {
+    return (
+      <p className="panel rollout-notice" role="alert">
+        This workload was replaced. <a href={rolloutLink()}>Return to Rollouts</a> and select the current workload.
+      </p>
+    );
+  }
   const refresh = () => setRefreshed((n) => n + 1);
   const canRestart = writable && detail?.restart;
   const firstProblem = detail?.pods[0];
@@ -620,10 +630,11 @@ export function Rollouts(props: Props) {
     );
   }
   const tab = params.get("tab");
+  const uid = params.get("uid") || "";
   return (
     <RolloutDetailView
-      key={namespace + "/" + kind + "/" + name}
-      selection={{ namespace, kind, name }}
+      key={JSON.stringify([namespace, kind, name, uid])}
+      selection={{ namespace, kind, name, uid }}
       revision={props.revision}
       writable={props.writable}
       tab={tab === "history" || tab === "pods" ? tab : ""}

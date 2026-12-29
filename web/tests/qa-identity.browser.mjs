@@ -1,0 +1,61 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+const button = (page, name) => page.getByRole("button", { name, exact: true });
+const link = (page, name) => page.getByRole("link", { name, exact: true });
+const query = (page) => new URLSearchParams(page.url().split("?")[1]);
+const alert = (page) => page.getByRole("alert").filter({ hasText: /replaced/i });
+
+// Watch both paths so the pre-fix failure records an exposed action rather than a timeout.
+async function expectReplacement(page, ...actions) {
+  const warning = alert(page);
+  await warning.or(button(page, actions[0])).first().waitFor();
+  for (const action of actions) assert.equal(await button(page, action).count(), 0, action);
+  await warning.waitFor();
+}
+
+const workload = {
+  name: "web", namespace: "lab", kind: "Deployment", uid: "live",
+  generation: 4, observedGeneration: 4, health: "Failed", strategy: "RollingUpdate",
+  desired: 1, updated: 1, ready: 0, available: 0,
+};
+const detail = (workload) => ({
+  workload, restart: true, rollback: true, historyState: "available", podState: "available",
+  pods: [], revisions: [{ name: "web-old", uid: "rs-id", resourceVersion: "17",
+    revision: "1", ready: 0, current: false, rollback: true }],
+});
+const rolloutURL = "/#/rollouts?namespace=lab&scope=lab&kind=Deployment&workload=web";
+const rolloutRead = "**/api/v1/operations/rollouts/lab/Deployment/web";
+const rolloutWrite = "**/api/v1/namespaces/lab/operations/rollouts/Deployment/web";
+const rollback = "Review rollback to revision 1";
+
+export function identityTests({ storageFixture, base }) {
+  test("CD-BUG-0052 Rollouts guards both actions across replacement and reselection", async (t) => {
+    const { page, reply } = await storageFixture(t);
+    let live = workload;
+    await reply("operations/rollouts?*", { state: "available", items: [workload], sources: [] });
+    await page.route(rolloutRead, r => r.fulfill({ json: detail(live) }));
+    const writes = [];
+    await page.route(rolloutWrite, r => {
+      writes.push(r.request().postDataJSON());
+      return r.fulfill({ status: 409, json: { message: "Changed." } });
+    });
+    await page.goto(base() + rolloutURL + "&uid=original&tab=history");
+    await expectReplacement(page, rollback, "Review restart");
+    assert.deepEqual(writes, []);
+    await link(page, "Back to Rollouts").click();
+    await link(page, "web").waitFor();
+    assert.equal(query(page).has("uid"), false);
+    await link(page, "web").click();
+    await button(page, "Review restart").waitFor();
+    assert.equal(query(page).get("uid"), workload.uid);
+    await link(page, "Revision history").click();
+    await button(page, rollback).waitFor();
+    assert.equal(query(page).get("uid"), workload.uid);
+    live = { ...workload, uid: "another" };
+    await button(page, "Refresh").click();
+    await alert(page).waitFor();
+    await expectReplacement(page, rollback, "Review restart");
+    assert.deepEqual(writes, []);
+  });
+}
