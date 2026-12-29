@@ -2,6 +2,32 @@
 
 The 1.0 series covers the [0.5–1.0 implementation milestones](superpowers/plans/2026-12-03-release-roadmap.md). Use the [release record](validation.md) for published digests. Treat migration on heterogeneous-core RK3588 hosts as experimental.
 
+## Phase 9 on Pi5
+
+29 December 2026, 18:39:13–20:39:13 AEDT · [Build and recovery](validation.md#phase-9-on-pi5) · [Local comparisons](development/phase-9-performance.md)
+
+**Passed on `2a46936`.** The same seven-Pod verifier used for revision 46 accepted all 241 consecutive 30-second readings, 25 probe pairs (health 200 and unauthenticated inventory 401) and 20 authenticated Chromium cycles through HTTPS. All 595 API reads passed, with pagination in every cycle. The workload identities, readiness, restart counts and claim stayed stable. There were no observer alerts, OOM kills, lost leases, slow SQL events or throttling. Peak temperature was 46.3 °C. The final check confirmed revision 47, the same frontend asset, healthy ingress and a ready console with zero restarts.
+
+| Measurement | Revision 46 · Milestone 8 | Revision 47 · Phase 9 |
+| --- | ---: | ---: |
+| Browser API reads | 603 | 595 |
+| Median / p95 step (ms) | 47 / 67 | 48.5 / 64 |
+| Median / p95 Dashboard (ms) | 47 / 53 | 53 / 56 |
+| Median / p95 reconnect (ms) | 62.5 / 75 | 60.5 / 68 |
+| Median / p95 Discover (ms) | 17.5 / 29 | 19 / 25 |
+| Health p95 (ms) | 18.8 | 17.7 |
+| Mean CPU (mCPU) | 0.691 | 0.669 |
+| Initial idle mean CPU (mCPU) | 0.194 | 0.192 |
+| Initial idle median (MiB) | 16.004 | 16.707 |
+| Active median (MiB) | 20.844 | 19.094 |
+| Final idle median (MiB) | 18.770 | 16.563 |
+| Peak working set (MiB) | 62.938 | 65.531 |
+| Median growth (MiB) | −1.246 | −0.330 |
+
+The first and last 20 readings define the idle periods. The initial CPU figure uses the first 19 intervals. Growth compares the last 120 readings with the first 120. Both peaks occurred before scheduled browser activity. Phase 9 stayed below 192 MiB peak and 16 MiB growth. Final idle memory fell 2.21 MiB. Dashboard median rose 6 ms (13%), with a 3 ms increase at p95. Refresh p95 held at 60 ms. Repeat the Dashboard comparison on the next candidate. This single-node comparison includes intervening QA changes as well as Phase 9. The [synthetic inventory benchmarks](development/phase-9-performance.md) isolate the Phase 9 changes.
+
+**Outside the window.** Five roughly one-second homepage probes failed during the single-replica Recreate switch (one 502 and four 503s). Homepage, health and readiness recovered to 200. Before and after the rollout, authenticated checks matched one bound claim and volume, the expected Deployment target and one optional inventory warning. The post-upgrade browser verified Resource checks keyboard interaction and threshold persistence, fleet search and Deployment identity, disabled promotion, Compare, Recovery, History, Apps, Discover, Installed and reload. Desktop light and phone dark checks recorded no browser errors or failed requests. A separate smoke cycle completed 41 API reads. Remote peers, promotion writes and installer changes were outside this exercise.
+
 ## Milestone 8 on Pi5
 
 29 December 2026, 11:14:12–13:14:12 AEDT · [Private build and recovery](validation.md#milestone-8-on-pi5) · [Feature evidence](evidence/multi-cluster-management.md)

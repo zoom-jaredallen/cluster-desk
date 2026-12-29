@@ -1,5 +1,21 @@
 # Cluster Desk qualification · 29 December 2026
 
+## Phase 9 on Pi5
+
+29 December 2026 AEDT · [Source `2a46936`](https://github.com/zoom-jaredallen/cluster-desk/commit/2a4693627d2bca47cb9140105ebc715c11f60624) · [Endurance results](candidate-qualification.md#phase-9-on-pi5) · [Local measurements](development/phase-9-performance.md)
+
+Main fast-forwarded three commits from `ceb1fac`. [Verify and package](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/52471225973), [CodeQL](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/52471223892) and [Publish signed workspaces](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/52471225814) passed on the first attempt. The latter published [workspace-v1.5.0-rc.98.66](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/workspace-v1.5.0-rc.98.66). The private ARM64 build and chart came from the same Git archive. The console version remains `1.5.0-rc.98`. No public console release or Kubelab change.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| ARM64 manifest | `4df1337fefc5eeedc50f807ea4edeacb6fc9e1c9e268a9a90fa439599e6cd3fb` |
+| Image configuration | `44c7aa59ce2e77ceef253176479c0959f3a95063f55326e8d66c0200facd11cb` |
+| Chart | `797f616c862f4878407e77e40a3b1bc0a192f272d9fc25a0e7b75c92be1a666d` |
+
+Checked the revision label, non-root user, architecture, layers, transferred files, CRI configuration and running digest. The server-side Helm preview and strict admission passed. Helm upgraded revision 46 to **47**. Only the pinned image changed in the manifest and effective values. The Deployment UID, existing cluster-admin grants, six other running Pods and NVMe-backed claim were preserved. Promotion writes remain disabled and the Pi has no fleet peers.
+
+**Recovery.** The [revision 46 image](#milestone-8-on-pi5) was still available after the window. Verify the bound claim, back up the database and check for outstanding receipts and proposals before rolling back to the matching chart, values and image. Follow the [recovery guide](multi-cluster-management.md#recover-or-disconnect). Recheck permissions, data, ingress, readiness and sign-in after recovery.
+
 ## Milestone 8 on Pi5
 
 29 December 2026 AEDT · [Source `554aa69`](https://github.com/zoom-jaredallen/cluster-desk/commit/554aa691fa23786f6d4a92484c8fa5053587a40b) · [Endurance results](candidate-qualification.md#milestone-8-on-pi5) · [Feature evidence](evidence/multi-cluster-management.md)
