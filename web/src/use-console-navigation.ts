@@ -114,11 +114,14 @@ export function useConsoleNavigation(brandName: string) {
       if (new URL(event.newURL).hash !== location.hash) return;
       const old = routeFor(previous),
         next = routeFor(location.hash);
-      if (old.group !== next.group || old.namespace !== next.namespace || (old.page === "stacks" && next.page !== old.page)) {
+      if (old.group !== next.group || old.namespace !== next.namespace ||
+          (old.page === "stacks" && next.page !== old.page) ||
+          (old.page === "deploy" && previous !== location.hash)) {
         if (
           dirty.current === "busy" ||
           (dirty.current === true &&
-            !window.confirm(old.page === "stacks" ? "Discard unsaved stack changes?" : "Discard unsaved security group changes?"))
+            !window.confirm(old.page === "deploy" ? "Discard unsaved deployment changes?" :
+              old.page === "stacks" ? "Discard unsaved stack changes?" : "Discard unsaved security group changes?"))
         ) {
           // A stack tab can render immediately, before the shell consumes its
           // queued hash event. Restore that tab only within the accepted scope.

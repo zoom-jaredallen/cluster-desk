@@ -44,6 +44,30 @@ export function deploymentRegressionTests({ fixture, access, base }) {
   }
 
   for (const width of [320, 1440]) for (const theme of ["light", "dark"]) {
+    test(`CD-BUG-0001 leaving an unsaved draft requires consent at ${width} ${theme}`, async t => {
+      const { page, field } = await draft(t, width, theme);
+      await field("Workload name").fill("campaign-notes");
+      await field("Container image").fill(image);
+      const warnings = [];
+      page.on("dialog", async dialog => {
+        warnings.push(dialog.message());
+        await dialog.dismiss();
+      });
+      if (width === 320) await page.getByRole("button", { name: "Open navigation" }).click();
+      const nav = page.getByRole("navigation", { name: "Main navigation" });
+      await nav.getByRole("link", { name: "Dashboard", exact: true }).click();
+      await page.waitForFunction(() => location.hash.startsWith("#/deploy") || document.querySelector('main[data-page="dashboard"]'));
+      if (!warnings.length) await page.goBack();
+      await field("Container image").waitFor();
+      assert.equal(await field("Workload name").inputValue(), "campaign-notes");
+      assert.equal(await field("Container image").inputValue(), image);
+      assert.match(warnings[0], /unsaved deployment/i);
+      await page.evaluate(() => { location.hash = "#/deploy?namespace=other"; });
+      await page.waitForURL("**/#/deploy?namespace=lab");
+      assert.equal(await field("Workload name").inputValue(), "campaign-notes");
+      assert.equal(warnings.length, 2);
+    });
+
     test(`CD-BUG-0012 leaving the picker cancels a late template selection at ${width} ${theme}`, async t => {
       const { page, field, button, select } = await draft(t, width, theme);
       const local = image.replace("relay", "local");

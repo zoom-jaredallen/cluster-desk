@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import {
   ArrowRight,
   Check,
@@ -84,12 +84,14 @@ export default function ImageDeployment({
   admin,
   writable,
   query,
+  dirty,
 }: {
   namespace: string;
   allowed?: string[];
   admin: boolean;
   writable: boolean;
   query: URLSearchParams;
+  dirty: RefObject<boolean | "saved" | "busy">;
 }) {
   const [draft, setDraft] = useState(() =>
     initialDraft(initialNS(namespace, allowed)),
@@ -116,6 +118,23 @@ export default function ImageDeployment({
   const controller = useRef<AbortController | null>(null);
   const root = useRef<HTMLDivElement>(null);
   const ns = draft.namespace;
+  const unsaved = !receipt && (
+    !!image || !!storageClass || !!hostname ||
+    JSON.stringify(draft) !== JSON.stringify(initialDraft(ns)) ||
+    (mode === "Advanced YAML" && text !== manifest(draft))
+  );
+  useLayoutEffect(() => {
+    dirty.current = unsaved;
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = true;
+    };
+    if (unsaved) window.addEventListener("beforeunload", warn);
+    return () => {
+      dirty.current = false;
+      window.removeEventListener("beforeunload", warn);
+    };
+  }, [dirty, unsaved]);
   const canWrite = admin && writable && (!allowed || allowed.includes(ns));
   const profiles = useData<ImageProfiles>(
     ns && /^[a-z0-9][-a-z0-9]*$/.test(ns)
