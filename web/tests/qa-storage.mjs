@@ -24,7 +24,7 @@ export function storageRecoveryTests(deskBrowser, base) {
   }
 
   async function openRestore(page) {
-    await button(page, "Restore").click();
+    await button(page, "Restore").press("Enter");
     const dialog = page.getByRole("dialog");
     await dialog.getByLabel("Encrypted archive").setInputFiles(archive("accounts"));
     await button(dialog, "Verify and review").press("Enter");
@@ -55,5 +55,59 @@ export function storageRecoveryTests(deskBrowser, base) {
     assert.ok(await apply.isDisabled());
     assert.match(await dialog.innerText(), /preserve.*current.*accounts/i);
     assert.match(await dialog.innerText(), /signs everyone out/i);
+  });
+
+  test("CD-BUG-0011 a rejected restore requires a new review and fresh confirmation", async (t) => {
+    const page = await settings(t, "backups");
+    let count = 0;
+    const tickets = [];
+    await page.route("**/desk/restore/review", r => r.fulfill({ json: summary(++count) }));
+    await page.route("**/desk/restore/apply", r => {
+      tickets.push(r.request().headers()["x-desk-review"]);
+      return tickets.length === 1
+        ? r.fulfill({ status: 409, json: { message: "Review the same archive again." } })
+        : r.abort("connectionreset");
+    });
+    const dialog = await openRestore(page);
+    const confirm = dialog.getByLabel(/Type RESTORE/);
+    const apply = button(dialog, "Restore configuration");
+    await confirm.fill("RESTORE");
+    await apply.click();
+    const alert = dialog.getByRole("alert");
+    await alert.waitFor();
+    assert.match(await alert.innerText(), /Review the same archive/);
+    assert.equal(await apply.count(), 0);
+    const verify = button(dialog, "Verify and review");
+    assert.ok(await verify.isEnabled());
+    assert.equal(await dialog.getByLabel("Encrypted archive").evaluate(input => input.files[0].name), "accounts.cdesk");
+    await verify.press("Enter");
+    await confirm.waitFor();
+    assert.equal(await confirm.inputValue(), "");
+    assert.ok(await apply.isDisabled());
+    await confirm.fill("RESTORE");
+    await apply.click();
+    await alert.waitFor();
+    assert.match(await alert.innerText(), /outcome unknown/i);
+    assert.equal(await apply.count(), 0);
+    assert.deepEqual(tickets, ["review-1", "review-2"]);
+  });
+
+  test("CD-A11Y-0002 verification focuses the summary and keeps keyboard recovery in the drawer", async (t) => {
+    const page = await settings(t, "backups", 320, "dark");
+    const opener = button(page, "Restore");
+    await opener.focus();
+    const dialog = await openRestore(page);
+    const heading = dialog.getByRole("heading", { name: /Verified archive/ });
+    const focused = locator => locator.evaluate(el => el === document.activeElement);
+    assert.ok(await focused(heading), "Verification should focus the verified archive heading");
+    await page.keyboard.press("Tab");
+    assert.ok(await focused(dialog.getByLabel(/Type RESTORE/)));
+    await page.keyboard.press("Shift+Tab");
+    // WebKit may skip file controls with keyboard navigation disabled.
+    assert.ok(await dialog.evaluate(el => el.contains(document.activeElement)));
+    assert.ok(await button(dialog, "Restore configuration").isDisabled());
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "hidden" });
+    assert.ok(await focused(opener));
   });
 }

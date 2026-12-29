@@ -4,7 +4,7 @@ import { Library } from "./desk-navigation";
 import { GitSettings } from "./git-vm";
 import { ConsoleUpdates } from "./console-updates";
 import { RefreshCw, GitBranch } from "lucide-react";
-import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import {
   Palette,
   Archive,
@@ -29,7 +29,7 @@ import type {
   PowerTasks,
   DeskProfile,
 } from "./api/generated";
-import { deskRequest, useProfile } from "./desk-profile";
+import { DeskResponseError, deskRequest, useProfile } from "./desk-profile";
 import { Drawer, PageActions } from "./components";
 import { RowTable, useRows } from "./resource-table";
 import { useData } from "./use-data";
@@ -589,11 +589,17 @@ function Administration({
     [file, pick] = useState<File>(),
     [review, setReview] = useState<RestoreReview>(),
     [confirm, type] = useState("");
+  const summary = useRef<HTMLHeadingElement>(null);
+  const archive = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false),
     [error, fail] = useState(""),
     [notice, say] = useState(
       () => sessionStorage.getItem("desk.restore.notice") || "",
     );
+  useLayoutEffect(() => {
+    if (review) summary.current?.focus();
+    else if (restore && error) archive.current?.focus();
+  }, [review, restore, error]);
   useEffect(() => {
     sessionStorage.removeItem("desk.restore.notice");
   }, []);
@@ -614,6 +620,16 @@ function Administration({
       say(await fn());
       bump((x) => x + 1);
     } catch (e) {
+      // Each apply attempt can consume its ticket, including a rejected one.
+      if (restore && review) {
+        setReview(undefined);
+        type("");
+        if (!(e instanceof DeskResponseError) || e.status >= 500) {
+          fail("Restore outcome unknown. Check current settings and sign-in access before verifying the archive again.");
+          bump((x) => x + 1);
+          return;
+        }
+      }
       fail(String(e));
     } finally {
       setBusy(false);
@@ -933,10 +949,12 @@ function Administration({
             <label>
               Encrypted archive
               <input
+                ref={archive}
                 type="file"
                 accept=".cdesk"
                 disabled={busy}
                 onChange={(e) => {
+                  fail("");
                   pick(e.target.files?.[0]);
                   setReview(undefined);
                   type("");
@@ -945,7 +963,9 @@ function Administration({
             </label>
             {review ? (
               <>
-                <h3>Verified archive · {stamp(review.created)}</h3>
+                <h3 ref={summary} tabIndex={-1}>
+                  Verified archive · {stamp(review.created)}
+                </h3>
                 <p>
                   {review.accounts === 0
                     ? "This archive preserves current built-in accounts."
@@ -978,6 +998,7 @@ function Administration({
                 <label>
                   Type RESTORE within five minutes
                   <input
+                    disabled={busy}
                     value={confirm}
                     onChange={(e) => type(e.target.value)}
                   />

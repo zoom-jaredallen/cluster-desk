@@ -10,6 +10,14 @@ import { useTab } from "./tab-memory";
 import { isSharedLogin } from "./preference-key";
 import type { DeskProfile } from "./api/generated";
 
+export class DeskResponseError extends Error {
+  readonly status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
 export async function deskRequest<T>(
   path: string,
   method = "GET",
@@ -39,8 +47,9 @@ export async function deskRequest<T>(
     window.dispatchEvent(new Event("clusterdesk-session-expired"));
   if (!response.ok) {
     const detail = await response.json().catch(() => ({}));
-    throw Error(
-      detail.message || "Request failed (HTTP " + response.status + ")",
+    throw new DeskResponseError(
+      response.status,
+      detail?.message || "Request failed (HTTP " + response.status + ")",
     );
   }
   return response.json();
