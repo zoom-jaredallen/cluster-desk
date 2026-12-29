@@ -69,6 +69,7 @@ export function evacuationTests({ storageFixture, base }) {
     const posts = [],
       reads = [];
     let active = options.run;
+    if (options.clock) await p.clock.install({ time: new Date(options.clock) });
     await p.setViewportSize({ width: options.width || 1440, height: 900 });
     await p.emulateMedia({ colorScheme: options.theme || "light" });
     await reply("session", {
@@ -120,7 +121,7 @@ export function evacuationTests({ storageFixture, base }) {
           : [],
       budgetsState: "available",
     });
-    await p.route("**/operations/evacuations/**", (r) => {
+    await p.route("**/operations/evacuations/**", async (r) => {
       const url = new URL(r.request().url()),
         part = url.pathname.split("/").at(-1);
       if (r.request().method() === "GET") {
@@ -131,16 +132,18 @@ export function evacuationTests({ storageFixture, base }) {
               ...preview,
               cordoned: !!active && active.status !== "returned",
               ...options.override,
-              activeRunId: active?.id,
+              activeRunId: active?.status === "returned" ? undefined : active?.id,
             },
           });
         assert.equal(part, active.id);
+        if (options.unavailable) return r.fulfill({ status: 503, json: { message: "Journal unavailable." } });
         return r.fulfill({ json: active });
       }
       const body = r.request().postDataJSON();
       posts.push({ part, body });
       assert.equal(r.request().headers()["x-clusterdesk-request"], "1");
-      if (part === "review")
+      if (part === "review") {
+        await options.holdReview;
         return r.fulfill({
           json: {
             ...body,
@@ -149,9 +152,15 @@ export function evacuationTests({ storageFixture, base }) {
             owner: "owner",
             impact: "One Pod at a time",
             recovery: "Keep the worker cordoned",
-            confirm: { name: body.node, token: "token", expires: Math.floor(Date.now() / 1000) + 300 },
+            confirm: { name: body.node, token: "token", expires: Math.floor((options.clock ?? Date.now()) / 1000) + 300 },
           },
         });
+      }
+      if (body.action === "return-to-service") {
+        active = { ...active, status: "returned", cordonOwned: false, nextAction: "The node accepts new scheduling assignments." };
+        if (options.dropReturn) return r.abort("failed");
+        return r.fulfill({ json: active });
+      }
       if (options.conflict) return r.fulfill({ status: 409, json: { message: "Worker changed. Review again." } });
       active =
         body.action === "stop"
@@ -337,4 +346,101 @@ export function evacuationTests({ storageFixture, base }) {
       .waitFor();
     assert.equal(await button(prior.p, "Review return to service").count(), 0);
   });
+
+  test("CD-BUG-0074 history distinguishes a missing journal from an empty preflight", async t => {
+    const options = { run, unavailable: true };
+    const { p, posts } = await open(t, options);
+    await p.getByText("Journal unavailable.").first().waitFor();
+    await button(p, "Run history").click();
+    const drawer = p.getByRole("dialog");
+    assert.match(await drawer.innerText(), /run77/);
+    assert.doesNotMatch(await drawer.innerText(), /No active run reported/);
+    await p.keyboard.press("Escape");
+    options.unavailable = false;
+    await button(p, "Retry").click();
+    await p.getByText("Volume not mounted", { exact: true }).waitFor();
+    await button(p, "Run history").click();
+    await drawer.getByText(run.id, { exact: true }).waitFor();
+    assert.equal(posts.length, 0);
+  });
+
+  for (const width of [390, 1440])
+    test("CD-BUG-0075 a later cordon supersedes a completed return at " + width, async t => {
+      const options = { width, run: { ...run, status: "stopped", steps: run.steps.map(s => ({ ...s, status: "pending" })) } };
+      const { p, posts } = await open(t, options);
+      await button(p, "Review return to service").click();
+      const dialog = p.getByRole("dialog");
+      await dialog.getByLabel("Type worker-03 to confirm").fill(node.name);
+      await button(dialog, "Return to service").click();
+      const message = p.getByText("The node accepts new scheduling assignments.", { exact: true });
+      await message.waitFor();
+      options.override = { cordoned: true };
+      const refresh = p.getByRole("button", { name: /^(Refresh evidence|Refresh|Recheck status)$/ }).first();
+      assert.ok(await refresh.isVisible());
+      await refresh.click();
+      await p.getByText("ARM64 · All namespaces · Cordoned", { exact: true }).waitFor();
+      await p.getByText(/Checking the worker and workload placement/).waitFor({ state: "hidden" });
+      assert.equal(await message.count(), 0);
+      await button(p, "Review evacuation").click();
+      await dialog.getByLabel("Type worker-03 to confirm").waitFor();
+      assert.deepEqual(posts.map(x => x.body.action), ["return-to-service", "return-to-service", "start"]);
+      assert.equal(posts[2].body.runId, undefined);
+    });
+
+  test("CD-BUG-0075 recover a lost return acknowledgement without replaying it or reusing its run", async t => {
+    const options = { dropReturn: true, run: { ...run, status: "stopped", steps: run.steps.map(s => ({ ...s, status: "pending" })) } };
+    const { p, posts } = await open(t, options);
+    await button(p, "Review return to service").click();
+    const dialog = p.getByRole("dialog");
+    await dialog.getByLabel("Type worker-03 to confirm").fill(node.name);
+    await button(dialog, "Return to service").click();
+    await p.getByText("ARM64 · All namespaces · Scheduling enabled", { exact: true }).waitFor();
+    await p.getByText(/Checking the worker and workload placement/).waitFor({ state: "hidden" });
+    await button(p, "Run history").click();
+    assert.match(await dialog.innerText(), /run77/);
+    await p.keyboard.press("Escape");
+    await button(p, "Review evacuation").click();
+    await dialog.getByLabel("Type worker-03 to confirm").waitFor();
+    assert.deepEqual(posts.map(row => row.part), ["review", "apply", "review"]);
+    assert.equal(posts[2].body.runId, undefined);
+  });
+
+  for (const suspended of [false, true])
+    test("CD-BUG-0076 worker approval expires even with suspended timers=" + suspended, async t => {
+      const clock = Date.now();
+      const { p, posts } = await open(t, { clock });
+      await button(p, "Review evacuation").click();
+      const dialog = p.getByRole("dialog"), apply = button(dialog, "Cordon and evacuate");
+      await dialog.getByLabel("Type worker-03 to confirm").fill(node.name);
+      assert.ok(await apply.isEnabled());
+      if (suspended) {
+        await p.clock.setFixedTime(new Date(clock + 305000));
+        await apply.press("Enter");
+      } else {
+        await p.clock.fastForward(305000);
+      }
+      assert.ok(await apply.isDisabled());
+      assert.match(await dialog.innerText(), /expired/i);
+      assert.deepEqual(posts.map(row => row.part), ["review"]);
+    });
+
+  for (const cancel of ["Escape", "Cancel"])
+    test("CD-A11Y-0009 " + cancel + " restores focus after delayed worker review", async t => {
+      const gate = Promise.withResolvers();
+      t.after(() => gate.resolve());
+      const { p, posts } = await open(t, { holdReview: gate.promise });
+      const opener = button(p, "Review evacuation");
+      await Promise.all([p.waitForRequest("**/evacuations/review"), opener.press("Enter")]);
+      await p.waitForFunction(() => document.activeElement.tagName !== "BUTTON");
+      gate.resolve();
+      const dialog = p.getByRole("dialog");
+      const input = dialog.getByLabel("Type worker-03 to confirm");
+      await input.waitFor();
+      if (cancel === "Escape") await input.press("Escape");
+      else await button(dialog, "Cancel").press("Enter");
+      await dialog.waitFor({ state: "detached" });
+      await p.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+      assert.ok(await opener.evaluate(el => el === document.activeElement));
+      assert.equal(posts.length, 1);
+    });
 }

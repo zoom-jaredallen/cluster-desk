@@ -16,7 +16,7 @@ import {
 import { Drawer, Pair } from "./components";
 import { IconButton } from "./vm-tool-button";
 import { useData } from "./use-data";
-import { requestJSON } from "./json-request";
+import { ExchangeUnavailable, requestJSON } from "./json-request";
 import type {
   EvacuationPreview,
   EvacuationRun,
@@ -271,6 +271,9 @@ export default function Evacuation({ detail, revision, refresh, back }: Props) {
   const [view, setView] = useState<View>("Preflight");
   const [drawer, setDrawer] = useState<"Run history" | "Inspector">();
   const [runId, setRunId] = useState("");
+  const [lastReturn, setLastReturn] = useState<EvacuationRun>();
+  const [expired, setExpired] = useState(false);
+  const opener = useRef<HTMLButtonElement>(null);
   const [review, setReview] = useState<{ request: EvacuationRequest; result: EvacuationReview }>();
   const [typed, setTyped] = useState("");
   const [error, setError] = useState("");
@@ -285,6 +288,14 @@ export default function Evacuation({ detail, revision, refresh, back }: Props) {
   useEffect(() => {
     if (review) input.current?.focus();
   }, [review]);
+  const confirm = review?.result.confirm;
+  const deadline = (confirm?.expires ?? 0) * 1000;
+  useEffect(() => {
+    if (!confirm) return;
+    const timer = window.setTimeout(() => setExpired(true), Math.max(0, deadline - Date.now()));
+    return () => window.clearTimeout(timer);
+  }, [confirm, deadline]);
+
   const preview = useData<EvacuationPreview>(
     root + "preview?" + new URLSearchParams({ node: name, uid }),
     revision,
@@ -313,7 +324,18 @@ export default function Evacuation({ detail, revision, refresh, back }: Props) {
   const locked = loading || saving || !!blocked;
   const waiting = run?.steps.some((step) => step.status === "waiting-for-storage");
   const drained = run?.status === "ready-for-maintenance";
-  const done = run?.status === "returned";
+  // A returned run is historical evidence. Only a fresh preflight can say
+  // whether the same worker is still accepting workloads.
+  const returned = !id && lastReturn?.uid === uid && lastReturn.node === name ? lastReturn : undefined;
+  const history = run ?? returned;
+  useEffect(() => {
+    if (run?.status === "returned" && !p?.activeRunId && !blocked && !loading) {
+      setLastReturn(run);
+      setRunId("");
+      setError("");
+    }
+  }, [run, p?.activeRunId, blocked, loading]);
+  const done = !p?.cordoned && (run?.status === "returned" || !!returned);
   const stopped = run?.status === "stopped";
   const safe =
     !!run &&
@@ -324,7 +346,7 @@ export default function Evacuation({ detail, revision, refresh, back }: Props) {
     !run.findings.length;
   const canStart = p?.eligible && p.coverage === "complete" && !id;
   const action: Action | undefined =
-    !p?.writesEnabled || done || (waiting && !stopped)
+    !p?.writesEnabled || run?.status === "returned" || (waiting && !stopped)
       ? undefined
       : run
         ? drained
@@ -346,7 +368,7 @@ export default function Evacuation({ detail, revision, refresh, back }: Props) {
           : "Ready for review";
   const summary = waiting
     ? "The replacement is waiting for storage. Keep the remaining Pods on this worker."
-    : run?.nextAction ||
+    : (done ? history?.nextAction : run?.status !== "returned" && run?.nextAction) ||
       p?.findings[0]?.message ||
       (canStart
         ? "Review the impact before taking this worker out of service."
@@ -355,7 +377,23 @@ export default function Evacuation({ detail, revision, refresh, back }: Props) {
     setError("");
     refresh();
   }
+  function requestReview(action: Action, trigger: HTMLButtonElement) {
+    opener.current = trigger;
+    void submit(action);
+  }
+  function cancelReview() {
+    setReview(undefined);
+    const trigger = opener.current;
+    window.requestAnimationFrame(() => {
+      if (trigger?.isConnected && !trigger.disabled) trigger.focus();
+    });
+  }
   async function submit(a: Action, apply = false) {
+    // A suspended tab may submit before the deadline timer runs.
+    if (apply && (expired || !Number.isFinite(deadline) || Date.now() >= deadline)) {
+      setExpired(true);
+      return;
+    }
     if (
       active.current ||
       locked ||
@@ -389,16 +427,23 @@ export default function Evacuation({ detail, revision, refresh, back }: Props) {
         throw Error("Unexpected worker response. Refresh the worker.");
       if ("action" in response && !apply && response.action === a && response.runId === request.runId) {
         setTyped("");
+        setExpired(!response.confirm || !Number.isFinite(response.confirm.expires) || response.confirm.expires * 1000 <= Date.now());
         setReview({ request, result: response });
       } else if ("steps" in response && apply && response.id && (!id || response.id === id)) {
         setReview(undefined);
-        setRunId(previous ? "" : response.id);
+        const completedReturn = !previous && response.status === "returned";
+        if (completedReturn) setLastReturn(response);
+        setRunId(previous || completedReturn ? "" : response.id);
         setView("Preflight");
         refresh();
       } else throw Error("Unexpected response. Check the existing run before continuing.");
     } catch (e) {
       if (!controller.signal.aborted) {
         setReview(undefined);
+        // A successful return removes the active ID from preflight. Read
+        // that same journal if its acknowledgement was lost.
+        if (apply && a === "return-to-service" && request.runId && e instanceof ExchangeUnavailable)
+          setRunId(request.runId);
         setError(e instanceof Error ? e.message : "Check the latest status before continuing.");
         refresh();
       }
@@ -408,7 +453,6 @@ export default function Evacuation({ detail, revision, refresh, back }: Props) {
     }
   }
   const verdict = !!p && !blocked && (!id || !!run);
-  const confirm = review?.result.confirm;
   const verb =
     review?.request.action === "start"
       ? p?.cordoned
@@ -508,6 +552,7 @@ export default function Evacuation({ detail, revision, refresh, back }: Props) {
           <button disabled={loading} onClick={check}>
             Retry
           </button>
+          {id && <button onClick={() => setDrawer("Run history")}>View run details</button>}
         </p>
       )}
       {loading && <p role="status">Checking the worker and workload placement…</p>}
@@ -521,7 +566,7 @@ export default function Evacuation({ detail, revision, refresh, back }: Props) {
           <Pair name="Original worker UID">{previous.uid}</Pair>
           <Pair name="Run ID">{previous.id}</Pair>
           {p?.writesEnabled && (
-            <button disabled={locked} onClick={() => void submit("stop")}>
+            <button disabled={locked} onClick={e => requestReview("stop", e.currentTarget)}>
               Review previous run
             </button>
           )}
@@ -539,23 +584,21 @@ export default function Evacuation({ detail, revision, refresh, back }: Props) {
                   <small>Preview only. Maintenance writes are unavailable for this session.</small>
                 )}
               </div>
-              {(!run || !done) && (
-                <button className={waiting && !stopped ? "primary" : undefined} onClick={check} disabled={locked}>
-                  {run ? "Recheck status" : "Refresh"}
-                </button>
-              )}
+              <button className={waiting && !stopped ? "primary" : undefined} onClick={check} disabled={locked}>
+                {run ? "Recheck status" : "Refresh"}
+              </button>
               {stopped &&
                 p.writesEnabled &&
                 run.cordonOwned &&
                 !run.originallyCordoned &&
                 p.cordoned &&
                 !run.steps.some((s) => s.status.startsWith("waiting-")) && (
-                  <button disabled={locked} onClick={() => void submit("return-to-service")}>
+                  <button disabled={locked} onClick={e => requestReview("return-to-service", e.currentTarget)}>
                     {labels["return-to-service"]}
                   </button>
                 )}
               {action && (
-                <button className="primary" disabled={locked} onClick={() => void submit(action)}>
+                <button className="primary" disabled={locked} onClick={e => requestReview(action, e.currentTarget)}>
                   {labels[action]}
                 </button>
               )}
@@ -575,7 +618,7 @@ export default function Evacuation({ detail, revision, refresh, back }: Props) {
             </button>
             <span>Observed {stamp(run?.observedAt || p.observedAt)}</span>
             {p.writesEnabled && run && !stopped && !done && !drained && (
-              <button disabled={locked} onClick={() => void submit("stop")}>
+              <button disabled={locked} onClick={e => requestReview("stop", e.currentTarget)}>
                 Stop evacuation
               </button>
             )}
@@ -592,12 +635,20 @@ export default function Evacuation({ detail, revision, refresh, back }: Props) {
               <Pair name="Architecture">{architecture}</Pair>
               <Pair name="Readiness">{detail.node.ready}</Pair>
             </>
-          ) : run ? (
+          ) : loading || blocked || previous ? (
             <>
-              <Pair name="Run ID">{run.id}</Pair>
-              <Pair name="Owner">{run.owner}</Pair>
-              <Pair name="Updated">{stamp(run.updatedAt)}</Pair>
-              {run.steps.map((s) => (
+              {id && <Pair name="Run ID">{id}</Pair>}
+              {loading ? <p role="status">Checking run history…</p>
+                : previous ? <p>This run belongs to another worker identity.</p>
+                : <p role="alert">Run details are unavailable. {blocked}</p>}
+            </>
+          ) : history ? (
+            <>
+              {returned && <p>Last completed return to service</p>}
+              <Pair name="Run ID">{history.id}</Pair>
+              <Pair name="Owner">{history.owner}</Pair>
+              <Pair name="Updated">{stamp(history.updatedAt)}</Pair>
+              {history.steps.map((s) => (
                 <Pair name={s.name} key={s.uid}>
                   {s.detail}
                 </Pair>
@@ -612,16 +663,16 @@ export default function Evacuation({ detail, revision, refresh, back }: Props) {
         <Drawer
           title={labels[review.request.action]}
           dismissible={!saving}
-          onClose={() => setReview(undefined)}
+          onClose={cancelReview}
           footer={
             <>
-              <button disabled={saving} onClick={() => setReview(undefined)}>
+              <button disabled={saving} onClick={cancelReview}>
                 Cancel
               </button>
               {review.result.eligible && confirm && (
                 <button
                   className="primary"
-                  disabled={locked || typed !== review.request.node}
+                  disabled={locked || expired || typed !== review.request.node}
                   onClick={() => void submit(review.request.action, true)}
                 >
                   {verb}
@@ -642,7 +693,13 @@ export default function Evacuation({ detail, revision, refresh, back }: Props) {
             </Pair>
           ))}
           <Findings items={review.result.findings} />
-          {confirm && review.result.eligible && (
+          {confirm && review.result.eligible && (expired ? (
+            <div role="alert">
+              This review expired. Refresh the preflight and review again.{" "}
+              <button disabled={saving} onClick={() => { setReview(undefined); check(); }}>Refresh preflight</button>
+            </div>
+          ) : <p>Review expires {new Date(deadline).toLocaleString()}.</p>)}
+          {confirm && review.result.eligible && !expired && (
             <label className="ev-confirm">
               Type {review.request.node} to confirm
               <input ref={input} autoComplete="off" value={typed} onChange={(e) => setTyped(e.target.value)} />
