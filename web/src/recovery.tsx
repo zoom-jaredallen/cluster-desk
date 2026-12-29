@@ -132,7 +132,13 @@ function RecoveryPanel({ vm, writable, admin }: Props) {
   const reviewKey = `${source?.uid}/${revision}`;
   const needsAcknowledgement =
     !!source && diskEvidence.report?.coverage !== "complete";
+  // Clones and restores share the destination VM name, even across snapshots.
+  const pending = !snapshot && name && report?.operations.find(
+    (op) => op.action !== "snapshot" && (op.target || op.name) === name &&
+      op.phase !== "Failed" && op.phase !== "Succeeded",
+  );
   const copyReady =
+    !pending &&
     !!source &&
     !diskEvidence.loading &&
     !diskEvidence.stale &&
@@ -226,7 +232,10 @@ function RecoveryPanel({ vm, writable, admin }: Props) {
               title="Use lowercase letters, digits and internal hyphens"
               value={name}
               disabled={saving}
-              onChange={(e) => setName(e.target.value)}
+              onChange={(e) => {
+                setName(e.target.value);
+                setError("");
+              }}
             />
           </label>
           {source && <RecoveryDiskEvidence evidence={diskEvidence} />}
@@ -250,7 +259,12 @@ function RecoveryPanel({ vm, writable, admin }: Props) {
               </label>
             )}
           {sameTarget && <p>Choose a different VM name.</p>}
-          {error && (
+          {pending && (
+            <p role="status">
+              A copy to {name} is already in progress. Check its status below or choose a different name.
+            </p>
+          )}
+          {error && !pending && (
             <p className="error" role="alert">
               {error}
             </p>

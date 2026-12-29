@@ -174,4 +174,55 @@ export function identityTests({ storageFixture, base }) {
     assert.deepEqual(reads, [4, 5]);
     assert.deepEqual(writes.map(w => [w.targetGeneration, !!w.confirm]), [[4, false], [4, true], [5, false]]);
   });
+
+  const path = "**/lab/vms/debian-test/recovery";
+  const snapshot = { action: "snapshot", name: "before", uid: "snap", phase: "Ready", restorable: true };
+  async function recovery(t, handle) {
+    const { page, reply } = await storageFixture(t);
+    await reply("capabilities*", { modules: [], features: ["vms", "disks"] });
+    await page.route(path, handle);
+    await page.goto(base() + "/#/vms?namespace=lab");
+    await button(page, "debian-test").click();
+    await link(page.getByRole("navigation", { name: "VM sections" }), "Recovery").click();
+    await page.getByText("Snapshots and clones", { exact: true }).click();
+    return page.locator(".vm-recovery");
+  }
+
+  test("CD-BUG-0015 pending copies block a repeated VM restore after an interrupted response", async (t) => {
+    let pending;
+    const writes = [];
+    const panel = await recovery(t, r => {
+      if (r.request().method() === "GET")
+        return r.fulfill({ json: { operations: pending ? [pending, snapshot] : [snapshot] } });
+      writes.push(r.request().postDataJSON());
+      pending = { action: "restore", name: "copy-request", target: "copy", uid: "job",
+        snapshot: snapshot.name, phase: "RestoreInProgress", restorable: false };
+      return r.abort("connectionreset");
+    });
+    await panel.page().route(path + "/before/disks?*", r => r.fulfill({ json: {
+      snapshot: "before", snapshotUID: "snap", coverage: "complete",
+      observedAt: "2026-12-28T00:00:00Z", volumes: [{ name: "boot", state: "ready" }],
+    } }));
+    await button(panel, "Restore to new VM from before").click();
+    const target = panel.getByLabel("New VM name");
+    await target.fill("copy");
+    const submit = button(panel, "Restore snapshot");
+    await submit.click();
+    await panel.getByRole("alert").filter({ hasText: "Outcome unknown" }).waitFor();
+    await button(panel, "Refresh status").click();
+    await panel.getByText("RestoreInProgress", { exact: true }).waitFor();
+    await panel.getByText("Disk coverage", { exact: true }).waitFor();
+    assert.ok(await submit.isDisabled(), "A matching copy is in progress");
+    await panel.getByText(/already in progress/).waitFor();
+    await target.fill("other");
+    assert.ok(await submit.isEnabled());
+    await target.fill("copy");
+    assert.ok(await submit.isDisabled());
+    pending.phase = "Failed";
+    await button(panel, "Refresh status").click();
+    await panel.getByText("Failed", { exact: true }).waitFor();
+    await panel.getByText("Disk coverage", { exact: true }).waitFor();
+    assert.ok(await submit.isEnabled());
+    assert.equal(writes.length, 1);
+  });
 }
