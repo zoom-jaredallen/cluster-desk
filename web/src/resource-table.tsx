@@ -8,7 +8,7 @@ import {
   usePresentation,
   type ControlledPresentation,
 } from "./table-presentation";
-import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, ArrowUpDown, Search, X } from "lucide-react";
 
 import { collator, orderedRows, statusCounts, type Value } from "./table-order";
@@ -179,15 +179,17 @@ export function useRows<T>({
   const [settings, setSettings] = useState(readSettings);
   const [page, setPage] = useState(readPage);
   // A bookmark can change the table query without changing the mounted route.
+  // Keep the listener installed across shell renders during the same event.
+  const restoreBookmark = useEffectEvent(() => {
+    setSettings(readSettings());
+    setPage(readPage());
+  });
   useEffect(() => {
     if (!share) return;
-    const restore = () => {
-      setSettings(readSettings());
-      setPage(readPage());
-    };
+    const restore = () => restoreBookmark();
     window.addEventListener("hashchange", restore);
     return () => window.removeEventListener("hashchange", restore);
-  });
+  }, [share]);
   function shareSettings(patch: Settings) {
     if (share) {
       const [path, query] = location.hash.split("?");
