@@ -16039,3 +16039,6 @@ registerRegistryRegressions({ base: () => base, browser: () => browser });
 
 import { registerViewerRegressions } from "./viewer-regressions.browser.mjs";
 registerViewerRegressions({ base: () => base, browser: () => browser });
+
+import { registerVMAndDiskRegressions } from "./vm-disk-regressions.browser.mjs";
+registerVMAndDiskRegressions({ fixture, base: () => base });
