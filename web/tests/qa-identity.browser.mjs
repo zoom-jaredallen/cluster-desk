@@ -29,7 +29,7 @@ const rolloutRead = "**/api/v1/operations/rollouts/lab/Deployment/web";
 const rolloutWrite = "**/api/v1/namespaces/lab/operations/rollouts/Deployment/web";
 const rollback = "Review rollback to revision 1";
 
-export function identityTests({ storageFixture, base }) {
+export function identityTests({ storageFixture, dnsFixture, base }) {
   test("CD-BUG-0052 Rollouts guards both actions across replacement and reselection", async (t) => {
     const { page, reply } = await storageFixture(t);
     let live = workload;
@@ -383,5 +383,31 @@ export function identityTests({ storageFixture, base }) {
     assert.ok((await alert.innerText()).includes(reason));
     assert.equal(await button(dialog, "Upgrade cert-manager").count(), 0);
     assert.equal(await dialog.getByRole("checkbox").count(), 0);
+  });
+
+  const dns = "/#/dns?destination=lab-dns";
+  async function dnsDraft(page, name, type, value) {
+    await page.goto(base() + dns);
+    await button(page, "Create record").click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByRole("textbox", { name: "Name", exact: true }).fill(name);
+    await dialog.locator("select").filter({ has: page.locator("option", { hasText: /^AAAA$/ }) }).selectOption(type);
+    await dialog.getByLabel("Targets", { exact: true }).fill(value);
+    await button(dialog, "Review change").click();
+    await button(dialog, "Apply record").click();
+  }
+
+  test("CD-BUG-0046 DNS verifies equivalent IPv6 answers and rejects different addresses", async (t) => {
+    const { page, row, requests } = await dnsFixture(t);
+    row.values = ["2001:db8::42"];
+    await dnsDraft(page, "ipv6", "AAAA", "2001:0db8:0000:0000:0000:0000:0000:0042");
+    await button(page, "Check answer").click();
+    const verdict = page.getByRole("heading", { name: /The DNS answer/ });
+    await verdict.waitFor();
+    assert.equal(await verdict.innerText(), "The DNS answer matches");
+    row.values = ["2001:db8::43"];
+    await button(page, "Check again").click();
+    await page.getByRole("heading", { name: "The DNS answer differs" }).waitFor();
+    assert.deepEqual(requests.map(r => r.op), ["review", "apply", "lookup", "lookup"]);
   });
 }

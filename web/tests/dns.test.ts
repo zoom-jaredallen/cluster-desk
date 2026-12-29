@@ -54,3 +54,16 @@ test("DNS review requires explicit capability and a known path", () => {
   );
   assert.equal(reviewAllowed({ mode: "git", canReview: false }, true), false);
 });
+
+test("CD-BUG-0046 DNS compares IPv6 addresses in the same canonical form", () => {
+  const now = Date.parse("2026-12-01T01:00:00Z");
+  const answer = {
+    status: "answer",
+    values: ["2001:db8::42"],
+    ttl: 300,
+    observedAt: new Date(now).toISOString(),
+  };
+  assert.equal(observation(["2001:0DB8:0000:0000:0000:0:0:0042"], answer, now), "Observed");
+  assert.equal(observation(["2001:db8::43"], answer, now), "Mismatch");
+  assert.equal(observation(["2001:::db8::42"], answer, now), "Mismatch");
+});

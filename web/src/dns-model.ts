@@ -43,6 +43,18 @@ export const resultLabel = (status: string) =>
     pending: "Waiting",
     failure: "Query failed",
   })[status] || status;
+function normalizeTarget(value: string) {
+  if (value.includes(":") && /^[0-9a-f:.]+$/i.test(value)) {
+    // The URL host parser serializes IPv6 literals without a network request.
+    try {
+      return new URL("http://[" + value + "]").hostname;
+    } catch {
+      return value;
+    }
+  }
+  return value.toLowerCase().replace(/\.$/, "");
+}
+
 export function observation(
   values: string[],
   answer:
@@ -55,7 +67,7 @@ export function observation(
   if (!values.length) return "Answer received";
   const normalized = (xs: string[]) =>
     xs
-      .map((v) => v.toLowerCase().replace(/\.$/, ""))
+      .map(normalizeTarget)
       .sort()
       .join("\n");
   return normalized(values) === normalized(answer.values ?? [])
