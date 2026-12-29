@@ -24,7 +24,9 @@ export function useMainActivity(
   scope: string,
 ) {
   const [expanded, expand] = useState<string>();
-  const full = enabled && expanded === namespace;
+  const identity = JSON.stringify([scope, namespace]);
+  const full = enabled && expanded === identity;
+  const cancelExpansion = full ? () => expand(undefined) : undefined;
   useEffect(() => {
     if (!full) expand(undefined);
   }, [full]);
@@ -34,12 +36,13 @@ export function useMainActivity(
   const { read, items, loadMore } = useActivityPages(params, revision, enabled, scope);
   // A continuation on the unpaged request cannot satisfy global controls.
   if (full && read.data?.next)
-    return { ...read, data: undefined, error: incomplete, loadAll: undefined, loadMore: undefined };
+    return { ...read, data: undefined, error: incomplete, cancelExpansion, loadAll: undefined, loadMore: undefined };
   return {
     ...read,
     data: read.data && items ? { items } : undefined,
     loadMore,
-    loadAll: loadMore ? () => expand(namespace) : undefined,
+    cancelExpansion,
+    loadAll: loadMore ? () => expand(identity) : undefined,
   };
 }
 

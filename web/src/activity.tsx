@@ -189,16 +189,29 @@ function ViewerReview({ review }: { review: ExtensionReviewRecord }) {
   );
 }
 
+// Preserve the six digits beyond Date's millisecond precision. The table's
+// numeric collator compares these fixed-width UTC timestamps in time order.
+function recordedTime(time: string) {
+  const fraction = time.match(/\.(\d+)/)?.[1] ?? "";
+  return new Date(time).toISOString().slice(0, 19) + "." + fraction.padEnd(9, "0").slice(0, 9);
+}
+
 export function Activity({
   items,
   namespace,
   loadAll,
   loadMore,
+  cancelExpansion,
+  error,
+  retry,
 }: {
   items?: Entry[];
   namespace: string;
   loadAll?: () => void;
   loadMore?: () => void;
+  cancelExpansion?: () => void;
+  error?: string;
+  retry?: () => void;
 }) {
   const view = useRows({
     name: "activity",
@@ -212,7 +225,7 @@ export function Activity({
         key: "time",
         label: "Time",
         value: (i) => new Date(i.time).toLocaleString(),
-        sort: (i) => Date.parse(i.time),
+        sort: (i) => recordedTime(i.time),
       },
       { key: "action", label: "Action", value: (i) => actionName(i.action) },
       { key: "actor", label: "Actor", value: (i) => i.actor },
@@ -242,7 +255,15 @@ export function Activity({
   });
   useEffect(() => {
     if (view.needsAll) loadAll?.();
-  }, [view.needsAll, loadAll]);
+    else if (!view.globalView) cancelExpansion?.();
+  }, [view.needsAll, view.globalView, loadAll, cancelExpansion]);
+  if (error) return (
+    <div className="error" role="alert">
+      <b>Unable to load activity</b>
+      <p>{error}</p>
+      <button onClick={retry}>Retry</button>
+    </div>
+  );
   const loading = !items || view.needsAll;
   return (
     <section className="panel activity-grid">

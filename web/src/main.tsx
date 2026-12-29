@@ -594,7 +594,7 @@ function Console({ loginState, revision, setRev }: {
   const login = session.data?.authenticated === false,
     passwordLogin =
       session.data?.authMethod === "password" && (login || handover.length > 0),
-    error = session.error || (optional ? cap.error : undefined) || result.error;
+    error = session.error || (optional ? cap.error : undefined) || (!activityPage && result.error);
   const loading =
     (session.busy && !session.data) ||
     (enabled &&
@@ -1608,7 +1608,10 @@ function Console({ loginState, revision, setRev }: {
                 </div>
               ) : enabled && activityPage ? (
                 <Activity
-                  key={namespace}
+                  key={JSON.stringify([readScope, namespace])}
+                  error={activity.error}
+                  retry={() => setRev((v) => v + 1)}
+                  cancelExpansion={activity.cancelExpansion}
                   items={activity.data?.items}
                   namespace={namespace}
                   loadAll={activity.loadAll}

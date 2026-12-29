@@ -16013,3 +16013,5 @@ import { monitoringTests } from "./qa-monitoring.mjs";
 monitoringTests(() => browser, () => base);
 import { capacityTests } from "./qa-capacity.mjs";
 capacityTests(() => browser, () => base);
+import { activityTests } from "./qa-activity.mjs";
+activityTests(() => browser, () => base);

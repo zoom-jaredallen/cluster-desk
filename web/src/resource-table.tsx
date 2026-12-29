@@ -278,7 +278,8 @@ export function useRows<T>({
     current = Math.min(page, last),
     start = current * size;
   const hasMore = !!loadMore;
-  const needsAll = hasMore && (active || order !== initialOrder || !!group);
+  const globalView = active || order !== initialOrder || !!group;
+  const needsAll = hasMore && globalView;
   const shown = matches.slice(start, start + size);
   const { footer: footerRef, capacity } = usePageFit(
     matches.length > 0 && rows.length > 10,
@@ -537,6 +538,7 @@ export function useRows<T>({
     footer,
     shown,
     needsAll,
+    globalView,
     active,
     facetShortcut(key: string, value: string) {
       const facet = facets.find((f) => f.key === key);
