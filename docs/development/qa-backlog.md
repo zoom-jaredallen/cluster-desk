@@ -20,3 +20,18 @@ resources. No external lab or release actions. Stop on a mismatched fixture
 identity. Recover through the labelled lab teardown. Revert a faulty batch
 with a new commit on main after checking intervening changes. Never replace
 a live record to repair a test or rewrite published history.
+
+## Rounds nine through twelve
+
+Start at main `03533bc` with the 62 open IDs in independent index
+`8497a29`. Preserve the original evidence in the QA checkout. Resolve
+the alert receipt and both stack retirement P1s first. Route receipt
+checks to a separate operation so an older server cannot treat a check
+as a write. Retain the existing apply contract for clients.
+
+Use isolated branches for stacks and operations, fleet and controller
+workflows, and workload and disk editors. The integrator owns alerts,
+navigation, routing, test registration and disposable K3s. Group fixes
+by workflow and verify each integration revision in Actions. Apply the
+same acceptance checks, environment boundaries and recovery procedure
+above. No changes to release state or live clusters.
