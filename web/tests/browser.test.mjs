@@ -16003,3 +16003,5 @@ import { identityTests } from "./qa-identity.browser.mjs";
 
 storageRecoveryTests(deskBrowser, () => base);
 identityTests({ storageFixture, base: () => base });
+import { configRegressionTests } from "./qa-config.browser.mjs";
+configRegressionTests({ fixture, access, base: () => base });
