@@ -560,6 +560,12 @@ function RemoteStorage({
   );
 }
 
+function samePolicy(a: DeskPolicy, b: DeskPolicy) {
+  return a.activityDays === b.activityDays && a.taskDays === b.taskDays &&
+    a.backupDays === b.backupDays && a.scheduled === b.scheduled &&
+    a.schedule === b.schedule;
+}
+
 function Administration({
   section,
   revision,
@@ -567,9 +573,13 @@ function Administration({
   section: string;
   revision: number;
 }) {
+  // Change the read scope after an uncertain write. A pending older poll
+  // cannot establish what happened to the request we just sent.
+  const [scope, recheck] = useState(0);
+  const [checking, check] = useState<{ last: DeskStatus; policy?: DeskPolicy }>();
   const [tick, bump] = useState(0),
-    r = useData<DeskStatus>("/api/v1/desk/settings", revision + tick),
-    d = r.data;
+    r = useData<DeskStatus>("/api/v1/desk/settings", revision + tick, String(scope)),
+    d = r.data ?? checking?.last;
   const [showRemote, selectRemote] = useState(false);
   const remote = d?.remote;
   // Leave active verifications responsive. Back off only while the
@@ -603,6 +613,25 @@ function Administration({
   useEffect(() => {
     sessionStorage.removeItem("desk.restore.notice");
   }, []);
+  const locked = busy || !!checking;
+  useEffect(() => {
+    if (!checking || !r.data) return;
+    check(undefined);
+    const current = r.data.policy;
+    if (!checking.policy) {
+      selectRemote(false);
+      fail("Backup outcome unknown. Check the refreshed local history before creating another archive.");
+    } else if (samePolicy(current, checking.policy)) {
+      edit(undefined);
+      say("Save outcome unknown. Current settings match your request.");
+    } else if (!draft) {
+      fail("Save outcome unknown. Check the refreshed policy before making further changes.");
+    } else if (draft.revision === current.revision) {
+      fail("Save outcome unknown. The stored policy is unchanged. Review your draft before saving again.");
+    } else {
+      fail("Save outcome unknown. Settings changed. Close this draft and review the latest policy.");
+    }
+  }, [checking, r.data, draft]);
   const close = () => {
     if (busy) return;
     open(false);
@@ -612,7 +641,7 @@ function Administration({
     type("");
     fail("");
   };
-  async function run(fn: () => Promise<string>) {
+  async function run(fn: () => Promise<string>, verifyOnLoss = false) {
     setBusy(true);
     fail("");
     say("");
@@ -620,11 +649,17 @@ function Administration({
       say(await fn());
       bump((x) => x + 1);
     } catch (e) {
+      const uncertain = !(e instanceof DeskResponseError) || e.status >= 500;
+      if (verifyOnLoss && uncertain && d) {
+        check({ last: d, policy: draft });
+        recheck(x => x + 1);
+        return;
+      }
       // Each apply attempt can consume its ticket, including a rejected one.
       if (restore && review) {
         setReview(undefined);
         type("");
-        if (!(e instanceof DeskResponseError) || e.status >= 500) {
+        if (uncertain) {
           fail("Restore outcome unknown. Check current settings and sign-in access before verifying the archive again.");
           bump((x) => x + 1);
           return;
@@ -635,7 +670,16 @@ function Administration({
       setBusy(false);
     }
   }
-  const alert = error && (
+  const alert = checking ? (
+    <p role="alert" className="ds-alert">
+      Outcome unknown. {r.error ? (
+        <>
+          Could not refresh application storage.{" "}
+          <button onClick={() => recheck(x => x + 1)}>Check again</button>
+        </>
+      ) : "Checking current settings and backup history…"}
+    </p>
+  ) : error && (
     <p role="alert" className="ds-alert">
       {error}
     </p>
@@ -655,7 +699,7 @@ function Administration({
         {backup ? (
           <>
             <button
-              disabled={busy || !d.keyReady}
+              disabled={locked || !d.keyReady}
               onClick={() => {
                 fail("");
                 open(true);
@@ -666,14 +710,14 @@ function Administration({
             </button>
             <button
               className="primary"
-              disabled={busy || !d.keyReady}
+              disabled={locked || !d.keyReady}
               onClick={() =>
                 run(async () => {
                   await deskRequest("backups", "POST");
                   return remote
                     ? "Local archive created. Remote sync runs separately."
                     : "Encrypted local archive created.";
-                })
+                }, true)
               }
             >
               <Archive size={16} />
@@ -682,7 +726,7 @@ function Administration({
           </>
         ) : (
           <button
-            disabled={busy}
+            disabled={locked}
             onClick={() =>
               run(
                 async () =>
@@ -701,13 +745,13 @@ function Administration({
         </p>
       )}
       {!restore && !draft && alert}
-      {r.error && <p role="alert">{r.error}</p>}
+      {!checking && r.error && <p role="alert">{r.error}</p>}
       {d.backupError && <p role="alert">{d.backupError}</p>}
       {backup ? (
         <>
           <div className="ds-heading">
             <h2>Backup &amp; restore</h2>
-            <button onClick={configure}>Edit schedule</button>
+            <button disabled={locked} onClick={configure}>Edit schedule</button>
           </div>
           <div className="ds-sheet">
             <Line label="Automatic backups">
@@ -800,7 +844,7 @@ function Administration({
           </div>
           <div className="ds-heading">
             <h2>Retention</h2>
-            <button onClick={configure}>Edit retention</button>
+            <button disabled={locked} onClick={configure}>Edit retention</button>
           </div>
           <div className="ds-sheet">
             <Line label="Activity">
@@ -826,13 +870,13 @@ function Administration({
           footer={
             <button
               className="primary"
-              disabled={busy}
+              disabled={locked || draft.revision !== p.revision}
               onClick={() =>
                 run(async () => {
                   await deskRequest("settings", "PUT", draft);
                   edit(undefined);
                   return "Application settings saved.";
-                })
+                }, true)
               }
             >
               Save settings
@@ -859,7 +903,7 @@ function Administration({
                   type="number"
                   min={1}
                   max={k === "backupDays" ? 90 : 365}
-                  disabled={busy}
+                  disabled={locked}
                   value={draft[k]}
                   onChange={(e) =>
                     edit({ ...draft, [k]: Number(e.target.value) })
@@ -871,7 +915,7 @@ function Administration({
               <input
                 type="checkbox"
                 checked={draft.scheduled}
-                disabled={busy || (!d.keyReady && !draft.scheduled)}
+                disabled={locked || (!d.keyReady && !draft.scheduled)}
                 onChange={(e) =>
                   edit({ ...draft, scheduled: e.target.checked })
                 }
@@ -881,7 +925,7 @@ function Administration({
             <label>
               Schedule in UTC
               <input
-                disabled={busy}
+                disabled={locked}
                 value={draft.schedule}
                 onChange={(e) => edit({ ...draft, schedule: e.target.value })}
               />

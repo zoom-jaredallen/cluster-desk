@@ -140,4 +140,65 @@ export function storageRecoveryTests(deskBrowser, base) {
     assert.ok(await dialog.getByLabel("Schedule in UTC").isEditable());
     assert.ok(await dialog.getByLabel("Create automatic backups").isEnabled());
   });
+
+  async function interrupted(t, section, committed) {
+    const page = await settings(t, section);
+    let current = policy, backups = [], attempts = 0, failedRead = false;
+    await page.route("**/desk/settings", route => {
+      if (route.request().method() === "PUT") {
+        ++attempts;
+        if (committed) current = { ...route.request().postDataJSON(), revision: "next" };
+        return route.abort("connectionreset");
+      }
+      if (!committed && attempts && !failedRead) {
+        failedRead = true;
+        return route.abort("connectionreset");
+      }
+      return route.fulfill({ json: {
+        policy: current, driver: "bbolt", bytes: 100, schema: "1", keyReady: true,
+        backups, profiles: 1, tasks: 2, activity: 3, lastBackup: "", backupError: "",
+      } });
+    });
+    await page.route("**/desk/backups", route => {
+      ++attempts;
+      if (committed) backups = [{ name: "new.cdesk", bytes: 42, created: "2026-12-06T00:00:00Z" }];
+      return route.abort("connectionreset");
+    });
+    return { page, attempts: () => attempts };
+  }
+
+  test("CD-BUG-0020 a lost archive reply triggers history verification without a replay", async (t) => {
+    const { page, attempts } = await interrupted(t, "backups", true);
+    await button(page, "Create backup").click();
+    const alert = page.locator(".ds-alert");
+    await alert.waitFor();
+    assert.match(await alert.innerText(), /outcome unknown/i);
+    await page.getByText("1 retained", { exact: true }).waitFor();
+    assert.equal(attempts(), 1);
+  });
+
+  test("CD-BUG-0020 a lost settings reply checks current policy before retry", async (t) => {
+    for (const committed of [true, false]) {
+      const { page, attempts } = await interrupted(t, "storage", committed);
+      await button(page, "Edit retention").click();
+      const days = page.getByLabel("Activity retention (days)");
+      await days.fill("84");
+      const save = button(page, "Save settings");
+      await save.click();
+      if (committed) {
+        await page.getByText(/current settings match/i).waitFor();
+        await page.getByText(/84 days · Up to/).waitFor();
+        assert.equal(await save.count(), 0);
+      } else {
+        const retry = button(page, "Check again");
+        await retry.waitFor();
+        assert.ok(await save.isDisabled());
+        await retry.click();
+        await page.getByText(/review your draft/i).waitFor();
+        assert.equal(await days.inputValue(), "84");
+        assert.ok(await save.isEnabled());
+      }
+      assert.equal(attempts(), 1);
+    }
+  });
 }
