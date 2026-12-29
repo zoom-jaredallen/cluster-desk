@@ -227,3 +227,76 @@ func TestSSHManagedScope(t *testing.T) {
 		}
 	}
 }
+
+func TestSSHLibraryNameRoundTrip(t *testing.T) {
+	for _, names := range [][2]string{{"İstanbul", "istanbul"}, {"istanbul", "İstanbul"}, {"Σ", "ς"}, {"k", "K"}, {"laptop", "LAPTOP"}} {
+		t.Run(strings.Join(names[:], "-"), func(t *testing.T) {
+			var cm core.ConfigMap
+			writes := 0
+			upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				switch r.Method {
+				case "GET":
+					if cm.ResourceVersion == "" {
+						w.WriteHeader(404)
+						return
+					}
+				case "POST":
+					if err := json.NewDecoder(r.Body).Decode(&cm); err != nil {
+						t.Error(err)
+					}
+					cm.ResourceVersion = "1"
+					writes++
+				case "PATCH":
+					var ops []struct{ Value json.RawMessage }
+					if err := json.NewDecoder(r.Body).Decode(&ops); err != nil || len(ops) != 2 {
+						t.Error("bad patch")
+						w.WriteHeader(400)
+						return
+					}
+					if err := json.Unmarshal(ops[1].Value, &cm.Data); err != nil {
+						t.Error(err)
+					}
+					writes++
+				default:
+					t.Error(r.Method)
+					w.WriteHeader(400)
+					return
+				}
+				json.NewEncoder(w).Encode(cm)
+			}))
+			defer upstream.Close()
+			s := Server{Mode: "cluster", Writes: true, Cluster: &kube.Connection{Base: upstream.URL, Transport: http.DefaultTransport}}
+			h := s.Handler()
+			add := func(name, key string, status int) {
+				t.Helper()
+				body, _ := json.Marshal(client.SSHKeyInput{Name: name, Source: "Imported", PublicKey: key})
+				r := httptest.NewRequest("POST", "/api/v1/namespaces/lab/ssh-keys", strings.NewReader(string(body)))
+				r.Header.Set("Authorization", "Bearer caller")
+				r.Header.Set("X-ClusterDesk-Request", "1")
+				w := httptest.NewRecorder()
+				h.ServeHTTP(w, r)
+				if w.Code != status {
+					t.Fatalf("add %q: %d, want %d", name, w.Code, status)
+				}
+			}
+			add(names[0], samplePublic, 201)
+			count := 2
+			if strings.EqualFold(names[0], names[1]) {
+				count = 1
+				add(names[1], strings.TrimSuffix(samplePublic, "4f")+"4g", 409)
+			} else {
+				add(names[1], strings.TrimSuffix(samplePublic, "4f")+"4g", 201)
+			}
+			r := httptest.NewRequest("GET", "/api/v1/ssh-keys?namespace=lab", nil)
+			r.Header.Set("Authorization", "Bearer caller")
+			w := httptest.NewRecorder()
+			h.ServeHTTP(w, r)
+			var library client.SSHLibrary
+			if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &library) != nil || len(library.Items) != count || writes != count {
+				t.Fatalf("after %d writes, read returned %d with %d entries, want %d", writes, w.Code, len(library.Items), count)
+			}
+			add("third", strings.TrimSuffix(samplePublic, "4f")+"4h", 201)
+		})
+	}
+}

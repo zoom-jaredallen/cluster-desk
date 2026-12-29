@@ -65,6 +65,18 @@ type storedKey struct {
 	Added string
 }
 
+// Use the same simple Unicode folding as EqualFold on insertion and reload.
+// Lowercasing alone conflates dotted I with i and misses final sigma.
+func libraryNameKey(name string) string {
+	return strings.Map(func(r rune) rune {
+		key := r
+		for next := unicode.SimpleFold(r); next != r; next = unicode.SimpleFold(next) {
+			key = min(key, next)
+		}
+		return key
+	}, name)
+}
+
 func readLibrary(ctx context.Context, c typed.CoreV1Interface, ns string) (*core.ConfigMap, []client.SSHKey, error) {
 	cm, err := c.ConfigMaps(ns).Get(ctx, libraryName, meta.GetOptions{})
 	if resourceMissing(err) {
@@ -82,15 +94,16 @@ func readLibrary(ctx context.Context, c typed.CoreV1Interface, ns string) (*core
 		return nil, nil, bad
 	}
 	var keys []client.SSHKey
-	seen := map[string]bool{}
+	names, fingerprints := map[string]bool{}, map[string]bool{}
 	for _, entry := range stored {
 		k, err := libraryKey(ns, entry.SSHKeyInput, entry.Added)
 		_, dateErr := time.Parse(time.RFC3339, k.Added)
-		if err != nil || dateErr != nil || seen[k.Fingerprint] || seen[strings.ToLower(k.Name)] {
+		name := libraryNameKey(k.Name)
+		if err != nil || dateErr != nil || fingerprints[k.Fingerprint] || names[name] {
 			return nil, nil, bad
 		}
-		seen[k.Fingerprint] = true
-		seen[strings.ToLower(k.Name)] = true
+		fingerprints[k.Fingerprint] = true
+		names[name] = true
 		keys = append(keys, k)
 	}
 	return cm, keys, nil
@@ -121,8 +134,9 @@ func (s *Server) sshLibrary(w http.ResponseWriter, r *http.Request, c *http.Clie
 		if err != nil {
 			return err
 		}
+		name := libraryNameKey(k.Name)
 		for _, other := range keys {
-			if strings.EqualFold(other.Name, k.Name) || other.Fingerprint == k.Fingerprint {
+			if libraryNameKey(other.Name) == name || other.Fingerprint == k.Fingerprint {
 				return kube.E(409, "This name or fingerprint already exists in this namespace")
 			}
 		}
