@@ -473,6 +473,22 @@ export function intelligenceTests({ fixture, base }) {
       await capture(p, loaded);
     }
   });
+  test("CD-BUG-0041 Back from Pod logs returns to the same Timeline interval", async (t) => {
+    const p = await timeline(t);
+    await p.route("**/logbook/targets?*", r => r.fulfill({
+      json: { state: "stale", archive: "unavailable", pods: [] },
+    }));
+    const interval = p.getByLabel("Timeline window");
+    await interval.selectOption("24h");
+    await p.getByText("Latest failure").click();
+    await p.getByRole("link", { name: "Read Pod logs" }).click();
+    await p.getByText("The linked Pod was replaced or removed.").waitFor();
+    await p.goBack();
+    await p.getByText("Latest failure").waitFor();
+    assert.equal(await tab(p, "Timeline").getAttribute("aria-selected"), "true");
+    assert.equal(await interval.inputValue(), "24h");
+    await capture(p, "timeline-after-back");
+  });
   test("M5-F12 inspect siblings and separate the two check locations", async (t) => {
     const s = await open(t),
       p = s.p;

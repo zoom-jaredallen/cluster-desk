@@ -35,10 +35,18 @@ type Props = {
 
 export default function DeploymentWorkspace({ item, actions, initial, inventoryRevision, writable, canPropose, close }: Props) {
   const { name, namespace, uid } = item;
-  const [historyWindow, setHistoryWindow] = useState("1h");
+  const saved = history.state?.deploymentTimeline;
+  const restoreTimeline = saved?.uid === uid && ["15m", "1h", "24h"].includes(saved.window);
+  const [historyWindow, setHistoryWindow] = useState<string>(restoreTimeline ? saved.window : "1h");
   const [observedHealth, onHealth]=useState("Unverified");
   const [focus, focusOn] = useState<TimelineReference>();
-  const [section, setSection] = useState(initial);
+  const [section, setSection] = useState<DeploymentSection>(restoreTimeline ? "Timeline" : initial);
+  // Keep the investigation on this history entry when a resource link opens another view.
+  useLayoutEffect(() => {
+    if (section !== "Timeline" && !history.state?.deploymentTimeline) return;
+    const deploymentTimeline = section === "Timeline" ? { uid, window: historyWindow } : undefined;
+    history.replaceState({ ...history.state, deploymentTimeline }, "");
+  }, [uid, section, historyWindow]);
   const [git, setGit] = useState(initial === "Image");
   const [drawer, setDrawer] = useState<"Git source and digests" | "Image field">();
   const [revision, refresh] = useState(0);
