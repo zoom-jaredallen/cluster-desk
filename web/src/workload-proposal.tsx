@@ -104,9 +104,24 @@ export function useProposal(item: ModuleItem, enabled: boolean) {
     setBusy(true);
     setError("");
     try {
-      const result = await request(encodeURIComponent(id));
+      const reopen = !recovery && !tracking && id === saved;
+      const result = await request(encodeURIComponent(id) + (reopen ? "?recover=true" : ""));
       if (result.requestId !== id || result.uid !== item.uid) throw Error("The delivery record does not match this request.");
-      delivered(result);
+      if (reopen && result.state === "reviewed" && result.draftBranch) {
+        delivered(result);
+        setError(result.reason);
+        if (result.reviewId && result.base && result.file && result.before && result.after &&
+            ((result.field === "image" && result.container) ||
+             (result.field === "replicas" && /^\d+$/.test(result.after)))) {
+          setReview({
+            ...selected, requestId: id, reviewId: result.reviewId,
+            ...(result.field === "replicas" ? { replicas: Number(result.after) } :
+              { container: result.container, image: result.after }),
+          });
+          setPending(true);
+          setRetry(true);
+        }
+      } else delivered(result);
     } catch (e) {
       if (!recovery && tracking) setStale(true);
       if (recovery && e instanceof ProposalError && e.status === 404) {
@@ -136,11 +151,8 @@ export function useProposal(item: ModuleItem, enabled: boolean) {
         setPending(true);
         await track(id, true);
       } else {
-        try {
-          if (saved) sessionStorage.setItem(receipt, saved);
-          else sessionStorage.removeItem(receipt);
-        } catch { /* Storage is optional. */ }
-        setSaved(saved);
+        // A conflict can arrive after the branch was created. Keep its
+        // receipt available for lookup, but retire the old confirmation.
         setReview(undefined);
         setPending(false);
         setError((e as Error).message);
@@ -279,6 +291,7 @@ export function Decision({ proposal: p, close, configured, showSource }: {
         <Pair name="Field"><code>{replicas ? "spec.replicas" : "spec.template.spec.containers[" + record.container + "].image"}</code></Pair>
         <Pair name="Base"><code>{record.branch} · {record.base}</code></Pair>
         <Pair name="Manifest"><code>{record.file}</code></Pair>
+        {record.draftBranch && <Pair name="Reviewed branch"><code>{record.draftBranch}</code></Pair>}
         <p>GitHub approval and merge are required before Flux can apply this change.</p>
         {review?.reverseOf && <p>The current version stays in place until Flux applies the revert.</p>}
         {replicas && record.after === "0" && <p className="deployment-warning">This stops all replicas.</p>}

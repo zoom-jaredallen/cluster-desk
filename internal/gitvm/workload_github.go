@@ -181,6 +181,19 @@ func (g Git) WorkloadPull(ctx context.Context, d WorkloadDraft) (WorkloadPull, e
 	return g.workloadPull(ctx, d, r)
 }
 
+// CanResumeWorkload checks the exact request branch without creating or
+// changing it. DraftWorkload repeats these checks on an explicit retry.
+func (g Git) CanResumeWorkload(ctx context.Context, d WorkloadDraft) bool {
+	if !d.valid() {
+		return false
+	}
+	r, err := g.workloadRepository(ctx, d.Branch)
+	if err != nil || len(r.PullRequests.Nodes) != 0 || r.Base.Target.OID != d.Base || r.Draft == nil {
+		return false
+	}
+	return r.Draft.Target.OID == d.Base || g.verifyWorkloadCommit(ctx, d, r.Draft.Target) == nil
+}
+
 // DraftWorkload resumes a request-specific branch at its exact reviewed
 // base or single verified commit. Never update refs, force push or merge.
 // Every retry starts with a read, including after an ambiguous timeout.

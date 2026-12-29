@@ -59,7 +59,10 @@ func (s *Server) workloadProposal(w http.ResponseWriter, r *http.Request, h *htt
 
 func (q proposalSession) serve(w http.ResponseWriter, r *http.Request, action string) error {
 	if action == "status" {
-		out, err := q.status(r.PathValue("requestId"))
+		out, _, err := q.readStatus(r.PathValue("requestId"), r.URL.Query().Get("recover") == "true")
+		if errors.Is(err, gitvm.ErrWorkloadMissing) {
+			return proposalGitError(err)
+		}
 		if err != nil {
 			return err
 		}

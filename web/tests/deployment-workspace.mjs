@@ -198,6 +198,58 @@ export function deploymentWorkspaceTests({ fixture, base }) {
     assert.equal(new URLSearchParams(page.url().split("?")[1]).get("kind"), "Deployment");
   });
 
+  for (const width of [320, 1440]) for (const theme of ["light", "dark"]) {
+    for (const conflict of [false, true]) test(
+      `CD-BUG-0017 ${conflict ? "late conflict" : "lost reply"} retains the partial proposal at ${width} ${theme}`,
+      async t => {
+        const { page } = await open(t, width);
+        await page.emulateMedia({ colorScheme: theme });
+        const review = {
+          ...source, state: "reviewed", after: image("8"), field: "image", requestId: "receipt",
+          draftBranch: "clusterdesk/workload-example", reviewId: "temporary-confirmation",
+        };
+        const attempts = [];
+        await page.route("**/namespaces/lab/workload-proposals/**", route => {
+          const request = route.request(), body = request.postDataJSON();
+          if (request.url().endsWith("/review")) return route.fulfill({ json: body.image ? review : source });
+          if (request.method() === "GET") {
+            assert.ok(new URL(request.url()).pathname.endsWith("/receipt"));
+            if (!request.url().endsWith("?recover=true"))
+              return route.fulfill({ status: 404, json: { message: "No PR yet." } });
+            return route.fulfill({ json: conflict ? { ...review, reviewId: undefined, reason: "Branch changed." } : review });
+          }
+          attempts.push(body);
+          if (conflict) return route.fulfill({ status: 409, json: { message: "Branch moved." } });
+          if (attempts.length === 1) return route.fulfill({ status: 502, json: { message: "Outcome unknown." } });
+          return route.fulfill({ json: { ...review, state: "draft", reviewId: undefined } });
+        });
+        await click(page, "Propose change in Git");
+        await page.getByLabel("Proposed image").fill(image("8"));
+        await click(page, "Review change");
+        await click(page, "Create draft PR");
+        if (conflict) {
+          await page.getByText("Review expired").waitFor();
+          assert.equal(await button(page, "View last proposal").count(), 1);
+        } else {
+          await button(page, "Retry same request").waitFor();
+        }
+        assert.equal(await page.evaluate(() => sessionStorage.getItem("deployment-proposal/original")), "receipt");
+        await page.reload();
+        await click(page, "Propose change in Git");
+        await click(page, "View last proposal");
+        await page.getByText(review.draftBranch, { exact: true }).waitFor({ timeout: 3000 });
+        assert.equal(attempts.length, 1);
+        if (conflict) {
+          assert.equal(await button(page, "Retry same request").count(), 0);
+        } else {
+          await click(page, "Retry same request");
+          await button(page, "Refresh delivery").waitFor();
+          assert.deepEqual(attempts, [attempts[0], attempts[0]]);
+        }
+      },
+    );
+  }
+
   test("workload-proposal expires a stale review and checks GitHub before resuming the same request", async t => {
     const { page } = await open(t, 1024);
     let reviews = 0;

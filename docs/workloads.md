@@ -31,7 +31,7 @@ Select a Deployment in **Workloads**. **Propose change in Git**, **Autoscaling**
 
 1. Open **Propose change in Git**. Check the repository, branch, file, applied revision and container. If the source is ambiguous, correct it in Git.
 2. Compare the running image with a complete reference pinned to a SHA-256 digest. An optional tag may precede the digest. To change replicas instead, select an explicit count when the source declares one and no autoscaler owns it. Zero stops all replicas.
-3. Choose **Review change**, check the one-field diff and then **Create draft PR**. A review lasts five minutes. After an interrupted response, check for the original request before retrying it.
+3. Choose **Review change**, check the one-field diff and then **Create draft PR**. A review lasts five minutes. After an interruption, reopen **Propose change in Git** in the same tab and choose **View last proposal**. Check the reviewed branch and the field change. **Retry same request** resumes a verified partial branch. If the review expired or the branch changed, inspect GitHub before starting another review.
 4. Have a reviewer approve and merge in GitHub. In **Delivery**, use **Refresh delivery** to distinguish PR checks, merge, Flux reconciliation, the observed rollout and Service endpoints. A successful merge alone cannot verify a rollout. Diagnose failed Pods from **Pods**.
 5. When available, **Propose revert** starts another review against current Git. Image recovery requires the original immutable digest. Use the Git source if the previous image was tag-only or another change superseded the proposal.
 

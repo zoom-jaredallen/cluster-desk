@@ -287,6 +287,10 @@ func (f *proposalFixture) run(action string, in client.WorkloadProposalRequest, 
 	body, _ := json.Marshal(in)
 	r := httptest.NewRequest("POST", "/", bytes.NewReader(body))
 	r.SetPathValue("requestId", in.RequestId)
+	if action == "recover" {
+		r.URL.RawQuery = "recover=true"
+		action = "status"
+	}
 	w := httptest.NewRecorder()
 	if err := f.q.serve(w, r, action); err != nil {
 		fail(w, err)
@@ -523,5 +527,83 @@ func TestWorkloadProposalTaggedImageRecovery(t *testing.T) {
 			!pinned && (reverse.State != "excluded" || reverse.RequestId != "") {
 			t.Fatalf("unsafe recovery review for pinned=%v", pinned)
 		}
+	}
+}
+
+func TestWorkloadProposalInterruptedBranch(t *testing.T) {
+	for _, scenario := range []string{"image", "replicas", "committed", "expired", "changed", "collision", "moved", "replaced", "actor", "permission", "intent"} {
+		t.Run(scenario, func(t *testing.T) {
+			f := newProposalFixture(t)
+			in := client.WorkloadProposalRequest{Name: "notes", UID: f.uid, Container: "web", Image: f.next}
+			if scenario == "replicas" {
+				in.Container, in.Image, in.Replicas = "", "", new(3)
+			}
+			review := f.run("review", in, 200)
+			in.ReviewId, in.RequestId = review.ReviewId, review.RequestId
+			f.loseBranch = true
+			f.run("apply", in, 502)
+			code := 200
+			p, _ := f.q.open(in.RequestId)
+			switch scenario {
+			case "expired":
+				p.Issued -= 301
+				in.RequestId = f.q.seal(p)
+			case "committed":
+				f.ref, f.patch = f.tip, proposalYAML(f.next)
+			case "changed":
+				p.Revision = "other"
+				in.RequestId = f.q.seal(p)
+			case "intent":
+				p.Intent = "different"
+				in.RequestId = f.q.seal(p)
+			case "collision":
+				f.ref, f.collision = f.tip, true
+			case "moved":
+				f.head = strings.Repeat("d", 40)
+			case "replaced":
+				f.uid = "replacement"
+				code = 409
+			case "actor":
+				f.q.actor = "bob"
+				code = 409
+			case "permission":
+				f.denied = "pods"
+				code = 403
+			}
+			if scenario == "image" {
+				f.run("status", in, 404) // Existing observers only ask for pull requests.
+			}
+			got := f.run("recover", in, code)
+			if f.refs != 1 || f.commits+f.pulls != 0 {
+				t.Fatal("status wrote to Git")
+			}
+			if code != 200 {
+				return
+			}
+			if got.State != "reviewed" || got.DraftBranch != f.branch || got.RequestId != in.RequestId || got.UID != f.uid {
+				t.Fatal("missing partial proposal")
+			}
+			if scenario != "image" && scenario != "replicas" && scenario != "committed" {
+				if got.ReviewId != "" {
+					t.Fatal("unsafe recovery offered")
+				}
+				return
+			}
+			if got.ReviewId != in.ReviewId || got.After != review.After || got.Before != review.Before {
+				t.Fatal("review changed")
+			}
+			f.run("apply", in, 202)
+			delivered := f.run("recover", in, 200)
+			if delivered.State != "draft" || delivered.ReviewId != "" {
+				t.Fatal("existing PR must only be observed")
+			}
+			commits := 1
+			if scenario == "committed" {
+				commits = 0
+			}
+			if f.refs != 1 || f.commits != commits || f.pulls != 1 {
+				t.Fatal("recovery duplicated the branch")
+			}
+		})
 	}
 }

@@ -4,9 +4,11 @@ import (
 	"errors"
 	"strconv"
 	"strings"
+	"time"
 
 	"clusterdesk.local/clusterdesk/api/client"
 	"clusterdesk.local/clusterdesk/internal/gitvm"
+	"clusterdesk.local/clusterdesk/internal/kube"
 	apps "k8s.io/api/apps/v1"
 	core "k8s.io/api/core/v1"
 	discovery "k8s.io/api/discovery/v1"
@@ -24,6 +26,12 @@ func (q proposalSession) status(id string) (client.WorkloadProposal, error) {
 }
 
 func (q proposalSession) observeStatus(id string) (client.WorkloadProposal, gitvm.WorkloadPull, error) {
+	return q.readStatus(id, false)
+}
+
+// The interactive lookup can reconstruct a lost review from an actor-bound
+// receipt. Ordinary observers and reversal checks still require a pull request.
+func (q proposalSession) readStatus(id string, recoverReview bool) (client.WorkloadProposal, gitvm.WorkloadPull, error) {
 	var out client.WorkloadProposal
 	var pull gitvm.WorkloadPull
 	p, err := q.open(id)
@@ -35,6 +43,21 @@ func (q proposalSession) observeStatus(id string) (client.WorkloadProposal, gitv
 		return out, pull, err
 	}
 	pull, err = q.git.WorkloadPull(q.ctx, p.draft())
+	if recoverReview && errors.Is(err, gitvm.ErrWorkloadMissing) {
+		if p.UID != string(live.dep.UID) || p.Identity != live.identity || p.Owner != live.owner || p.Source != live.source {
+			return out, pull, kube.E(409, "Deployment or Flux identity changed. Inspect the current owner and source.")
+		}
+		out = client.WorkloadProposal{Namespace: q.namespace, Name: p.Name, RequestId: id, DraftBranch: p.draft().Branch,
+			Field: p.Field, Container: p.Container, Before: p.Before, After: p.After, State: "reviewed",
+			Reason: "No pull request found. Inspect the reviewed branch in GitHub before starting another review."}
+		q.source(&out, p.Base, p.Path)
+		live.describe(&out)
+		if q.canRecoverReview(p) {
+			out.ReviewId = p.Review
+			out.Reason = "No pull request found. Check the field and branch before resuming the same request."
+		}
+		return out, pull, nil
+	}
 	if err != nil {
 		if !errors.Is(err, gitvm.ErrWorkloadMissing) {
 			err = proposalGitError(err)
@@ -288,4 +311,36 @@ func (q proposalSession) endpoints(dep *apps.Deployment, pods map[types.UID]stri
 		return "pending"
 	}
 	return "ready"
+}
+
+// Re-run the read-only review and match its full intent, patch and source
+// against the original receipt. A reversal needs the original reverseOf
+// receipt, which cannot be inferred from its field values.
+func (q proposalSession) canRecoverReview(p proposalReceipt) bool {
+	if !p.fresh(time.Now()) {
+		return false
+	}
+	in := client.WorkloadProposalRequest{Name: p.Name, UID: p.UID}
+	switch p.Field {
+	case "image":
+		in.Container, in.Image = p.Container, p.After
+	case "replicas":
+		n, err := strconv.Atoi(p.After)
+		if err != nil || !validReplicas(&n) {
+			return false
+		}
+		in.Replicas = &n
+	default:
+		return false
+	}
+	var checked client.WorkloadProposal
+	if err := q.propose(in, &checked, false); err != nil || checked.State != "reviewed" {
+		return false
+	}
+	current, err := q.open(checked.RequestId)
+	if err != nil {
+		return false
+	}
+	current.Review, current.Issued = p.Review, p.Issued
+	return current == p && q.git.CanResumeWorkload(q.ctx, p.draft()) && p.fresh(time.Now())
 }

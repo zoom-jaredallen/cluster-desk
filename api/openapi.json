@@ -13986,6 +13986,15 @@
               "type": "string"
             },
             "in": "path"
+          },
+          {
+            "name": "recover",
+            "description": "Include a reviewed branch when no pull request exists. A reviewId is returned only when the original request still passes validation. This read never writes to Git.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            },
+            "in": "query"
           }
         ],
         "responses": {
