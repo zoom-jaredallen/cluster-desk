@@ -103,6 +103,7 @@ function Themes({
               <div className="aa-tools">
                 {!builtin && (
                   <button
+                    data-edit-theme={id}
                     aria-label={"Edit " + name}
                     title="Edit"
                     onClick={() => edit(theme)}
@@ -243,6 +244,7 @@ export default function AppearanceAdmin() {
   const [draft, setDraft] = useState<AppearanceConfig>();
   const [tab, select] = useState(0);
   const [source, edit] = useState<DeskTheme>();
+  const [brandingReset, resetBranding] = useState(0);
   const [review, setReview] = useState<AppearanceReview>();
   const [error, fail] = useState("");
   const [status, announce] = useState("");
@@ -390,11 +392,14 @@ export default function AppearanceAdmin() {
   function closeEditor() {
     edit(undefined);
     requestAnimationFrame(() => {
-      const button =
-        origin.current &&
-        root.current?.querySelector<HTMLButtonElement>(
-          '[aria-label="' + CSS.escape(origin.current) + '"]',
-        );
+      // A rename changes the accessible label, but not the theme identity.
+      // A cancelled new theme has no row, so return to Create or Duplicate.
+      const row = source && root.current?.querySelector<HTMLButtonElement>(
+        '[data-edit-theme="' + CSS.escape(source.id) + '"]',
+      );
+      const button = row ?? (origin.current && root.current?.querySelector<HTMLButtonElement>(
+        '[aria-label="' + CSS.escape(origin.current) + '"]',
+      ));
       if (button && !button.disabled) button.focus();
       else root.current?.focus();
     });
@@ -481,7 +486,10 @@ export default function AppearanceAdmin() {
                 >
                   Review changes
                 </button>
-                <button onClick={() => change(published)}>
+                <button onClick={() => {
+                  change(published);
+                  resetBranding(n => n + 1);
+                }}>
                   Discard changes
                 </button>
                 {!validName(draft.name) && (
@@ -506,6 +514,7 @@ export default function AppearanceAdmin() {
                 />
               ) : (
                 <Branding
+                  key={brandingReset}
                   config={draft}
                   theme={findTheme(draft)}
                   change={change}

@@ -80,6 +80,7 @@ export function ThemeEditor({
   save: (config: AppearanceConfig) => void;
   cancel: () => void;
 }) {
+  const nameError = useId();
   const [name, rename] = useState(source.name);
   const [approved, approve] = useState(config.approved.includes(source.id));
   const [seeds, seed] = useState<Seeds>({});
@@ -141,11 +142,12 @@ export function ThemeEditor({
               autoFocus
               value={name}
               aria-invalid={invalid}
+              aria-describedby={invalid ? nameError : undefined}
               onChange={(e) => rename(e.target.value)}
             />
           </label>
           {invalid && (
-            <div role="alert">
+            <div id={nameError} role="alert">
               {duplicate
                 ? "Choose a unique theme name."
                 : "Enter 1–40 plain text characters without markup or control characters."}

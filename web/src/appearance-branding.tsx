@@ -46,6 +46,7 @@ export function Branding({
   change: (config: AppearanceConfig) => void;
   reading: (on: boolean) => void;
 }) {
+  const invalidName = !validName(config.name);
   const [errors, fail] = useState<Partial<Record<Asset, string>>>({});
   async function pick(kind: Asset, file: File) {
     reading(true);
@@ -80,7 +81,8 @@ export function Branding({
               <input
                 id="aa-name"
                 value={config.name}
-                aria-invalid={!validName(config.name)}
+                aria-invalid={invalidName}
+                aria-describedby={invalidName ? "aa-name-error" : undefined}
                 onChange={(e) => change({ ...config, name: e.target.value })}
               />
               <button
@@ -91,8 +93,8 @@ export function Branding({
                 Reset
               </button>
             </div>
-            {!validName(config.name) && (
-              <div role="alert">
+            {invalidName && (
+              <div id="aa-name-error" role="alert">
                 Enter 1–40 plain text characters without markup or control
                 characters.
               </div>
