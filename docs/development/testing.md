@@ -107,7 +107,8 @@ has a different workload and schedule.
 **Observer compatibility.** The [Pi5 verifier](../../scripts/endurance/gate.py)
 expects an external observer's `window.json`, `samples.jsonl` and `result.json`
 plus the browser's `browser.jsonl`. It assumes exactly six ready pods.
-[RC92 observed seven](rc92-performance.md#two-hour-qualification-on-pi5).
+The [revision 47 baseline](../candidate-qualification.md#phase-9-on-pi5)
+used a verified seven-Pod observer. Use that same topology for the comparison.
 Confirm the actual baseline and observer schema first. For other topologies,
 use a validated observer matched to the target and document the checks.
 Never drop pods or combine partial runs to obtain a pass. The

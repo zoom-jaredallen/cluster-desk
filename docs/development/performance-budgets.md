@@ -44,6 +44,13 @@ Change limits only with a measured justification and matching test updates.
 
 ## Reproduce a comparison
 
+The current Pi5 baseline is [Helm revision 47, Phase 9](../candidate-qualification.md#phase-9-on-pi5)
+at `2a46936`. Retain its complete two-hour window and use the same seven-Pod
+observer, scope and schedule for comparisons. Mean CPU was 0.669 mCPU, final
+idle median 16.563 MiB, peak 65.531 MiB and median growth −0.330 MiB.
+Recheck Dashboard median (53 ms) and reconnect p95 (68 ms) alongside the
+595 API reads. These observations do not change the enforced limits.
+
 1. Pin the baseline and candidate commits, toolchain, hardware, power policy,
    storage, data, account scope, browser and sample schedule. Use isolated
    builds and the same browser fixtures. Note any unavoidable differences.
