@@ -37,6 +37,7 @@
 
 .fleet-field {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 4px;
   min-width: 0;
 }
@@ -50,6 +51,11 @@
 .fleet-toolbar .fleet-scope {
   width: 260px;
   max-width: 100%;
+}
+
+.fleet-scope select {
+  min-width: 0;
+  width: 100%;
 }
 
 .fleet-workspace button,
@@ -253,11 +259,19 @@
 }
 
 .fleet-search-form {
-  display: grid;
+  display: flex;
+  flex-wrap: wrap;
   align-items: end;
-  grid-template-columns: minmax(0, 1fr) minmax(110px, 0.7fr) auto;
   gap: 8px;
   margin: 10px 0 12px;
+}
+
+.fleet-search-form .fleet-field {
+  flex: 1 1 110px;
+}
+
+.fleet-search-form .fleet-field:first-child {
+  flex: 1.5 1 160px;
 }
 
 .fleet-search-form input {
@@ -451,12 +465,8 @@
     width: 100%;
   }
 
-  .fleet-search-form {
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-
   .fleet-search-form .fleet-field:first-child {
-    grid-column: 1 / -1;
+    flex-basis: 100%;
   }
 
   .fleet-installation-table tr {

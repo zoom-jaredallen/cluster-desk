@@ -39,6 +39,7 @@ export default function FleetWorkspace({
   const [scope, setScope] = useState("");
   const [inspected, inspect] = useState("");
   const [allSearch, searchAll] = useState(false);
+  const [applied, setApplied] = useState<{ scope: string; q: string; namespace: string }>();
   const [searchFocus, focusSearch] = useState(false);
   const [refreshCount, setRevision] = useState(0);
   const revision = shellRevision + refreshCount;
@@ -54,7 +55,7 @@ export default function FleetWorkspace({
   const registered = peers.data?.sites ?? [];
   const validScope = registered.some(site => site.id === scope) ? scope : "";
   const remoteIds = registered.filter(site => site.id !== localId && (!validScope || site.id === validScope)).map(site => site.id);
-  const local = useFleetReport("summary", revision, !!localId, { peers: [localId] });
+  const local = useFleetReport("summary", revision, !!localId && (!validScope || validScope === localId), { peers: [localId] });
   const remote = useFleetReport("summary", revision, !!remoteIds.length, { peers: remoteIds });
   const ledger = usePromotionLedger(sessionKey);
   const lastSite = registered.find(site => site.id === (inspected || validScope || localId));
@@ -67,6 +68,8 @@ export default function FleetWorkspace({
   ));
   const selected = visible.find(site => site.id === lastSite?.id) ?? visible[0];
   const searchSites = allSearch ? visible : selected ? [selected] : [];
+  const searchKey = JSON.stringify(searchSites.map(site => site.id));
+  const query = applied?.scope === searchKey ? applied : undefined;
   const partial = local.data?.partial || remote.data?.partial ||
     !!local.error || !!remote.error || remoteIds.length > fleetPeerLimit ||
     visible.some(site => !readableSite(site) && site.state !== "unknown");
@@ -91,6 +94,7 @@ export default function FleetWorkspace({
 
   function selectScope(next: string) {
     setScope(next);
+    setApplied(undefined);
     inspect(next);
     setTarget(undefined);
     setRecovery(undefined);
@@ -119,6 +123,7 @@ export default function FleetWorkspace({
     setView("overview");
     setTarget(undefined);
     setRecovery(undefined);
+    if (!allSearch && visible.length > 1) setApplied(undefined);
     searchAll(true);
     focusSearch(true);
     if (view === "overview" && allSearch) searchHeading.current?.focus();
@@ -165,6 +170,7 @@ export default function FleetWorkspace({
           </div>
           <Installations sites={visible} selected={selected?.id} localId={localId} select={site => {
             inspect(site);
+            if (allSearch || selected?.id !== site) setApplied(undefined);
             searchAll(false);
             focusSearch(false);
             setFocusChoice(true);
@@ -201,8 +207,10 @@ export default function FleetWorkspace({
               <h2 tabIndex={-1} ref={searchHeading}>{allSearch ? "Find an application" : "Applications"}</h2>
               {!allSearch && visible.length > 1 && <button type="button" onClick={find}>Search all installations</button>}
             </div>
-            <FleetSearch key={JSON.stringify(searchSites.map(site => site.id))} sites={searchSites} localId={localId}
-              revision={revision} namespace={namespace} focus={searchFocus} actions={candidate => <>
+            <FleetSearch key={searchKey} sites={searchSites} localId={localId}
+              initialQuery={query?.q} namespace={query?.namespace ?? namespace}
+              onSearch={values => setApplied({ scope: searchKey, ...values })}
+              revision={revision} focus={searchFocus} actions={candidate => <>
                 <button type="button" onClick={() => compare(candidate)}
                   aria-label={"Compare " + candidate.app.name + " · " + candidate.app.container}>Compare release</button>
                 {candidate.site.id === localId && <a href={deploymentLink(candidate.app)}

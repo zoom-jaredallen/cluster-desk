@@ -11,12 +11,13 @@ type SearchProps = {
   revision: number;
   namespace: string;
   initialQuery?: string;
+  onSearch?: (query: { q: string; namespace: string }) => void;
   focus?: boolean;
   actions: (target: FleetTarget) => ReactNode;
   eligible?: (target: FleetTarget) => boolean;
 };
 
-export function FleetSearch({ sites, localId, revision, namespace, initialQuery = "", focus, actions, eligible }: SearchProps) {
+export function FleetSearch({ sites, localId, revision, namespace, initialQuery = "", onSearch, focus, actions, eligible }: SearchProps) {
   const [draft, setDraft] = useState({ q: initialQuery, namespace });
   const [search, setSearch] = useState(draft);
   const [attempt, retry] = useState(0);
@@ -36,7 +37,9 @@ export function FleetSearch({ sites, localId, revision, namespace, initialQuery 
   }, [focus]);
 
   function runSearch() {
-    setSearch({ q: draft.q.trim(), namespace: draft.namespace.trim() });
+    const values = { q: draft.q.trim(), namespace: draft.namespace.trim() };
+    setSearch(values);
+    onSearch?.(values);
     retry(n => n + 1);
   }
 
@@ -101,6 +104,8 @@ function ApplicationResults({
     {current && !readableSite(current) && <p className="fleet-muted">
       <Status value={siteState(current)} /> {current.message}
     </p>}
+    {cursor && current && readableSite(current) && (page.data?.partial || current.partial) &&
+      <p className="fleet-muted" role="status">This page contains partial search results. {current.message}</p>}
     {current && readableSite(current) && items.length === 0 && <p className="fleet-muted">
       {searched ? "No matching Deployments on this page." : "No accessible Deployments on this page."}
     </p>}
