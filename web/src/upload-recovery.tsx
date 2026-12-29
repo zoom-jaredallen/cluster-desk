@@ -21,12 +21,32 @@ export function UploadRecovery({
     encodeURIComponent(disk.namespace) +
     "/uploads/" +
     encodeURIComponent(disk.name);
-  const state = useData<UploadState>(path, revision);
+  const [checks, recheck] = useState(0);
+  const [lostAt, setLostAt] = useState<number>();
+  // A shell refresh started during DELETE cannot resolve a lost acknowledgement.
+  // Changing scope cancels any earlier status read before checking this outcome.
+  const state = useData<UploadState>(path, revision, String(checks));
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  if (state.error) return <p role="alert">{state.error}</p>;
-  if (!state.data || !disk.uid || state.data.uid !== disk.uid) return null;
+  const check = (
+    <button disabled={state.busy} onClick={() => {
+      setError("");
+      recheck((n) => n + 1);
+    }}>
+      Check upload status
+    </button>
+  );
+  if (state.error) return <>
+    <p role="alert">{state.error}</p>
+    {lostAt !== undefined && check}
+  </>;
+  if (!state.data || !disk.uid) return null;
+  if (state.data.uid !== disk.uid)
+    return <p role="alert">Upload identity changed. Refresh inventory to inspect the current disk.</p>;
+  const uncertain = checks === lostAt;
+  const disabled = busy || state.busy || uncertain;
   async function discard() {
+    if (disabled) return;
     if (
       !confirm(
         "Delete unfinished upload " +
@@ -38,8 +58,10 @@ export function UploadRecovery({
     )
       return;
     setBusy(true);
+    setError("");
     try {
       const res = await fetch(path, {
+        signal: AbortSignal.timeout(30_000),
         method: "DELETE",
         headers: {
           "X-ClusterDesk-Request": "1",
@@ -48,11 +70,14 @@ export function UploadRecovery({
       });
       if (!res.ok) {
         const body = await res.json().catch(() => ({}));
-        throw new Error(body.message || "Delete request failed");
+        if (res.status >= 500) setLostAt(checks);
+        else setError(body.message || "Delete request failed");
+        setBusy(false);
+        return;
       }
       removed();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Delete request failed");
+    } catch {
+      setLostAt(checks);
       setBusy(false);
     }
   }
@@ -62,9 +87,16 @@ export function UploadRecovery({
         <p className="notice">{state.data.guidance}</p>
       )}
       {writable && state.data.canDiscard && (
-        <button disabled={busy} onClick={() => void discard()}>
+        <button disabled={disabled} onClick={() => void discard()}>
           Delete unfinished upload…
         </button>
+      )}
+      {uncertain && <>
+        <p role="alert">Deletion outcome unknown. Check upload status before retrying.</p>
+        {check}
+      </>}
+      {lostAt !== undefined && !uncertain && !state.busy && (
+        <p role="status">The original upload still exists. Review its current status before another request.</p>
       )}
       {error && (
         <p role="alert" className="error">

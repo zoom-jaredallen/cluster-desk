@@ -551,8 +551,13 @@ function Console({ loginState, revision, setRev }: {
     ? resolveResource(page, networkQuery, s, mod.data?.items || [])
     : undefined;
   useReturnFocus(returnRow, route.navKey, result.data);
+  const diskRoute = location.hash;
   function diskDone(message: string, disk?: KnownDisk, removed = false) {
     refreshInventory();
+    if (location.hash !== diskRoute) {
+      if (message) setNotice(message);
+      return;
+    }
     let q =
       page === "disks"
         ? new URLSearchParams(location.hash.split("?")[1])

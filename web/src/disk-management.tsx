@@ -1,4 +1,4 @@
-import { requestJSON, sendChange } from "./json-request";
+import { ExchangeUnavailable, requestJSON, sendChange } from "./json-request";
 import { PermissionButton } from "./permission-button";
 import { useState } from "react";
 import type { FormEvent } from "react";
@@ -23,8 +23,11 @@ type Done = (
   created?: UploadResource,
   removed?: boolean,
 ) => void;
-const failure = (status: number, message: string) =>
-  Error(message || "Storage request failed (" + status + "). Check inventory before retrying.");
+class StorageConflict extends Error {}
+const failure = (status: number, message: string) => {
+  const detail = message || "Storage request failed (" + status + "). Check inventory before retrying.";
+  return status === 409 ? new StorageConflict(detail) : new Error(detail);
+};
 
 function request(path: string, method: "PATCH" | "DELETE", body: object) {
   return sendChange(path, { method, body, failure });
@@ -358,6 +361,8 @@ export function ManageDisk({
       ? path + "/management?uid=" + encodeURIComponent(disk.uid)
       : "",
     revision,
+    // A changed claim invalidates sizing and consent. Transfer progress alone does not.
+    JSON.stringify([disk.claimRequest, disk.capacity, disk.storageClass, disk.volumeMode, disk.fluxOwner]),
   );
   if (!disk.uid) return null;
   const refresh = (
@@ -451,9 +456,10 @@ function StorageReview({
     [confirm, setConfirm] = useState(""),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
+  const [stale, setStale] = useState(false);
   const { uid, resourceVersion, claimUid, claimVersion } = r;
   const ids = { uid, resourceVersion, claimUid, claimVersion };
-  const valid = !!(uid && resourceVersion && claimUid && claimVersion);
+  const valid = !stale && !!(uid && resourceVersion && claimUid && claimVersion);
   function select(next?: Action) {
     setError("");
     setConfirm("");
@@ -501,6 +507,10 @@ function StorageReview({
         );
       }
     } catch (e) {
+      if (action === "delete" && (e instanceof StorageConflict || e instanceof ExchangeUnavailable)) {
+        setStale(true);
+        setConfirm("");
+      }
       setError(message(e));
     } finally {
       setBusy(false);
@@ -573,6 +583,7 @@ function StorageReview({
           </>
         )}
       </div>
+      {stale && !action && <p role="alert">Refresh storage review before another change.</p>}
       {r.requested && !disk.claimRequest && (
         <Pair name="Claim request">{displayCapacity(r.requested)}</Pair>
       )}
@@ -652,6 +663,7 @@ function StorageReview({
                       autoComplete="off"
                       required
                       value={confirm}
+                      disabled={stale}
                       onChange={(e) => setConfirm(e.target.value)}
                     />
                     <small>Type {disk.name} to confirm.</small>
@@ -668,7 +680,7 @@ function StorageReview({
                   resourceName={disk.name}
                   type="submit"
                   className={action === "delete" ? "remove-disk" : "primary"}
-                  disabled={action === "delete" && confirm !== disk.name}
+                  disabled={!valid || (action === "delete" && confirm !== disk.name)}
                 >
                   {busy
                     ? "Requesting…"
@@ -680,6 +692,7 @@ function StorageReview({
                 </PermissionButton>
               </div>
             </fieldset>
+            {stale && <p>Cancel and refresh storage review before another change.</p>}
             {error && (
               <p className="error" role="alert">
                 {error}
