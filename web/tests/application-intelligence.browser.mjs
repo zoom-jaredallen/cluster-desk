@@ -374,6 +374,27 @@ export function intelligenceTests({ fixture, base }) {
     assert.equal(await p.getByLabel("Timeline window").inputValue(), "24h");
     assert.equal(windows.at(-1), "24h");
   });
+  test("CD-BUG-0038 a missing selected path cannot redirect a check to its sibling", async (t) => {
+    const { p, posts } = await open(t);
+    await tab(p, "Network").click();
+    const path = p.getByLabel("Request path");
+    await path.selectOption("web");
+    await path.selectOption("api");
+    await p.getByText(paths[0].reason).waitFor();
+    await p.route("**/lab/operations/route-diagnosis?*", r => r.fulfill({ json: {
+      root: target, observedAt, state: "partial", warnings: [], paths: [paths[1]],
+    } }));
+    await button(p, "Refresh paths").click();
+    await p.getByText(/Partial visibility/).waitFor();
+    assert.equal(await path.inputValue(), "");
+    await p.getByRole("status").filter({ hasText: /selected path is unavailable/ }).waitFor();
+    assert.equal(await button(p, "Test internal").count(), 0);
+    await capture(p, "missing-path");
+    await path.selectOption("web");
+    await p.getByText(paths[1].reason).waitFor();
+    await button(p, "Test internal").waitFor();
+    assert.deepEqual(posts, []);
+  });
   test("M5-F12 inspect siblings and separate the two check locations", async (t) => {
     const s = await open(t),
       p = s.p;

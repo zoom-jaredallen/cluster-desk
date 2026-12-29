@@ -108,9 +108,9 @@ export function RouteDiagnosis({
   const related = data?.paths.find((path) =>
     path.hops.some((h) => h.resource?.uid === focus?.uid && h.resource?.kind === focus?.kind),
   );
-  const route =
-    data?.paths.find((p) => p.id === selected) ||
-    (specific ? related : data?.paths.find((p) => p.firstFailure) || data?.paths[0]);
+  const route = selected
+    ? data?.paths.find((p) => p.id === selected)
+    : specific ? related : data?.paths.find((p) => p.firstFailure) || data?.paths[0];
   return (
     <section className="panel deployment-panel ai-routes">
       <div className="deployment-line">
@@ -118,7 +118,7 @@ export function RouteDiagnosis({
         <div className="work-buttons">
           {data && data.paths.length > 0 && (
             <select aria-label="Request path" value={route?.id || ""} onChange={(e) => choose(e.target.value)}>
-              {!route && <option value="">Choose a current path</option>}
+              {!route && <option disabled value="">Choose a current path</option>}
               {data.paths.map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.label} · {p.health}
@@ -145,7 +145,9 @@ export function RouteDiagnosis({
           {data.warnings.map((w, i) => (
             <p key={i}>{w}</p>
           ))}
-          {!route ? (
+          {!route && selected ? (
+            <p role="status">The selected path is unavailable. Refresh paths or choose another path.</p>
+          ) : !route ? (
             <p>
               {specific
                 ? "The linked resource is no longer on a verified path. Choose a current path."
