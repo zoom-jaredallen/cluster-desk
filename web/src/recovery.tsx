@@ -337,8 +337,10 @@ function RecoveryPanel({ vm, writable, admin }: Props) {
           {op.action === "snapshot" && !choice && (
             <SnapshotDiskEvidence url={url} vmUID={vm.uid} snapshot={op} />
           )}
-          {op.action === "snapshot" && (
+          {op.action === "snapshot" && op.phase !== "Deleting" && (
             <SnapshotActions
+              key={String(op.restorable)}
+              restorable={op.restorable}
               url={url}
               vm={vm}
               name={op.name}

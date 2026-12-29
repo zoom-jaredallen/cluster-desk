@@ -9,6 +9,7 @@ export function SnapshotActions({
   name,
   uid,
   admin,
+  restorable,
   refresh,
 }: {
   url: string;
@@ -16,6 +17,7 @@ export function SnapshotActions({
   name: string;
   uid: string;
   admin: boolean;
+  restorable: boolean;
   refresh: () => void;
 }) {
   const [review, setReview] = useState<SnapshotReview>();
@@ -45,6 +47,7 @@ export function SnapshotActions({
         if (
           !review ||
           review.snapshotUID !== uid ||
+          (method === "POST" && !restorable) ||
           !acknowledge ||
           confirmName !== expected ||
           !admin
@@ -121,7 +124,7 @@ export function SnapshotActions({
                 <PermissionButton
                   namespace={vm.namespace}
                   permission="restore"
-                  disabled={busy || !!review.rollbackReason}
+                  disabled={busy || !restorable || !!review.rollbackReason}
                   onClick={() => reset("POST")}
                 >
                   Roll back VM

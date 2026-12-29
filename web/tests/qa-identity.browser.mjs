@@ -225,4 +225,38 @@ export function identityTests({ storageFixture, base }) {
     assert.ok(await submit.isEnabled());
     assert.equal(writes.length, 1);
   });
+
+  test("CD-BUG-0016 withdrawing snapshot readiness disarms VM rollback", async (t) => {
+    let current = snapshot;
+    const writes = [];
+    const panel = await recovery(t, r => r.fulfill({ json: { operations: [current] } }));
+    await panel.page().route(path + "/before", r => {
+      if (r.request().method() !== "GET") writes.push(r.request().method());
+      return r.fulfill({ json: { vmVersion: "1", snapshotUID: "snap", snapshotVersion: "4",
+        policy: "Delete", restores: [], currentDisks: ["boot"] } });
+    });
+    const review = button(panel, "Review snapshot before");
+    const start = button(panel, "Roll back VM");
+    await review.click();
+    await start.click();
+    const name = panel.getByLabel("Type debian-test", { exact: true });
+    const consent = panel.getByLabel(/I have verified a separate backup/);
+    const confirm = button(panel, "Confirm rollback");
+    await name.fill("debian-test");
+    await consent.check();
+    assert.ok(await confirm.isEnabled());
+    current = { ...snapshot, phase: "Deleting", restorable: false };
+    await button(panel, "Refresh status").click();
+    await panel.getByText("Deleting", { exact: true }).waitFor();
+    assert.equal(await confirm.count(), 0);
+    current = snapshot;
+    await button(panel, "Refresh status").click();
+    await panel.getByText("Ready", { exact: true }).waitFor();
+    assert.equal(await start.count(), 0);
+    await review.click();
+    await start.click();
+    assert.equal(await name.inputValue(), "");
+    assert.equal(await consent.isChecked(), false);
+    assert.deepEqual(writes, []);
+  });
 }
