@@ -8,7 +8,7 @@ import { Drawer, Warnings } from "./components";
 import { digestPattern, parseReference } from "./image-deployment";
 import { ExchangeUnavailable } from "./json-request";
 import {
-  LifecycleNotice, LifecycleProblem, LifecycleReview, StackSteps, lifecycleBase, lifecyclePost,
+  LifecycleConflict, LifecycleNotice, LifecycleProblem, LifecycleReview, StackSteps, lifecycleBase, lifecyclePost,
   lifecycleRead, operationPath, useLifecycleSubmit,
 } from "./stack-progress";
 
@@ -235,6 +235,7 @@ export function StackEditor({ base, namespace, writable, mode: initialMode, init
   const [dirty, setDirty] = useState(false);
   const [discard, confirmDiscard] = useState(false);
   const request = useLifecycleSubmit();
+  const revision = useRef(0);
   const reviewOpener = useRef<HTMLButtonElement>(null);
   const imageOnly = !!initial;
   const component = draft.components.find(row => row.id === selected) ?? draft.components[0];
@@ -251,13 +252,33 @@ export function StackEditor({ base, namespace, writable, mode: initialMode, init
   }, [dirty, request.busy]);
   const validSize = (value: string) => new TextEncoder().encode(value).length <= LIMIT;
 
+  // A file read, conversion or review can only complete for its original input.
+  useEffect(() => () => { revision.current++; }, []);
+
+  function invalidateReview() {
+    revision.current++;
+    setReview(undefined);
+  }
+
+  async function readDraft(path: string, body: StackRequest, signal: AbortSignal) {
+    const started = ++revision.current;
+    try {
+      const result = await lifecyclePost<StackReport>(base + path, body, signal);
+      if (started === revision.current && !signal.aborted) return result;
+    } catch (error) {
+      if (started === revision.current && !signal.aborted) throw error;
+    }
+  }
+
   function change(next: StackDraft) {
+    invalidateReview();
     setDraft(next);
     setDirty(true);
     onDirty(true);
   }
 
   function editSource(value: string, editingYAML: boolean) {
+    invalidateReview();
     if (editingYAML) {
       setYAML(value);
       setYAMLChanged(true);
@@ -272,13 +293,16 @@ export function StackEditor({ base, namespace, writable, mode: initialMode, init
     const imported = event.target.files?.[0];
     event.target.value = "";
     if (!imported) return;
+    const started = ++revision.current;
     if (imported.size > LIMIT) {
       setSourceError("Choose a file of 256 KiB or less.");
       return;
     }
     try {
-      editSource(await imported.text(), mode === "yaml");
+      const text = await imported.text();
+      if (started === revision.current) editSource(text, mode === "yaml");
     } catch {
+      if (started !== revision.current) return;
       setSourceError("The file could not be read. Try selecting it again.");
     }
   }
@@ -297,7 +321,8 @@ export function StackEditor({ base, namespace, writable, mode: initialMode, init
     }
     void request.run(async signal => {
       const body = mode === "visual" ? { draft } : fromCompose ? { compose: value } : { yaml: value };
-      const result = await lifecyclePost<StackReport>(base + "/import", body, signal);
+      const result = await readDraft("/import", body, signal);
+      if (!result) return;
       if (!result.draft && fromCompose && result.namespace === namespace) setFindings(result.findings ?? []);
       if (!result.draft || result.namespace !== namespace)
         throw Error(result.message || result.blockers?.join(" ") || "Conversion failed. The last valid draft is available in Visual.");
@@ -316,7 +341,8 @@ export function StackEditor({ base, namespace, writable, mode: initialMode, init
   function preview() {
     void request.run(async signal => {
       const body = { draft, action: imageOnly ? "update" : "create", operationId: initial?.requestId };
-      const result = await lifecyclePost<StackReport>(base + "/review", body, signal);
+      const result = await readDraft("/review", body, signal);
+      if (!result) return;
       if (result.namespace !== namespace) throw Error("The review belongs to another namespace. Reopen the editor.");
       setReview({ body, result, id: crypto.randomUUID() });
     });
@@ -332,6 +358,7 @@ export function StackEditor({ base, namespace, writable, mode: initialMode, init
         try {
           receipt = await lifecyclePost<StackReport>(base + "/apply", { ...body, requestId: id, reviewId: result.reviewId, confirmation }, signal);
         } catch (reason) {
+          if (reason instanceof LifecycleConflict) setReview(undefined);
           if (!(reason instanceof ExchangeUnavailable)) throw reason;
           const recovered = await lifecycleRead<StackReport>(operationPath(base, id), signal).catch(() => undefined);
           if (!recovered) throw Error("The operation could not be read. Check stack history or retry this confirmation to recover the same request.");
@@ -355,6 +382,7 @@ export function StackEditor({ base, namespace, writable, mode: initialMode, init
   }
 
   function pinImage(id: string, expected: string, image: string) {
+    invalidateReview();
     setDraft(previous => ({
       ...previous,
       components: previous.components.map(row => row.id === id && row.deployment?.image === expected
@@ -465,7 +493,7 @@ export function StackEditor({ base, namespace, writable, mode: initialMode, init
         request.clearError();
         window.requestAnimationFrame(() => reviewOpener.current?.focus());
       }} busy={request.busy} error={request.error} report={review.result}>
-      <p><strong>{draft.name}</strong> in namespace <strong>{namespace}</strong>.</p>
+      <p><strong>{review.body.draft?.name}</strong> in namespace <strong>{namespace}</strong>.</p>
       {!imageOnly && <p>Services created in this operation are internal. Claims are retained if the stack is retired.</p>}
       {imageOnly && imageChanges.map(row => <dl key={row.id} className="lifecycle-facts">
         <div><dt>Component</dt><dd>{row.name} / {row.container}</dd></div>

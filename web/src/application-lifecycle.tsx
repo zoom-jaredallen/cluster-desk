@@ -10,7 +10,7 @@ import { traceLink } from "./operation-links";
 import { preferenceKey } from "./preference-key";
 import { StackEditor, exportStack } from "./stack-editor";
 import {
-  LifecycleNotice, LifecycleProblem, LifecycleReview, StackSteps, StepStatus, lifecycleBase,
+  LifecycleConflict, LifecycleNotice, LifecycleProblem, LifecycleReview, StackSteps, StepStatus, lifecycleBase,
   lifecyclePost, lifecycleRead, operationPath, useLifecycleSubmit,
 } from "./stack-progress";
 import { useData } from "./use-data";
@@ -320,7 +320,8 @@ function Lifecycle({ namespace, writable, revision, onDirty }: Props) {
             <LifecycleNotice report={current} />
             <StackSteps report={current} select={selectComponent} />
             {view === "overview" && <StackActions key={selectedId} selectedId={selectedId} current={current} namespace={namespace}
-              stackBase={stackBase} canWrite={canWrite} unavailable={!!operation.error} recoverable={recoverable}
+              stackBase={stackBase} canWrite={canWrite} unavailable={!!operation.error || operation.busy} recoverable={recoverable}
+              refresh={() => refreshDetails(n => n + 1)}
               onDirty={onDirty} openStack={openStack} />}
           </section>
         </>}
@@ -359,7 +360,7 @@ function Lifecycle({ namespace, writable, revision, onDirty }: Props) {
 
 // Keep the pending request, typed consent and any late error scoped to one
 // selected operation. Switching operations unmounts and aborts the old review.
-function StackActions({ selectedId, current, namespace, stackBase, canWrite, unavailable, recoverable, onDirty, openStack }: {
+function StackActions({ selectedId, current, namespace, stackBase, canWrite, unavailable, recoverable, refresh, onDirty, openStack }: {
   selectedId: string;
   current: StackReport;
   namespace: string;
@@ -367,6 +368,7 @@ function StackActions({ selectedId, current, namespace, stackBase, canWrite, una
   canWrite: boolean;
   unavailable: boolean;
   recoverable: boolean;
+  refresh: () => void;
   onDirty: Props["onDirty"];
   openStack: (report: StackReport, requestId: string) => void;
 }) {
@@ -398,6 +400,10 @@ function StackActions({ selectedId, current, namespace, stackBase, canWrite, una
         try {
           report = await lifecyclePost<StackReport>(stackBase + "/apply", { ...body, reviewId: result.reviewId, requestId: id, confirmation }, signal);
         } catch (error) {
+          if (error instanceof LifecycleConflict && !signal.aborted) {
+            setIntent(undefined);
+            refresh();
+          }
           if (!(error instanceof ExchangeUnavailable)) throw error;
           const last = await lifecycleRead<StackReport>(operationPath(stackBase, id), signal).catch(() => undefined);
           if (!last) throw Error("The operation could not be read. Check stack history or retry this confirmation to recover the same request.");

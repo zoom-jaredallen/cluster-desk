@@ -45,10 +45,12 @@ const phaseLabels: Record<string, string> = {
 };
 export const lifecyclePhase = (phase: string) => phaseLabels[phase] ?? phase.replaceAll("-", " ");
 
+export class LifecycleConflict extends Error {}
+
 function failure(status: number, message: string) {
+  if (status === 409) return new LifecycleConflict(message || "The observed resources changed. Refresh and request a new review.");
   if (message) return Error(message);
   if (status === 403) return Error("Access denied in this namespace.");
-  if (status === 409) return Error("The observed resources changed. Refresh and request a new review.");
   return Error("Request failed (" + status + ").");
 }
 
