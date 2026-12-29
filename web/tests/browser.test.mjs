@@ -16027,3 +16027,6 @@ registerStackRegressions({ fixture, base: () => base, browser: () => browser });
 
 import { registerRoutingRegressions } from "./routing-regressions.browser.mjs";
 registerRoutingRegressions({base:()=>base,browser:()=>browser});
+
+import { registerFleetRegressions } from "./fleet-regressions.browser.mjs";
+registerFleetRegressions({fixture,base:()=>base,browser:()=>browser});
