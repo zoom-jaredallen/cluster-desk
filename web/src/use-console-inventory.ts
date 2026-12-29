@@ -68,6 +68,8 @@ export function useModuleInventory({
   pollOnly: boolean;
 }) {
   const [changes, refreshModule] = useReducer(n => n + 1, 0);
+  // Retrying a failed continuation must not change its inventory scope.
+  const [attempt, retryBatch] = useReducer(n => n + 1, 0);
   const moduleRevision = revision + changes;
   const workloadChange = useInventoryEvents(
     moduleID === "workloads" && watch
@@ -118,7 +120,7 @@ export function useModuleInventory({
           namespaced(namespace) +
           viewerPage
       : "",
-    moduleRevision,
+    moduleRevision + attempt,
     page === "workloads"
       ? {
           ...workloadChange,
@@ -128,5 +130,5 @@ export function useModuleInventory({
         }
       : readScope,
   );
-  return { mod, tokens, token, pagedViewer, moveBatch, refreshModule, moduleRevision };
+  return { mod, tokens, token, pagedViewer, moveBatch, retryBatch, refreshModule, moduleRevision };
 }

@@ -538,7 +538,7 @@ function Console({ loginState, revision, setRev }: {
     !activityPage;
   const { inv, snapshot: s, history, totals, refreshInventory, inventoryRevision } =
     useConsoleInventory(needsInventory, namespace, readScope, revision);
-  const { mod, tokens, token, pagedViewer, moveBatch, refreshModule, moduleRevision } =
+  const { mod, tokens, token, pagedViewer, moveBatch, retryBatch, refreshModule, moduleRevision } =
     useModuleInventory({
       page, namespace, readScope, revision,
       moduleID: enabled && optional && (!observePage || proxyViewer) &&
@@ -1605,7 +1605,9 @@ function Console({ loginState, revision, setRev }: {
                   {pagedViewer && tokens.length > 0 && !session.error && (
                     <button onClick={() => moveBatch([])}>First batch</button>
                   )}
-                  <button onClick={() => setRev((v) => v + 1)}>Retry</button>
+                  <button onClick={pagedViewer && mod.error && !session.error
+                    ? retryBatch
+                    : () => setRev((v) => v + 1)}>Retry</button>
                 </div>
               ) : moduleMissing ? (
                 <div className="panel empty">
@@ -1675,6 +1677,19 @@ function Console({ loginState, revision, setRev }: {
                         diskDone={diskDone}
                         workloadDone={workloadDone}
                       />
+                    ) : pagedViewer && mod.data?.next && !mod.data.items.some((row) =>
+                      row.name === networkQuery.get("item") &&
+                      row.namespace === (networkQuery.get("target") || "") &&
+                      row.kind === networkQuery.get("itemKind")
+                    ) ? (
+                      <section className="panel empty">
+                        <h1>Resource outside this batch</h1>
+                        <p role="status">Batch {tokens.length + 1} does not contain this resource. More results are available.</p>
+                        <button disabled={mod.busy} onClick={() => {
+                          if (mod.data?.next) moveBatch([...tokens, mod.data.next]);
+                        }}>Check next batch</button>
+                        <a href={parentURL}>Return to {pageName}</a>
+                      </section>
                     ) : (
                       <section className="panel empty">
                         <h1>Resource unavailable</h1>
@@ -1736,7 +1751,7 @@ function Console({ loginState, revision, setRev }: {
                           className="viewer-pages"
                           aria-label="Kubernetes result pages"
                         >
-                          <span>
+                          <span role="status" aria-atomic="true">
                             Batch {tokens.length + 1} · Search, filters and sorting
                             apply to this batch
                           </span>
