@@ -423,3 +423,46 @@ func TestConfigResumeJournalCapacity(t *testing.T) {
 	request.RequestId = strings.Repeat("2", 32)
 	configRequest[client.ConfigRollout](t, f, "POST", configRollouts+"review", "caller", request, 200)
 }
+
+// CD-BUG-0035: only the ConfigMap provides file a. The Secret is used
+// through a directory and must not qualify this Deployment for a restart.
+func TestConfigProjectedDirectoryOnly(t *testing.T) {
+	f := newConfigFixture(t)
+	var spec map[string]any
+	if err := json.Unmarshal([]byte(`{
+		"containers":[{"name":"single","volumeMounts":[{"name":"both","mountPath":"/settings","subPath":"a"}]},
+			{"name":"whole","volumeMounts":[{"name":"both","mountPath":"/settings"}]}],
+		"volumes":[{"name":"both","projected":{"sources":[
+			{"configMap":{"name":"settings","items":[{"key":"theme","path":"a"}]}},
+			{"secret":{"name":"db-access","items":[{"key":"token","path":"b"}]}}]}}]
+	}`), &spec); err != nil {
+		t.Fatal(err)
+	}
+	if err := u.SetNestedField(f.workloads["web"].Object, spec, "spec", "template", "spec"); err != nil {
+		t.Fatal(err)
+	}
+	report := configRequest[client.ConfigConsumerReport](t, f, "GET", configOperations+"config-consumers?kind=Secret&name=db-access", "caller", nil, 200)
+	found := false
+	for _, c := range report.Consumers {
+		if c.UID == "web-uid" {
+			found = true
+			if c.Eligible || c.State != "refresh" || len(c.Uses) != 1 || c.Uses[0].Container != "whole" {
+				t.Errorf("wrong consumer attribution: %+v", c)
+			}
+		}
+	}
+	if !found {
+		t.Fatal("missing directory consumer")
+	}
+	in := client.ConfigRolloutReviewRequest{Reference: *report.Reference, Targets: []client.ConfigRolloutTarget{{Name: "web", UID: "web-uid", ResourceVersion: "10"}}, RequestId: strings.Repeat("7", 32)}
+	// Avoid logging review material even if the request unexpectedly succeeds.
+	raw, _ := json.Marshal(in)
+	r := httptest.NewRequest("POST", "/api/v1/namespaces/lab/operations/config-rollouts/review", bytes.NewReader(raw))
+	r.Header.Set("Authorization", "Bearer caller")
+	r.Header.Set("X-ClusterDesk-Request", "1")
+	w := httptest.NewRecorder()
+	f.handler.ServeHTTP(w, r)
+	if w.Code != 409 {
+		t.Errorf("restart review HTTP %d, want 409", w.Code)
+	}
+}

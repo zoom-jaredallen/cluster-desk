@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"path"
 	"slices"
 	"strings"
 	"time"
@@ -54,7 +55,11 @@ func collectConfigRefs(spec core.PodSpec) []configUse {
 	for _, image := range spec.ImagePullSecrets {
 		add("Secret", image.Name, "imagePull", "", "", "future", nil)
 	}
-	subPaths := map[string][]string{}
+	type binding struct {
+		container, subPath string
+		dynamic            bool
+	}
+	mountsByVolume := map[string][]binding{}
 	container := func(name string, fields []core.EnvVar, sources []core.EnvFromSource, mounts []core.VolumeMount) {
 		for _, variable := range fields {
 			ref := variable.ValueFrom
@@ -77,9 +82,8 @@ func collectConfigRefs(spec core.PodSpec) []configUse {
 			}
 		}
 		for _, mount := range mounts {
-			if mount.SubPath != "" || mount.SubPathExpr != "" {
-				subPaths[mount.Name] = append(subPaths[mount.Name], name)
-			}
+			mountsByVolume[mount.Name] = append(mountsByVolume[mount.Name],
+				binding{name, mount.SubPath, mount.SubPathExpr != ""})
 		}
 	}
 	for _, c := range spec.Containers {
@@ -93,33 +97,111 @@ func collectConfigRefs(spec core.PodSpec) []configUse {
 	}
 
 	for _, volume := range spec.Volumes {
-		volumeRef := func(kind, name, source string, optional *bool) {
-			if paths := subPaths[volume.Name]; len(paths) != 0 {
-				for _, c := range paths {
-					add(kind, name, "subPath", c, "", "restart", optional)
-				}
-				return
+		mounts := mountsByVolume[volume.Name]
+		owners := projectedPathCounts(volume.Projected)
+		volumeRef := func(kind, name, source string, optional *bool, items []core.KeyToPath) {
+			if len(mounts) == 0 {
+				// Keep references from the Pod spec visible even without a mount.
+				add(kind, name, source, "", "", "refresh", optional)
 			}
-			add(kind, name, source, "", "", "refresh", optional)
+			for _, mount := range mounts {
+				switch {
+				case mount.dynamic:
+					add(kind, name, "subPath", mount.container, "", "manual", optional)
+				case mount.subPath == "":
+					add(kind, name, source, mount.container, "", "refresh", optional)
+				default:
+					if effect := subPathEffect(mount.subPath, items, owners); effect != "" {
+						add(kind, name, "subPath", mount.container, "", effect, optional)
+					}
+				}
+			}
 		}
 		if s := volume.Secret; s != nil {
-			volumeRef("Secret", s.SecretName, "volume", s.Optional)
+			volumeRef("Secret", s.SecretName, "volume", s.Optional, s.Items)
 		}
 		if c := volume.ConfigMap; c != nil {
-			volumeRef("ConfigMap", c.Name, "volume", c.Optional)
+			volumeRef("ConfigMap", c.Name, "volume", c.Optional, c.Items)
 		}
 		if p := volume.Projected; p != nil {
 			for _, source := range p.Sources {
 				if s := source.Secret; s != nil {
-					volumeRef("Secret", s.Name, "projected", s.Optional)
+					volumeRef("Secret", s.Name, "projected", s.Optional, s.Items)
 				}
 				if c := source.ConfigMap; c != nil {
-					volumeRef("ConfigMap", c.Name, "projected", c.Optional)
+					volumeRef("ConfigMap", c.Name, "projected", c.Optional, c.Items)
 				}
 			}
 		}
 	}
 	return uses
+}
+
+// An implicit source can supply any top-level key. Do not fetch Secret or
+// ConfigMap values to disambiguate an overlapping projection.
+func projectedPathCounts(projected *core.ProjectedVolumeSource) map[string]int {
+	if projected == nil || len(projected.Sources) < 2 {
+		return nil
+	}
+	counts := map[string]int{}
+	for _, source := range projected.Sources {
+		var items []core.KeyToPath
+		switch {
+		case source.Secret != nil:
+			items = source.Secret.Items
+		case source.ConfigMap != nil:
+			items = source.ConfigMap.Items
+		case source.DownwardAPI != nil:
+			for _, item := range source.DownwardAPI.Items {
+				counts[path.Clean(item.Path)]++
+			}
+			continue
+		case source.ServiceAccountToken != nil:
+			counts[path.Clean(source.ServiceAccountToken.Path)]++
+			continue
+		case source.ClusterTrustBundle != nil:
+			counts[path.Clean(source.ClusterTrustBundle.Path)]++
+			continue
+		case source.PodCertificate != nil:
+			cert := source.PodCertificate
+			for _, name := range []string{cert.CredentialBundlePath, cert.KeyPath, cert.CertificateChainPath} {
+				if name != "" {
+					counts[path.Clean(name)]++
+				}
+			}
+			continue
+		}
+		if len(items) == 0 {
+			counts[""]++
+		}
+		for _, item := range items {
+			counts[path.Clean(item.Path)]++
+		}
+	}
+	return counts
+}
+
+func subPathEffect(subPath string, items []core.KeyToPath, owners map[string]int) string {
+	subPath = path.Clean(subPath)
+	if len(items) == 0 {
+		if owners != nil || strings.Contains(subPath, "/") {
+			return "manual"
+		}
+		return "restart"
+	}
+	effect := ""
+	for _, item := range items {
+		file := path.Clean(item.Path)
+		if file != subPath && subPath != "." && !strings.HasPrefix(file, subPath+"/") {
+			continue
+		}
+		if owners[file] > 1 || (owners[""] > 0 && !strings.Contains(file, "/")) {
+			effect = "manual"
+			continue
+		}
+		return "restart"
+	}
+	return effect
 }
 
 func configKindResource(kind string) string {
@@ -252,6 +334,11 @@ func configUseState(uses []configUse) string {
 		}
 	}
 	for _, u := range uses {
+		if u.Effect == "manual" {
+			return "manual"
+		}
+	}
+	for _, u := range uses {
 		if u.Effect == "refresh" {
 			return "refresh"
 		}
@@ -288,6 +375,8 @@ func configConsumerSummary(v configWorkload, uses []configUse, writable bool) cl
 				break
 			}
 			out.State, out.Reason = "updated", "The controller reports all replicas available after the recorded restart."
+		case out.State == "manual":
+			out.Reason = "Check the subPath mount manually. Its source could not be verified."
 		case out.State != "restart":
 			out.Reason = "Check whether the application reloads projected settings."
 		case ref.State != "present":
