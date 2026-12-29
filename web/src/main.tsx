@@ -1320,7 +1320,7 @@ function Console({ loginState, revision, setRev }: {
                         onDirty={(value) => { dirty.current = value; }}
                       />
                     ) : page === "deploy" ? (
-                      <ImageDeployment key={sessionKey + location.hash} namespace={namespace} allowed={allowed} admin={admin} writable={!!session.data?.writable} query={networkQuery} />
+                      <ImageDeployment key={sessionKey + route.navKey} dirty={dirty} namespace={namespace} allowed={allowed} admin={admin} writable={!!session.data?.writable} query={networkQuery} />
                     ) : page === "capacity" || page === "alerts" || page === "application-trace" ? (
                       <Intelligence
                         key={sessionKey + (page === "alerts" ? namespace : route.navKey)}
