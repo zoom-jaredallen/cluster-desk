@@ -531,12 +531,14 @@ function Detail({
   const [refreshes, refresh] = useState(0);
   const [review, setReview] = useState<DeliveryItem>();
   const [accepted, setAccepted] = useState("");
+  const [unconfirmed, setUnconfirmed] = useState("");
   const uid = selection.uid
     ? "?" + new URLSearchParams({ uid: selection.uid })
     : "";
   const endpoint = deliveryEndpoint(selection);
   const result = useData<DeliveryDetail>(endpoint + uid, revision + refreshes);
   const detail = result.data;
+  const unknown = unconfirmed && detail?.requestedAt !== unconfirmed && detail?.handledAt !== unconfirmed;
   const mayReview = writable && detail?.reconcileAllowed;
   const refreshDetail = () => refresh((n) => n + 1);
 
@@ -554,6 +556,12 @@ function Detail({
           </button>
         )}
       </PageActions>
+      {unknown && (
+        <p className="panel" role="alert">
+          Reconcile outcome unknown for {unconfirmed}. Closing the review may
+          leave the request running. Refresh and check Flux before retrying.
+        </p>
+      )}
       {accepted && (
         <p className="panel" role="status">
           Kubernetes accepted the reconcile request at{" "}
@@ -568,14 +576,22 @@ function Detail({
       ) : (
         <div className="delivery-detail" aria-busy={result.busy}>
           <Overview detail={detail} canPropose={canPropose} />
-          <Reconciliation detail={detail} />
+          <Reconciliation detail={unknown ? { ...detail, requestState: "unknown" } : detail} />
           {detail.helm && <HelmObservation helm={detail.helm} />}
           {review && writable && (
             <DeliveryReview
               item={review}
               endpoint={endpoint}
-              close={() => setReview(undefined)}
+              close={(at) => {
+                setReview(undefined);
+                if (at) {
+                  setUnconfirmed(at);
+                  setAccepted("");
+                  refreshDetail();
+                }
+              }}
               accepted={(at) => {
+                setUnconfirmed("");
                 setAccepted(at);
                 setReview(undefined);
                 refreshDetail();

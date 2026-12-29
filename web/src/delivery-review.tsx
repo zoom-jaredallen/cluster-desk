@@ -16,7 +16,7 @@ export function DeliveryReview({
 }: {
   item: DeliveryItem;
   endpoint: string;
-  close: () => void;
+  close: (unconfirmed?: string) => void;
   accepted: (requestedAt: string) => void;
 }) {
   const [review, setReview] = useState<DeliveryConfirm>();
@@ -24,6 +24,8 @@ export function DeliveryReview({
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const request = useRef<AbortController>(null);
+  const unconfirmed = useRef("");
+  const dismiss = () => close(unconfirmed.current);
   const confirmation = useRef<HTMLInputElement>(null);
 
   useEffect(() => () => request.current?.abort(), []);
@@ -44,7 +46,10 @@ export function DeliveryReview({
       uid: item.uid,
       resourceVersion: item.resourceVersion,
     };
-    if (review) draft.confirm = { ...review, name: typed };
+    if (review) {
+      draft.confirm = { ...review, name: typed };
+      unconfirmed.current = review.requestedAt;
+    }
     request.current = controller;
     setBusy(true);
     setError("");
@@ -97,10 +102,10 @@ export function DeliveryReview({
   return (
     <Drawer
       title="Review reconcile"
-      onClose={close}
+      onClose={dismiss}
       footer={
         <>
-          <button onClick={close}>Cancel</button>
+          <button onClick={dismiss}>Cancel</button>
           <button
             className="primary"
             disabled={busy || (review !== undefined && typed !== item.name)}
