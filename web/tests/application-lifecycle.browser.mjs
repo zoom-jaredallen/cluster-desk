@@ -100,11 +100,12 @@ export function lifecycleTests({ fixture, base }) {
       state.requests.push({ group, verb, method: req.method(), body });
       if (req.method() === "POST") assert.equal((await req.allHeaders())["x-clusterdesk-request"], "1");
       if (group === "image-updates") {
-        const rows = images(state.extra);
+        const rows = state.rows ?? images(state.extra);
         if (state.deny) return route.fulfill({ status: 403, json: { message: "Deployment list denied" } });
         if (verb === "operations") return send(state.operation ?? { phase: "pending", items: [] });
         if (!verb) {
           const more = new URL(req.url()).searchParams.get("continue");
+          if (more) await state.nextPage;
           return send({ phase: "inventory", items: more ? rows.slice(40) : rows.slice(0, 40), continuation: !more && rows.length > 40 ? "next" : undefined });
         }
         if (verb === "check") {
@@ -117,7 +118,8 @@ export function lifecycleTests({ fixture, base }) {
           }) });
         }
         if (verb === "review") {
-          const items = body.action === "reverse" ? [state.operation.items[0]] :
+          const items = body.action === "reverse" ? state.operation.items.filter(row =>
+            !body.targets?.length || body.targets.some(target => target.uid === row.target.uid)) :
             body.targets.map(target => ({
               ...rows.find(r => r.target.uid === target.uid), target, state: "available", change: "patch",
               candidateImage: pin(target.name, "b"), recoveryDigest: "sha256:" + "a".repeat(64),
@@ -385,4 +387,115 @@ export function lifecycleTests({ fixture, base }) {
     assert.deepEqual(requests, ["profiles", "resolve"]);
   });
 
+
+  function receipt(requestId, rows) {
+    return { requestId, phase: "completed", items: rows.map(row => ({
+      ...row, admitted: true, state: "verified", recoveryDigest: row.currentDigest,
+    })) };
+  }
+  async function lookup(page, id) {
+    const input = page.getByLabel("Image request ID");
+    await input.fill(id);
+    await input.press("Enter");
+    await page.getByRole("heading", { name: "Image update operation" }).waitFor();
+  }
+
+  test("CD-BUG-0072 restoration only submits explicit, still eligible targets from this receipt", async t => {
+    const { page, state, go } = await open(t);
+    const [database, api, web] = images();
+    state.operation = receipt("first", [database, api]);
+    await go("&view=history");
+    await lookup(page, "first");
+    await page.getByLabel("database / database", { exact: true }).check();
+    const review = btn(page, "Review image restoration");
+    assert.ok(await review.isEnabled());
+    await tab(page, "History").click();
+    state.operation = receipt("second", [api, web]);
+    await lookup(page, "second");
+    const pick = page.getByLabel("web / web", { exact: true });
+    await pick.waitFor();
+    assert.ok(await review.isDisabled());
+    await pick.check();
+    state.operation = receipt("second", [database, api]);
+    await btn(page, "Refresh operation").click();
+    await pick.waitFor({ state: "hidden" });
+    assert.ok(await review.isDisabled());
+    await page.getByLabel("api / api", { exact: true }).check();
+    await review.press("Enter");
+    await page.getByRole("dialog").waitFor();
+    const reviews = state.requests.filter(row => row.verb === "review");
+    assert.deepEqual(reviews.map(row => [row.body.operationId, row.body.targets.map(item => item.name)]), [["second", ["api"]]]);
+  });
+
+  for (const delayed of [false, true])
+    test("CD-BUG-0073 discard " + (delayed ? "late" : "loaded") + " continuation rows after leaving Updates", async t => {
+      const { page, state, go } = await open(t, { extra: 41 });
+      const gate = Promise.withResolvers();
+      t.after(() => gate.resolve());
+      state.nextPage = delayed ? gate.promise : undefined;
+      await go("&view=updates");
+      const row = page.getByLabel("Select worker-040 / database", { exact: true });
+      const search = page.getByLabel("Find an image");
+      await Promise.all([page.waitForRequest("**/image-updates?continue=*"), btn(page, "Load more images").click()]);
+      if (!delayed) {
+        await search.fill("worker-040");
+        await row.waitFor();
+      }
+      await tab(page, "History").click();
+      state.extra = 0;
+      await tab(page, "Updates").click();
+      await search.fill("worker-040");
+      gate.resolve();
+      await page.waitForFunction(() => Array.from(document.querySelectorAll("button")).some(
+        b => b.textContent.trim() === "Refresh image inventory" && !b.disabled));
+      assert.equal(await row.count(), 0);
+    });
+
+  test("CD-BUG-0073 a rollout supersedes the earlier check on the same container", async t => {
+    const { page, state, go } = await open(t);
+    await go("&view=updates");
+    await page.getByLabel("Select api / api", { exact: true }).check();
+    await btn(page, "Check selected images").click();
+    await page.getByText("1 selected · 1 available").waitFor();
+    await tab(page, "History").click();
+    state.rows = [images()[1]];
+    state.rows[0].component = { ...state.rows[0].component, image: pin("api", "c") };
+    state.rows[0].currentDigest = "sha256:" + "c".repeat(64);
+    await tab(page, "Updates").click();
+    await page.getByLabel("Select api / api", { exact: true }).waitFor();
+    assert.equal(await page.locator(".lifecycle-facts code").first().innerText(), pin("api", "c"));
+    assert.ok(await btn(page, "Review selected updates").isDisabled());
+  });
+
+  for (const deny of [false, true]) test("CD-A11Y-0008 keyboard focus follows receipt lookup and return, denied=" + deny, async t => {
+    const { page, state, go } = await open(t);
+    state.operation = receipt("first", images());
+    state.deny = deny;
+    await go("&view=history");
+    await lookup(page, "first");
+    if (deny) await page.getByText("Deployment list denied").waitFor();
+    else await btn(page, "Review image restoration").waitFor();
+    assert.equal(await page.evaluate(() => document.activeElement.tagName), "H2");
+    await page.keyboard.press("Tab");
+    assert.ok(await btn(page, "Back to image inventory").evaluate(el => document.activeElement === el));
+    state.deny = false;
+    await page.keyboard.press("Enter");
+    await page.getByLabel("Find an image").waitFor();
+    await focused(page, "Image updates");
+  });
+
+  test("CD-UI-0008 History deep links and resizes reveal the selected tab without stealing focus", async t => {
+    const { page, go } = await open(t, { width: 320 });
+    await go("&view=history");
+    await page.getByLabel("Image request ID").focus();
+    for (const width of [320, 768, 390]) {
+      await page.setViewportSize({ width, height: 844 });
+      await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+      assert.ok(await tab(page, "History").evaluate(el => {
+        const rect = el.getBoundingClientRect(), strip = el.parentElement.getBoundingClientRect();
+        return rect.left >= strip.left - 1 && rect.right <= strip.right + 1;
+      }));
+      assert.equal(await page.evaluate(() => document.activeElement.tagName), "INPUT");
+    }
+  });
 }

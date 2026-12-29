@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type Ref } from "react";
 import { ChevronRight, Container, RefreshCw } from "lucide-react";
 import type { ImageCandidate, ImageProfile, ImageProfiles, ImageTarget, ImageUpdateReport, ImageUpdateRequest } from "./api/generated";
 import { ExchangeUnavailable } from "./json-request";
@@ -105,9 +105,8 @@ function ImageEvidence({ row, config, configure, profiles }: {
   </section>;
 }
 
-export function ImageUpdates({
-  base, namespace, writable, active, selectedStack, focus, select, stackOnly, operation, openOperation, leaveOperation, revision, onDirty,
-}: {
+type ImageProps = {
+  heading: Ref<HTMLHeadingElement>;
   base: string;
   namespace: string;
   writable: boolean;
@@ -121,25 +120,43 @@ export function ImageUpdates({
   leaveOperation: () => void;
   revision: number;
   onDirty: (value: boolean | "busy" | "saved") => void;
+};
+
+// Keep preferences and the last acknowledged write across navigation. The
+// inventory snapshot, continuation reads and review choices belong to one view.
+export function ImageUpdates(props: ImageProps) {
+  const [receipt, setReceipt] = useState<ImageUpdateReport>();
+  const [config, setConfig] = useState<Record<string, Config>>({});
+  return props.active ? <ImageView key={props.operation} {...props}
+    receipt={receipt} setReceipt={setReceipt} config={config} setConfig={setConfig} /> : null;
+}
+
+function ImageView({
+  base, namespace, writable, selectedStack, focus, select, stackOnly, operation, openOperation, leaveOperation, revision, onDirty,
+  heading, receipt, setReceipt, config, setConfig,
+}: ImageProps & {
+  receipt?: ImageUpdateReport;
+  setReceipt: (report: ImageUpdateReport) => void;
+  config: Record<string, Config>;
+  setConfig: (update: (old: Record<string, Config>) => Record<string, Config>) => void;
 }) {
   const [refresh, setRefresh] = useState(0);
   const [pulse, setPulse] = useState(0);
-  const [extra, setExtra] = useState<{ items: ImageCandidate[]; continuation?: string }>();
+  const [pages, setExtra] = useState<{ source?: ImageUpdateReport; items: ImageCandidate[]; continuation?: string }>();
   const [checked, setChecked] = useState<Record<string, ImageCandidate>>({});
-  const [config, setConfig] = useState<Record<string, Config>>({});
   const [selected, setSelected] = useState<string[]>([]);
   const [review, setReview] = useState<Intent>();
-  const [receipt, setReceipt] = useState<ImageUpdateReport>();
   const [reverse, setReverse] = useState<string[]>([]);
   const reviewOpener = useRef<HTMLElement | null>(null);
   const request = useLifecycleSubmit();
-  const lookup = useData<ImageUpdateReport>(active && !operation ? base : "", refresh + revision, undefined, 15000);
-  const profiles = useData<ImageProfiles>(active && !operation && !!lookup.data?.items?.length ? lifecyclePath(namespace) : "", revision + refresh, undefined, 15000);
-  const result = useData<ImageUpdateReport>(active && operation ? operationPath(base, operation) : "", pulse + revision, undefined, 15000);
+  const lookup = useData<ImageUpdateReport>(!operation ? base : "", refresh + revision, undefined, 15000);
+  const profiles = useData<ImageProfiles>(!operation && !!lookup.data?.items?.length ? lifecyclePath(namespace) : "", revision + refresh, undefined, 15000);
+  const result = useData<ImageUpdateReport>(operation ? operationPath(base, operation) : "", pulse + revision, undefined, 15000);
   const running = result.data?.phase || (receipt?.requestId === operation ? receipt.phase : "");
-  useVisibleRefresh(active && operation && ["pending", "running"].includes(running || "") ? 8000 : 0, () => setPulse(n => n + 1));
+  useVisibleRefresh(operation && ["pending", "running"].includes(running || "") ? 8000 : 0, () => setPulse(n => n + 1));
   const observed = result.data?.namespace === namespace ? result.data : undefined;
   const currentReceipt = observed || (receipt?.requestId === operation ? receipt : undefined);
+  const extra = pages?.source === lookup.data ? pages : undefined;
   const rows = lookup.data?.namespace === namespace ? [...lookup.data.items, ...(extra?.items ?? [])] : [];
   const directory = Array.from(new Map(rows.map(row => [keyOf(row), checked[keyOf(row)] ?? row])).values());
   const continuation = extra ? extra.continuation : lookup.data?.continuation;
@@ -284,7 +301,7 @@ export function ImageUpdates({
     void request.run(async signal => {
       const next = await lifecycleRead<ImageUpdateReport>(base + "?continue=" + encodeURIComponent(continuation ?? ""), signal);
       if (next.namespace !== namespace) throw Error("The next page returned a different namespace.");
-      setExtra(old => ({ items: [...(old?.items ?? []), ...next.items], continuation: next.continuation }));
+      setExtra({ source: lookup.data, items: [...(extra?.items ?? []), ...next.items], continuation: next.continuation });
     });
   }
 
@@ -304,6 +321,8 @@ export function ImageUpdates({
       : review?.body.action === "skip" ? "Skip remaining images" : "Apply image updates";
   const operationRow = currentReceipt?.items.find(row => componentOf(row) === focus) ?? currentReceipt?.items[0];
   const restorable = currentReceipt?.items.filter(row => (row.state === "verified" || row.admitted) && row.recoveryDigest) ?? [];
+  const restoreTargets = restorable.filter(row => reverse.includes(keyOf(row))).map(row => row.target);
+  useEffect(() => { setReverse([]); }, [currentReceipt]);
   const attemptedRecovery = !restorable.length && currentReceipt?.items.some(row =>
     row.admitted === undefined && ["blocked", "rolling-out"].includes(row.state) && row.recoveryDigest,
   );
@@ -313,7 +332,7 @@ export function ImageUpdates({
     {operation ? <>
       <section className="panel lifecycle-panel">
         <div className="lifecycle-section-heading">
-          <div><h2>Image update operation</h2><code>{operation}</code></div>
+          <div><h2 tabIndex={-1} ref={heading}>Image update operation</h2><code>{operation}</code></div>
           <div className="lifecycle-actions">
             <button onClick={leaveOperation}>Back to image inventory</button>
             <button onClick={() => setPulse(n => n + 1)} disabled={result.busy}><RefreshCw size={16} /> Refresh operation</button>
@@ -345,20 +364,20 @@ export function ImageUpdates({
             <legend>Restore previous images</legend>
             <p>Restoring an image leaves persistent data at its current version. Review data recovery separately after a migration.</p>
             {restorable.map(row => <label className="lifecycle-check" key={keyOf(row)}>
-              <input type="checkbox" checked={reverse.length ? reverse.includes(keyOf(row)) : restorable.length === 1}
-                onChange={e => setReverse(e.target.checked ? [...reverse, keyOf(row)] : reverse.filter(id => id !== keyOf(row)))} disabled={restorable.length === 1} /> {identity(row)}
+              <input type="checkbox" checked={reverse.includes(keyOf(row))}
+                onChange={e => setReverse(e.target.checked ? [...reverse, keyOf(row)] : reverse.filter(id => id !== keyOf(row)))} disabled={request.busy || result.busy} /> {identity(row)}
             </label>)}
-            <button disabled={request.busy || !!result.error || (restorable.length !== 1 && !reverse.length)}
-              onClick={() => preview({ action: "reverse", operationId: operation,
-                targets: restorable.filter(row => reverse.length ? reverse.includes(keyOf(row)) : restorable.length === 1).map(row => row.target),
-              })}>Review image restoration</button>
+            <button disabled={request.busy || result.busy || !!result.error || !restoreTargets.length}
+              onClick={() => restoreTargets.length && preview({ action: "reverse", operationId: operation, targets: restoreTargets })}>
+              Review image restoration
+            </button>
           </fieldset>}
         </>}
       </section>
       {operationRow && <ImageEvidence row={operationRow} />}
     </> : <>
       <section className="panel lifecycle-panel lifecycle-queue">
-        <div className="lifecycle-section-heading"><h2>Image updates</h2>
+        <div className="lifecycle-section-heading"><h2 tabIndex={-1} ref={heading}>Image updates</h2>
           <button type="button" onClick={reload} disabled={lookup.busy || request.busy}><RefreshCw size={16} /> Refresh image inventory</button>
         </div>
         {!lookup.data && lookup.busy && <p role="status">Reading container images…</p>}

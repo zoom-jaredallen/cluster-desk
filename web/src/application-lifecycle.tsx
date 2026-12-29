@@ -181,6 +181,8 @@ function Lifecycle({ namespace, writable, revision, onDirty }: Props) {
   const [imageId, setImageId] = useState("");
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const progress = useRef<HTMLHeadingElement>(null);
+  const imageHeading = useRef<HTMLHeadingElement>(null);
+  const focusImage = useRef(false);
   const view = readView(params);
   const root = lifecycleBase(namespace);
   const stackBase = root + "/stacks";
@@ -212,6 +214,30 @@ function Lifecycle({ namespace, writable, revision, onDirty }: Props) {
     if (receipt && view === "overview" && selectedId === receipt.requestId)
       progress.current?.focus();
   }, [receipt, selectedId, view]);
+
+  useEffect(() => {
+    if (view === "updates" && focusImage.current) {
+      imageHeading.current?.focus();
+      focusImage.current = false;
+    }
+  }, [view, updateId]);
+
+  useEffect(() => {
+    const tab = tabRefs.current[tabs.findIndex(([name]) => name === view)];
+    const strip = tab?.parentElement;
+    if (!strip || !tab) return;
+    // Scroll just the tab strip. A bookmark or resize must not move page focus.
+    const reveal = () => {
+      const bounds = strip.getBoundingClientRect(), selected = tab.getBoundingClientRect();
+      if (selected.right > bounds.right) strip.scrollLeft += Math.ceil(selected.right - bounds.right);
+      else if (selected.left < bounds.left) strip.scrollLeft -= Math.ceil(bounds.left - selected.left);
+    };
+    reveal();
+    const observer = new ResizeObserver(reveal);
+    observer.observe(strip);
+    observer.observe(tab);
+    return () => observer.disconnect();
+  }, [view]);
 
   function choose(view: View, updates: Record<string, string | undefined> = {}) {
     setParams(changeQuery({ view, ...updates }));
@@ -249,8 +275,9 @@ function Lifecycle({ namespace, writable, revision, onDirty }: Props) {
     choose("overview", { stack: requestId, component: undefined });
   }
 
-  function openImage(id: string) {
-    setRecent(rememberReceipt(namespace, id));
+  function openImage(id?: string) {
+    focusImage.current = true;
+    if (id) setRecent(rememberReceipt(namespace, id));
     choose("updates", { update: id });
   }
 
@@ -261,7 +288,7 @@ function Lifecycle({ namespace, writable, revision, onDirty }: Props) {
   const heading = current?.draft?.name ?? "Application stacks";
   const imagePanel = <ImageUpdates base={root + "/image-updates"} namespace={namespace} writable={writable} active={view === "updates"}
     selectedStack={selectedStack} focus={componentId} select={selectComponent} stackOnly={stackOnly} operation={updateId}
-    openOperation={openImage} leaveOperation={() => choose("updates", { update: undefined })} revision={revision}
+    heading={imageHeading} openOperation={openImage} leaveOperation={() => openImage()} revision={revision}
     onDirty={value => onDirty(value === false ? editorDirty : value)} />;
   return <section className="lifecycle">
     <header className="lifecycle-heading">
