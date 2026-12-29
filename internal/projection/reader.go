@@ -151,7 +151,9 @@ func Summarize(res Resource, o Object, values map[string]string) (string, string
 	if res.Group == "apps" && res.Resource == "daemonsets" {
 		values["Ready"] = fmt.Sprintf("%d / %d", o.Status.NumberReady, o.Status.DesiredNumberScheduled)
 		status = "Progressing"
-		if o.Status.NumberReady == o.Status.DesiredNumberScheduled {
+		if o.Status.DesiredNumberScheduled == 0 {
+			status = "Unknown"
+		} else if o.Status.NumberReady == o.Status.DesiredNumberScheduled {
 			status = "Ready"
 		}
 	} else if res.Group == "batch" && res.Resource == "cronjobs" {
