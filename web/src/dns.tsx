@@ -558,7 +558,7 @@ export default function DNS({
             <p role="status">Choose a namespace listed under Domains.</p>
           ) : admin && tab === "diagnostics" ? (
             <Lookup
-              key={d.id}
+              key={JSON.stringify([d.id, q.get("lookup"), q.get("type")])}
               destination={d}
               {...lookup}
               saved={saved}

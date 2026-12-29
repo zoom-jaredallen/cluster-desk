@@ -410,4 +410,20 @@ export function identityTests({ storageFixture, dnsFixture, base }) {
     await page.getByRole("heading", { name: "The DNS answer differs" }).waitFor();
     assert.deepEqual(requests.map(r => r.op), ["review", "apply", "lookup", "lookup"]);
   });
+
+  test("CD-BUG-0047 DNS Diagnostics follows a new bookmark for the same destination", async (t) => {
+    const { page, requests } = await dnsFixture(t);
+    const url = base() + dns + "&tab=diagnostics&lookup=";
+    const name = page.getByRole("textbox", { name: "Name", exact: true });
+    await page.goto(url + "alpha.pods.home.arpa&type=A");
+    assert.equal(await name.inputValue(), "alpha.pods.home.arpa");
+    await page.goto(url + "beta.pods.home.arpa&type=AAAA");
+    await page.waitForFunction(() => document.querySelector(".dns-query select")?.value === "AAAA", null, { timeout: 3000 });
+    assert.equal(await name.inputValue(), "beta.pods.home.arpa");
+    await button(page, "Check answer").click();
+    await button(page, "Check again").waitFor();
+    assert.deepEqual(requests, [{ op: "lookup", body: {
+      destination: "lab-dns", name: "beta.pods.home.arpa", type: "AAAA",
+    } }]);
+  });
 }
