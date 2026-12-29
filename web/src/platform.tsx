@@ -352,7 +352,7 @@ function ResourceDrawer({
               (config || secret) &&
               Object.entries(draft.data || {}).map(([k, v]) => (
                 <Pair key={k} name={k}>
-                  {secret ? "Value hidden" : v}
+                  {secret ? "Value hidden" : <code className="platform-review-value">{v}</code>}
                 </Pair>
               ))}
             {action === "update" && (secret || config) && (

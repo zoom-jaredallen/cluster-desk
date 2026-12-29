@@ -42,3 +42,10 @@
 .platform-pair .secret-value {
   -webkit-text-security: disc;
 }
+
+.platform-review-value {
+  display: block;
+  white-space: break-spaces;
+  overflow-wrap: anywhere;
+  text-align: left;
+}

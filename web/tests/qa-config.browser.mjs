@@ -80,5 +80,33 @@ export function configRegressionTests({ fixture, access, base }) {
       assert.equal(await value.inputValue(), "");
       assert.equal(writes.length, 2);
     });
+
+    test("CD-UI-0001 ConfigMap review preserves whitespace at " + width + " " + theme, async (t) => {
+      const { page, writes } = await open(t, "configmaps", width, theme);
+      for (const action of ["create", "update"]) {
+        if (action === "create") {
+          await button(page, "Create ConfigMap").click();
+          await page.getByPlaceholder("settings", { exact: true }).fill("new-settings");
+        } else {
+          await button(page, "settings").click();
+          await button(page, "Edit").click();
+        }
+        await field(page, "Key 1").fill("config.yaml");
+        const values = ["tier:\n  region: west", "tier: region: west", "A".repeat(200) + "  \n"];
+        for (const value of values) {
+          await page.getByRole("textbox", { name: /^Value 1/ }).fill(value);
+          await button(page, "Review change").click();
+          const preview = page.locator(".pair").filter({ hasText: "config.yaml" }).locator("strong");
+          assert.equal(await preview.innerText(), value);
+          assert.ok(await preview.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+          assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+          if (value !== values.at(-1)) await button(page, "Back").click();
+        }
+        await field(page, "Confirm name").fill(action === "create" ? "new-settings" : "settings");
+        await button(page, "Apply change").click();
+        await page.getByRole("dialog").waitFor({ state: "hidden" });
+        assert.equal(writes.at(-1).data["config.yaml"], values.at(-1));
+      }
+    });
   }
 }
