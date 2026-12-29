@@ -223,11 +223,14 @@ function Restart({
     ? [...data.consumers].sort((a, b) => Number(b.uid === uid) - Number(a.uid === uid)).slice(0, 3)
     : data.consumers;
   const reviewing = record?.state === "review" && !!reviewId;
+  const historical = record && record.reference.resourceVersion !== ref.resourceVersion;
+  const unresolved = unknown || record?.steps.some((step) => step.state === "unknown");
+  const blocked = record?.steps.some((step) => step.state === "blocked");
   const remaining =
     record?.steps.flatMap((step) =>
       step.state === "pending"
         ? eligible
-            .filter((c) => c.uid === step.target.uid && c.resourceVersion === step.target.resourceVersion)
+            .filter((c) => c.uid === step.target.uid && c.name === step.target.name && c.resourceVersion === step.target.resourceVersion)
             .map(({ name, uid, resourceVersion }) => ({ name, uid, resourceVersion }))
         : [],
     ) || [];
@@ -246,9 +249,10 @@ function Restart({
           : action === "apply"
             ? { reviewId, requestId: record!.requestId, confirm: confirmation }
             : undefined;
-      if (action === "review" && body) find(body.requestId);
+      const requestId = body?.requestId || record?.requestId || lookup;
+      if (action === "review" && !record) find(requestId);
       const response = await requestJSON<ConfigRollout>(
-        root + "config-rollouts/" + (action === "read" ? encodeURIComponent(lookup) : action),
+        root + "config-rollouts/" + (action === "read" ? encodeURIComponent(requestId) : action),
         {
           method: body ? "POST" : "GET",
           body,
@@ -256,15 +260,22 @@ function Restart({
         },
       );
       if (
+        !ref.uid || !ref.resourceVersion || ref.state !== "present" ||
         response.reference.uid !== ref.uid ||
-        response.reference.resourceVersion !== ref.resourceVersion ||
-        response.requestId !== (body?.requestId || lookup)
+        response.reference.name !== ref.name ||
+        response.reference.kind !== ref.kind ||
+        !response.reference.resourceVersion ||
+        (action !== "read" && response.reference.resourceVersion !== ref.resourceVersion) ||
+        response.requestId !== requestId
       )
         throw new Error("Receipt is for a different request or configuration revision.");
       if (action === "review") {
         token(response.reviewId || "");
         type("");
         find(response.requestId);
+      } else if (action === "read" && !record) {
+        token("");
+        type("");
       }
       set(response);
       lost(false);
@@ -409,6 +420,10 @@ function Restart({
           <small>
             Request ID · <code>{record.requestId}</code>
           </small>
+          {historical && (
+            <p>Read-only receipt for revision {record.reference.resourceVersion}. The current revision {ref.resourceVersion} requires a new review.</p>
+          )}
+          {!historical && unresolved && <p>Read the receipt to resolve uncertain restart outcomes before continuing.</p>}
           {record.steps.map((s) => (
             <p key={s.target.uid}>
               {s.target.name} · {s.state} {s.message}
@@ -419,9 +434,10 @@ function Restart({
               Read receipt
             </button>
             {record.state === "partial" &&
-              !unknown &&
+              !historical &&
+              !unresolved &&
               remaining.length > 0 &&
-              (reviewId && confirmation ? (
+              (!blocked && reviewId && confirmation ? (
                 <button disabled={pending} onClick={() => void exchange("apply")}>
                   Retry remaining
                 </button>
@@ -430,7 +446,7 @@ function Restart({
                   Review remaining
                 </button>
               ))}
-            {record.state === "partial" && remaining.length === 0 && (
+            {record.state === "partial" && !historical && !unresolved && remaining.length === 0 && (
               <p>Refresh consumers before reviewing changes to any unresolved Deployment.</p>
             )}
             <button

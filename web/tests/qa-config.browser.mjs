@@ -26,6 +26,27 @@ export function configRegressionTests({ fixture, access, base }) {
     return { page, writes };
   }
 
+  async function restartPanel(t, width, theme) {
+    const { page } = await open(t, "secrets", width, theme);
+    const target = { name: "worker", uid: "worker-id", resourceVersion: "12" };
+    const reference = { kind: "Secret", name: "settings", uid: "a", resourceVersion: "19", state: "present" };
+    const consumers = [{ ...target, name: "first", uid: "first-id" }, target].map(row => ({
+      ...row, kind: "Deployment", state: "restart", eligible: true, uses: [],
+    }));
+    await page.route("**/operations/config-consumers?*", r => r.fulfill({ json: {
+      reference, references: [], consumers, coverage: "complete", warnings: [],
+    }}));
+    await button(page, "settings").click();
+    await button(page, "Replace keys").click();
+    await field(page, "Key 1").fill("mode");
+    await field(page, "Value 1").fill("disposable");
+    await button(page, "Review change").click();
+    await field(page, "Confirm name").fill("settings");
+    await button(page, "Apply change").click();
+    await page.getByRole("dialog").waitFor({ state: "hidden" });
+    return { page, target, reference };
+  }
+
   for (const width of [320, 1440]) for (const theme of ["light", "dark"]) {
     test("CD-BUG-0005 Secret values retain exact line breaks at " + width + " " + theme, async (t) => {
       const { page, writes } = await open(t, "secrets", width, theme);
@@ -107,6 +128,65 @@ export function configRegressionTests({ fixture, access, base }) {
         await page.getByRole("dialog").waitFor({ state: "hidden" });
         assert.equal(writes.at(-1).data["config.yaml"], values.at(-1));
       }
+    });
+
+    test("CD-BUG-0036 historical receipt is visible and read-only at " + width + " " + theme, async (t) => {
+      const { page, target, reference } = await restartPanel(t, width, theme);
+      const id = "1".repeat(32);
+      let historical = { ...reference, resourceVersion: "18" };
+      let returnedId = "2".repeat(32);
+      await page.route("**/config-rollouts/" + id, (r) => r.fulfill({ json: {
+        requestId: returnedId, reference: historical, state: "partial",
+        steps: [{ target, state: "pending" }],
+      }}));
+      await page.getByText("Find a restart receipt").click();
+      await field(page, "Request ID").fill(id);
+      const read = button(page, "Read receipt");
+      const error = page.getByText(/Receipt is for a different request/);
+      await read.click();
+      await error.waitFor();
+      returnedId = id;
+      historical = { ...historical, uid: "replacement" };
+      await read.click();
+      await error.waitFor();
+      historical = { ...historical, uid: reference.uid };
+      await read.click();
+      const receipt = page.locator(".ai-receipt");
+      await Promise.race([receipt.waitFor(), error.waitFor()]);
+      assert.ok(await receipt.isVisible(), "Earlier revision was rejected");
+      await receipt.getByText(/revision 18.*current revision 19/i).waitFor();
+      assert.equal(await page.getByRole("button", { name: /remaining/ }).count(), 0);
+      await button(page, "Close receipt").click();
+    });
+
+    test("CD-BUG-0037 restart blocked group re-reviews only eligible pending targets at " + width + " " + theme, async (t) => {
+      const { page, target, reference } = await restartPanel(t, width, theme);
+      const requests = [];
+      let group;
+      await page.route("**/config-rollouts/*", (r) => {
+        const body = r.request().postDataJSON();
+        const action = r.request().url().split("/").at(-1);
+        requests.push({ action, body });
+        if (action === "review") group = body.targets;
+        return r.fulfill({ json: {
+          reference, requestId: body.requestId, reviewId: "test", confirm: group.length > 1 ? "lab" : group[0].name,
+          state: action === "review" ? "review" : "partial",
+          steps: group.map((item, i) => ({ target: item, state: action === "apply" && i === 0 ? "blocked" : "pending" })),
+        }});
+      });
+      await field(page, "Restart first").check();
+      await field(page, "Restart worker").check();
+      await button(page, "Review restart").click();
+      await field(page, "Type lab to confirm the namespace").fill("lab");
+      await button(page, "Restart selected").click();
+      await page.getByText("first · blocked", { exact: true }).waitFor();
+      assert.equal(await button(page, "Retry remaining").count(), 0, "Retry would replay the same blocked request");
+      await button(page, "Review remaining").click();
+      await field(page, "Type worker to confirm the Deployment").waitFor();
+      assert.deepEqual(requests.map(r => r.action), ["review", "apply", "review"]);
+      assert.deepEqual(requests[2].body.targets, [target]);
+      assert.notEqual(requests[0].body.requestId, requests[2].body.requestId);
+      await button(page, "Cancel restart").click();
     });
   }
 }
