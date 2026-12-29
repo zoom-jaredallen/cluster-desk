@@ -1,5 +1,5 @@
 import { AlertTriangle, CheckCircle2, ChevronRight, CircleHelp, History, RefreshCw } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { TimelineLink, TimelineReference, TimelineObservation, WorkloadTimeline } from "./api/generated";
 import { Drawer, Pair } from "./components";
 import type { DeploymentSection } from "./deployment-workspace";
@@ -79,6 +79,11 @@ export function WorkloadHistory({
 }: Props) {
   const [revision, refresh] = useState(0);
   const [cursor, page] = useState("");
+  const heading = useRef<HTMLHeadingElement>(null);
+  function changePage(next: string) {
+    heading.current?.focus();
+    page(next);
+  }
   const [selected, select] = useState<TimelineObservation>();
   const query = new URLSearchParams({ kind: "Deployment", name, uid, window: historyWindow, limit: "50" });
   if (full && cursor) query.set("continue", cursor);
@@ -142,7 +147,7 @@ export function WorkloadHistory({
       )}
       <section className="panel deployment-panel ai-history">
         <div className="deployment-line">
-          <h2>Change timeline</h2>
+          <h2 ref={heading} tabIndex={-1}>Change timeline</h2>
           <div className="work-buttons">
             <select
               aria-label="Timeline window"
@@ -160,7 +165,11 @@ export function WorkloadHistory({
             <IconButton name="Refresh health" disabled={result.busy} icon={<RefreshCw />} onClick={reload} />
           </div>
         </div>
-        {result.busy && <p role="status">Checking health…</p>}
+        <div role="status">
+          {result.busy ? "Checking health…" : data && full && (
+            <small>{cursor ? "Older observations" : "Latest observations"} · {data.observations.length} shown</small>
+          )}
+        </div>
         {result.error ? (
           <p role="alert">{result.error}</p>
         ) : (
@@ -202,8 +211,8 @@ export function WorkloadHistory({
                   Inspect timeline
                 </button>
               )}
-              {full && cursor && <button onClick={reload}>Latest observations</button>}
-              {full && data.continue && <button onClick={() => page(data.continue!)}>Older observations</button>}
+              {full && cursor && <button onClick={() => changePage("")}>Latest observations</button>}
+              {full && data.continue && <button onClick={() => changePage(data.continue!)}>Older observations</button>}
             </div>
             {!full && (
               <div className="ai-coverage work-buttons">

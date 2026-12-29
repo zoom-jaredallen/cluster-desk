@@ -459,6 +459,20 @@ export function intelligenceTests({ fixture, base }) {
     }
     await capture(p, "timeline-links");
   });
+  test("CD-A11Y-0003 keyboard paging announces the batch and focuses the timeline", async (t) => {
+    const p = await timeline(t);
+    const panel = p.locator(".ai-history");
+    for (const [action, loaded, label] of [
+      ["Older observations", "Earlier failure", "Older observations"],
+      ["Latest observations", "Latest failure", "Latest observations"],
+    ]) {
+      await button(panel, action).press("Enter");
+      await panel.getByText(loaded).waitFor();
+      assert.equal(await panel.evaluate(el => el.contains(document.activeElement)), true);
+      assert.match(await panel.getByRole("status").innerText(), new RegExp(label));
+      await capture(p, loaded);
+    }
+  });
   test("M5-F12 inspect siblings and separate the two check locations", async (t) => {
     const s = await open(t),
       p = s.p;
