@@ -500,4 +500,22 @@ export function identityTests({ storageFixture, dnsFixture, base }) {
     assert.equal(await dialog.getByText(/Revision [34]/).count(), 0);
     assert.deepEqual(changes, [false, true]);
   });
+
+  test("CD-BUG-0031 Next event in Month leaves Agenda on the subsequently selected month", async (t) => {
+    const { page } = await certs(t);
+    await page.clock.setFixedTime(new Date("2031-01-01T12:00:00Z"));
+    await page.goto(base() + "/#/certificates?namespace=lab&tab=calendar&day=2031-01-01");
+    await button(page, "Next event").click();
+    await page.getByRole("heading", { name: "February 2031", exact: true }).waitFor();
+    await button(page, "Next month").click();
+    await page.getByRole("heading", { name: "March 2031", exact: true }).waitFor();
+    await button(page, "Agenda").click();
+    const date = label => page.getByLabel(label, { exact: true }).inputValue();
+    assert.deepEqual([await date("From"), await date("Through")], ["2031-03-01", "2031-03-31"]);
+    const download = page.waitForEvent("download");
+    await button(page, "Download calendar snapshot").click();
+    const data = await readFile(await (await download).path(), "utf8");
+    assert.match(data, /cert-two-renewal/);
+    assert.doesNotMatch(data, /cert-one-renewal/);
+  });
 }

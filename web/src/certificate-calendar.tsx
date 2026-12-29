@@ -454,8 +454,8 @@ export function CertificateCalendar({
               change({
                 day: upcoming.day,
                 calendar: agenda ? "agenda" : "month",
-                from: upcoming.day,
-                to: shiftDay(upcoming.day, 29),
+                from: agenda ? upcoming.day : "",
+                to: agenda ? shiftDay(upcoming.day, 29) : "",
               });
             }}
           >
