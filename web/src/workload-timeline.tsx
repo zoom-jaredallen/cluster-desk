@@ -37,18 +37,26 @@ function Link({ link, go }: { link: TimelineLink; go: Props["go"] }) {
       </button>
     );
   const scope = t.namespace;
-  const url =
-    view === "logs"
-      ? operationsLink("logs", scope, { scope, pod: t.name, uid: t.uid, ...(container ? { container } : {}) })
-      : view === "rollout"
-        ? operationsLink("rollouts", scope, { scope, workload: t.name, kind: t.kind, uid: t.uid, tab: "history" })
-        : operationsLink(
-            ({ gitops: "gitops", storage: "storage", certificate: "certificates", incidents: "alerts" } as const)[
-              view
-            ],
-            scope,
-            { target: scope, item: t.name, itemKind: t.kind, uid: t.uid },
-          );
+  const { name, uid, kind } = t;
+  let url: string;
+  switch (view) {
+    case "logs":
+      url = operationsLink("logs", scope, { scope, pod: name, uid, ...(container ? { container } : {}) });
+      break;
+    case "rollout":
+      url = operationsLink("rollouts", scope, { scope, workload: name, kind, uid, tab: "history" });
+      break;
+    case "certificate":
+      url = operationsLink("certificates", scope, { scope, certificate: name, uid });
+      break;
+    case "storage":
+      url = operationsLink("storage", scope, { scope, claim: name, uid });
+      break;
+    default:
+      url = operationsLink(view === "gitops" ? "gitops" : "alerts", scope, {
+        target: scope, item: name, itemKind: kind, uid,
+      });
+  }
   return (
     <a href={url} title={t.kind + " · " + t.name}>
       {labels[view]}

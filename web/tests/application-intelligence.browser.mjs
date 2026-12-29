@@ -419,6 +419,46 @@ export function intelligenceTests({ fixture, base }) {
     assert.equal(posts.length, 1);
     await capture(p, "refreshed-network");
   });
+  async function timeline(t) {
+    const { p } = await open(t);
+    await p.getByText("Both API Pods failed readiness.").waitFor();
+    await p.route("**/lab/operations/timeline?*", r => {
+      const q = new URL(r.request().url()).searchParams;
+      const older = q.has("continue");
+      const pod = { ...target, name: "api-one", kind: "Pod", uid: "pod-one" };
+      return r.fulfill({ json: {
+        target, observedAt, health: "degraded", window: q.get("window"), reason: "Readiness failed",
+        continue: older ? undefined : "page-two", sources: [],
+        links: [
+          { view: "certificate", target: { ...target, kind: "Certificate", name: "site-cert", uid: "cert-one" } },
+          { view: "storage", target: { ...target, kind: "PersistentVolumeClaim", name: "site-data", uid: "claim-one" } },
+        ],
+        observations: [{
+          id: older ? "first" : "last", target: pod, source: "Deployment", state: "failed",
+          summary: older ? "Earlier failure" : "Latest failure", observedAt, occurredAt: observedAt,
+          links: [{ view: "logs", target: pod, container: "api" }],
+        }],
+      } });
+    });
+    await tab(p, "Timeline").click();
+    await button(p, "Refresh health").click();
+    await p.getByText("Latest failure").waitFor();
+    return p;
+  }
+  test("CD-BUG-0040 Timeline links name the certificate and claim in their scoped detail routes", async (t) => {
+    const p = await timeline(t);
+    const panel = p.locator(".ai-history");
+    for (const [name, route, key, item, uid] of [
+      ["Certificates", "certificates", "certificate", "site-cert", "cert-one"],
+      ["Volumes and claims", "storage", "claim", "site-data", "claim-one"],
+    ]) {
+      const href = await panel.getByRole("link", { name, exact: true }).getAttribute("href");
+      const [path, q] = href.split("?");
+      assert.equal(path, "#/" + route);
+      assert.deepEqual(Object.fromEntries(new URLSearchParams(q)), { namespace: "lab", scope: "lab", [key]: item, uid });
+    }
+    await capture(p, "timeline-links");
+  });
   test("M5-F12 inspect siblings and separate the two check locations", async (t) => {
     const s = await open(t),
       p = s.p;
