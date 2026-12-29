@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { ConsoleUpdate } from "./api/generated";
-import { deskRequest } from "./desk-profile";
+import { deskRequest, DeskResponseError } from "./desk-profile";
 import { preferenceKey } from "./preference-key";
 import { remindLater } from "./update-notice";
 
@@ -32,7 +32,8 @@ export function ConsoleUpdates() {
   const [data, setData] = useState<ConsoleUpdate>();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [paused, setPaused] = useState(false);
+  const [paused, setPaused] = useState("");
+  const [missing, setMissing] = useState(false);
   const [retry, setRetry] = useState(0);
   const [confirmation, setConfirmation] = useState("");
   useEffect(() => {
@@ -61,8 +62,18 @@ export function ConsoleUpdates() {
         setData(next);
         setError("");
         if (!operation || finished.includes(next.phase || "")) return;
-      } catch {
+      } catch (cause) {
         if (abort.signal.aborted) return;
+        if (operation && cause instanceof DeskResponseError && cause.status === 404) {
+          // The updater retains only its latest operation. Don't loop if
+          // the summary still names the missing operation.
+          sessionStorage.setItem(key + "-seen", operation);
+          sessionStorage.removeItem(key);
+          setMissing(true);
+          setData(undefined);
+          setOperation("");
+          return;
+        }
         setError(
           operation
             ? "Waiting for Cluster Desk to reconnect. You may need to sign in again."
@@ -87,6 +98,7 @@ export function ConsoleUpdates() {
 
   async function send(action: "check" | "review" | "apply") {
     setBusy(true);
+    setMissing(false);
     setError("");
     try {
       const payload =
@@ -107,6 +119,10 @@ export function ConsoleUpdates() {
         setData({ ...next, revision: data?.revision, phase: "queued" });
       } else setData(next);
     } catch (e) {
+      if (action === "apply" && e instanceof DeskResponseError && e.status === 409) {
+        setConfirmation("");
+        setData(undefined);
+      }
       setError((e as Error).message);
     } finally {
       setBusy(false);
@@ -140,6 +156,7 @@ export function ConsoleUpdates() {
           </button>
         )}
       </div>
+      {missing && <p role="status">The previous operation is no longer available. Showing the latest update status.</p>}
       {error && (
         <p role="alert">
           {error}{" "}
@@ -283,11 +300,11 @@ export function ConsoleUpdates() {
               !reviewing &&
               data.target &&
               !data.pullUrl &&
-              !paused && (
+              paused !== data.target && (
                 <button
                   onClick={() => {
                     remindLater(data.target!);
-                    setPaused(true);
+                    setPaused(data.target!);
                   }}
                 >
                   Remind me in 7 days

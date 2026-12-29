@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ArrowRight, RefreshCw, ShieldCheck } from "lucide-react";
 import type {
   WorkspaceList,
@@ -6,7 +6,7 @@ import type {
   WorkspaceOffer,
   WorkspaceUpdates,
 } from "./api/generated";
-import { deskRequest } from "./desk-profile";
+import { deskRequest, DeskResponseError } from "./desk-profile";
 import { useData } from "./use-data";
 import "./infrastructure.css";
 
@@ -31,6 +31,16 @@ export default function Updates({ revision }: { revision: number }) {
     offer: WorkspaceOffer;
     preview: WorkspaceEntry;
   }>();
+  const current = inventory.data?.items.find((entry) => entry.id === review?.entry.id);
+  const changed = !!review && (!inventory.data?.canManage ||
+    !inventory.data.publisher || current?.revision !== review.entry.revision ||
+    current?.version !== review.entry.version || !!inventory.error);
+  useEffect(() => {
+    if (!changed) return;
+    setReview(undefined);
+    setUpdates(undefined);
+    setError("Workspace changed. Check for updates again.");
+  }, [changed]);
   if (inventory.error)
     return <p role="alert">Workspace status unavailable. {inventory.error}</p>;
   const list = inventory.data;
@@ -74,6 +84,11 @@ export default function Updates({ revision }: { revision: number }) {
       if (action === "review") setReview({ entry, offer, preview });
       else window.location.reload();
     } catch (e) {
+      if (e instanceof DeskResponseError && e.status === 409) {
+        setReview(undefined);
+        setUpdates(undefined);
+        setTick((t) => t + 1);
+      }
       setError((e as Error).message);
     } finally {
       setPending("");
@@ -147,7 +162,7 @@ export default function Updates({ revision }: { revision: number }) {
               </button>
               <button
                 className="primary"
-                disabled={!!pending}
+                disabled={!!pending || inventory.busy || changed}
                 onClick={() => change(review.entry, review.offer, "upgrade")}
               >
                 Apply update
