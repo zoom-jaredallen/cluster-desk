@@ -30,7 +30,7 @@ export function configRegressionTests({ fixture, access, base }) {
     return { page, writes };
   }
 
-  async function restartPanel(t, width, theme) {
+  async function restartPanel(t, width, theme, extra = []) {
     const { page } = await open(t, "secrets", width, theme);
     const target = { name: "worker", uid: "worker-id", resourceVersion: "12" };
     const reference = { kind: "Secret", name: "settings", uid: "a", resourceVersion: "19", state: "present" };
@@ -38,7 +38,7 @@ export function configRegressionTests({ fixture, access, base }) {
       ...row, kind: "Deployment", state: "restart", eligible: true, uses: [],
     }));
     await page.route("**/operations/config-consumers?*", r => r.fulfill({ json: {
-      reference, references: [], consumers, coverage: "complete", warnings: [],
+      reference, references: [], consumers: [...consumers, ...extra], coverage: "complete", warnings: [],
     }}));
     await button(page, "settings").click();
     await button(page, "Replace keys").click();
@@ -132,6 +132,24 @@ export function configRegressionTests({ fixture, access, base }) {
         await page.getByRole("dialog").waitFor({ state: "hidden" });
         assert.equal(writes.at(-1).data["config.yaml"], values.at(-1));
       }
+    });
+
+    test("CD-UI-0003 consumer labels distinguish future replicas, Jobs and pulls at " + width + " " + theme, async t => {
+      const extra = [
+        { name: "idle", kind: "Deployment", replicas: 0, readyReplicas: 0 },
+        { name: "scheduled", kind: "CronJob" },
+        { name: "pulls", kind: "Deployment", replicas: 2, readyReplicas: 2 },
+      ].map(row => ({
+        ...row, uid: row.name, resourceVersion: "2", state: "future", eligible: false,
+        uses: [{ source: row.kind === "CronJob" ? "envFrom" : "imagePull", effect: "future", optional: false }],
+      }));
+      const { page } = await restartPanel(t, width, theme, extra);
+      const row = name => page.locator(".ai-consumer").filter({ has: page.getByText(name, { exact: true }) });
+      assert.match(await row("idle").innerText(), /Future replicas/);
+      assert.doesNotMatch(await row("idle").innerText(), /Jobs/);
+      assert.match(await row("scheduled").innerText(), /envFrom · Required · Future Jobs/);
+      assert.match(await row("pulls").innerText(), /Future image pulls/);
+      assert.doesNotMatch(await row("pulls").innerText(), /Jobs/);
     });
 
     test("CD-BUG-0036 historical receipt is visible and read-only at " + width + " " + theme, async (t) => {

@@ -377,6 +377,8 @@ func configConsumerSummary(v configWorkload, uses []configUse, writable bool) cl
 			out.State, out.Reason = "updated", "The controller reports all replicas available after the recorded restart."
 		case out.State == "manual":
 			out.Reason = "Check the subPath mount manually. Its source could not be verified."
+		case out.State == "future":
+			out.Reason = "New Pods can use the updated Secret for future image pulls."
 		case out.State != "restart":
 			out.Reason = "Check whether the application reloads projected settings."
 		case ref.State != "present":

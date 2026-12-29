@@ -32,13 +32,17 @@ const states = {
   manual: "Manual action",
   refresh: "Check reload",
   unknown: "Unverified",
-  future: "Future Jobs",
 };
+function futureState(row: ConfigConsumer) {
+  if (row.kind === "CronJob") return "Future Jobs";
+  if (row.replicas === 0) return "Future replicas";
+  if (row.uses.length && row.uses.every(use => use.source === "imagePull")) return "Future image pulls";
+  return "Future Pods";
+}
 const effects = {
   restart: "Replace Pods",
   manual: "Check manually",
   refresh: "Check application reload",
-  future: "Future Jobs",
 };
 const key = (ref: ConfigReference) => ref.kind + "/" + ref.name;
 
@@ -308,7 +312,7 @@ function Restart({
               <strong>{row.name}</strong>
             )}
             <b className={row.state === "updated" ? "ai-ok" : row.state === "restart" ? "ai-attention" : ""}>
-              {states[row.state]}
+              {row.state === "future" ? futureState(row) : states[row.state]}
             </b>
           </div>
           <small className="ai-pods">
@@ -331,7 +335,10 @@ function Restart({
           {!compact &&
             row.uses.map((use, i) => (
               <small key={i}>
-                {[use.container, use.source, use.optional ? "Optional" : "Required", effects[use.effect]]
+                {[use.container, use.source, use.optional ? "Optional" : "Required",
+                  use.effect === "future"
+                    ? use.source === "imagePull" ? "Future image pulls" : futureState(row)
+                    : effects[use.effect]]
                   .filter(Boolean)
                   .join(" · ")}
               </small>

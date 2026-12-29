@@ -3,8 +3,10 @@ package app
 import (
 	"encoding/json"
 	"reflect"
+	"strings"
 	"testing"
 
+	apps "k8s.io/api/apps/v1"
 	core "k8s.io/api/core/v1"
 )
 
@@ -79,5 +81,24 @@ func TestConfigProjectedOverlap(t *testing.T) {
 	}
 	if got := configUseState(append(uses, configUse{Effect: "restart"})); got != "restart" {
 		t.Fatalf("explicit consumer state = %q", got)
+	}
+}
+
+func TestConfigFutureUseReason(t *testing.T) {
+	uses := []configUse{{Source: "imagePull", Effect: "future"}}
+	for _, tc := range []struct {
+		kind     string
+		count    int32
+		expected string
+	}{
+		{"CronJob", 0, "scheduled Jobs"},
+		{"Deployment", 0, "New replicas"},
+		{"Deployment", 2, "image pulls"},
+	} {
+		d := &apps.Deployment{Spec: apps.DeploymentSpec{Replicas: &tc.count}}
+		row := configConsumerSummary(configWorkload{kind: tc.kind, deployment: d}, uses, true)
+		if row.State != "future" || row.Eligible || !strings.Contains(row.Reason, tc.expected) {
+			t.Errorf("%s with %d replicas: %s", tc.kind, tc.count, row.Reason)
+		}
 	}
 }
