@@ -177,12 +177,10 @@ function Lifecycle({ namespace, writable, revision, onDirty }: Props) {
   const [refresh, reload] = useState(0);
   const [detailRefresh, refreshDetails] = useState(0);
   const [receipt, setReceipt] = useState<StackReport>();
-  const [intent, setIntent] = useState<StackIntent>();
   const [recent, setRecent] = useState(() => readRecent(namespace));
   const [imageId, setImageId] = useState("");
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const progress = useRef<HTMLHeadingElement>(null);
-  const request = useLifecycleSubmit();
   const view = readView(params);
   const root = lifecycleBase(namespace);
   const stackBase = root + "/stacks";
@@ -247,7 +245,6 @@ function Lifecycle({ namespace, writable, revision, onDirty }: Props) {
   function openStack(report: StackReport, requestId: string) {
     setReceipt({ ...report, requestId });
     closeEditor();
-    setIntent(undefined);
     reload(n => n + 1);
     choose("overview", { stack: requestId, component: undefined });
   }
@@ -259,41 +256,6 @@ function Lifecycle({ namespace, writable, revision, onDirty }: Props) {
 
   function selectComponent(component: string) {
     setParams(changeQuery({ component }));
-  }
-
-  function review(action: string) {
-    if (!selectedId || !canWrite) return;
-    const body = { action, operationId: selectedId };
-    void request.run(async signal => {
-      const result = await lifecyclePost<StackReport>(stackBase + "/review", body, signal);
-      if (result.namespace !== namespace) throw Error("This review belongs to another namespace.");
-      setIntent({ result, body, id: crypto.randomUUID() });
-    });
-  }
-
-  function apply(confirmation: string) {
-    if (!intent) return;
-    const { result, id, body } = intent;
-    onDirty("busy");
-    void request.run(async signal => {
-      try {
-        let report: StackReport;
-        try {
-          report = await lifecyclePost<StackReport>(stackBase + "/apply", { ...body, reviewId: result.reviewId, requestId: id, confirmation }, signal);
-        } catch (error) {
-          if (!(error instanceof ExchangeUnavailable)) throw error;
-          const last = await lifecycleRead<StackReport>(operationPath(stackBase, id), signal).catch(() => undefined);
-          if (!last) throw Error("The operation could not be read. Check stack history or retry this confirmation to recover the same request.");
-          report = last;
-        }
-        if (report.namespace !== namespace) throw Error("This operation belongs to another namespace.");
-        onDirty("saved");
-        openStack(report, report.requestId || id);
-      } catch (error) {
-        if (!signal.aborted) onDirty(editorDirty);
-        throw error;
-      }
-    });
   }
 
   const heading = current?.draft?.name ?? "Application stacks";
@@ -322,7 +284,6 @@ function Lifecycle({ namespace, writable, revision, onDirty }: Props) {
         <Icon size={17} aria-hidden="true" />{label}
       </button>)}
     </div>
-    {request.error && !intent && <LifecycleProblem>{request.error}</LifecycleProblem>}
     <div role="tabpanel" id={id + "-overview"} aria-labelledby={id + "-tab-overview"} hidden={view !== "overview"}>
       {editor ? <StackEditor key={editor.mode + (editor.initial?.requestId ?? "")} base={stackBase} namespace={namespace} writable={canWrite}
         mode={editor.mode} initial={editor.initial} initialComponent={editor.component} close={closeEditor} open={openStack} onDirty={editorState} /> : <>
@@ -358,11 +319,9 @@ function Lifecycle({ namespace, writable, revision, onDirty }: Props) {
             <p role="status"><StepStatus state={current.phase} /></p>
             <LifecycleNotice report={current} />
             <StackSteps report={current} select={selectComponent} />
-            <div className="lifecycle-actions">
-              {current.draft && <button disabled={request.busy} onClick={() => void request.run(signal => exportStack(stackBase, current.draft!, signal))}>Download redacted template</button>}
-              {canWrite && current.phase !== "retired" && <button disabled={request.busy || !!operation.error} onClick={() => review("retire")}>Review retirement</button>}
-              {canWrite && recoverable && <button className="primary" disabled={request.busy || !!operation.error} onClick={() => review("resume")}>Review resume</button>}
-            </div>
+            {view === "overview" && <StackActions key={selectedId} selectedId={selectedId} current={current} namespace={namespace}
+              stackBase={stackBase} canWrite={canWrite} unavailable={!!operation.error} recoverable={recoverable}
+              onDirty={onDirty} openStack={openStack} />}
           </section>
         </>}
       </>}
@@ -395,12 +354,79 @@ function Lifecycle({ namespace, writable, revision, onDirty }: Props) {
         </form>
       </section>
     </div>
-    {intent && <LifecycleReview title={intent.body.action === "retire" ? "Review retirement" : "Review resume"}
-      applyLabel={intent.body.action === "retire" ? "Retire stack" : "Resume stack"} apply={apply} canApply={canWrite}
+  </section>;
+}
+
+// Keep the pending request, typed consent and any late error scoped to one
+// selected operation. Switching operations unmounts and aborts the old review.
+function StackActions({ selectedId, current, namespace, stackBase, canWrite, unavailable, recoverable, onDirty, openStack }: {
+  selectedId: string;
+  current: StackReport;
+  namespace: string;
+  stackBase: string;
+  canWrite: boolean;
+  unavailable: boolean;
+  recoverable: boolean;
+  onDirty: Props["onDirty"];
+  openStack: (report: StackReport, requestId: string) => void;
+}) {
+  const request = useLifecycleSubmit();
+  const [intent, setIntent] = useState<StackIntent>();
+  const retiring = intent?.body.action === "retire" ||
+    intent?.result.steps?.some(step => ["awaiting-removal", "removing", "removed"].includes(step.state));
+
+  function review(action: string) {
+    if (!selectedId || !canWrite) return;
+    const body = { action, operationId: selectedId };
+    void request.run(async signal => {
+      const result = await lifecyclePost<StackReport>(stackBase + "/review", body, signal);
+      if (signal.aborted) return;
+      if (result.namespace !== namespace || !result.draft || result.draft.name !== current.draft?.name ||
+          (result.requestId && result.requestId !== selectedId) || result.confirmation !== namespace + "/" + result.draft.name)
+        throw Error("This review does not match the selected stack. Refresh the operation and review again.");
+      setIntent({ result, body, id: crypto.randomUUID() });
+    });
+  }
+
+  function apply(confirmation: string) {
+    if (!intent) return;
+    const { result, id, body } = intent;
+    onDirty("busy");
+    void request.run(async signal => {
+      try {
+        let report: StackReport;
+        try {
+          report = await lifecyclePost<StackReport>(stackBase + "/apply", { ...body, reviewId: result.reviewId, requestId: id, confirmation }, signal);
+        } catch (error) {
+          if (!(error instanceof ExchangeUnavailable)) throw error;
+          const last = await lifecycleRead<StackReport>(operationPath(stackBase, id), signal).catch(() => undefined);
+          if (!last) throw Error("The operation could not be read. Check stack history or retry this confirmation to recover the same request.");
+          report = last;
+        }
+        if (report.namespace !== namespace) throw Error("This operation belongs to another namespace.");
+        onDirty("saved");
+        setIntent(undefined);
+        openStack(report, report.requestId || id);
+      } catch (error) {
+        if (!signal.aborted) onDirty(false);
+        throw error;
+      }
+    });
+  }
+
+  return <>
+    {request.error && !intent && <LifecycleProblem>{request.error}</LifecycleProblem>}
+    <div className="lifecycle-actions">
+      {current.draft && <button disabled={request.busy} onClick={() => void request.run(signal => exportStack(stackBase, current.draft!, signal))}>Download redacted template</button>}
+      {canWrite && current.phase !== "retired" && <button disabled={request.busy || unavailable} onClick={() => review("retire")}>Review retirement</button>}
+      {canWrite && recoverable && <button className="primary" disabled={request.busy || unavailable} onClick={() => review("resume")}>Review resume</button>}
+    </div>
+    {intent && <LifecycleReview title={intent.body.action === "retire" ? "Review retirement" : retiring ? "Review retirement resume" : "Review resume"}
+      applyLabel={intent.body.action === "retire" ? "Retire stack" : "Resume stack"} apply={apply} canApply={canWrite && !unavailable}
       close={() => { setIntent(undefined); request.clearError(); }} busy={request.busy} error={request.error} report={intent.result}>
-      <p><strong>{current?.draft?.name}</strong> in namespace <strong>{namespace}</strong>.</p>
-      {intent.body.action === "retire" && <p>Retirement removes stack-owned Deployments and Services. Claims are retained.</p>}
+      <p><strong>{intent.result.draft?.name}</strong> in namespace <strong>{namespace}</strong>.</p>
+      {retiring && <p>Retirement removes stack-owned Deployments and Services. Claims are retained.</p>}
       <StackSteps report={intent.result} />
     </LifecycleReview>}
-  </section>;
+  </>;
 }

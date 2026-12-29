@@ -571,3 +571,48 @@ func TestStackResumeQuotaDemand(t *testing.T) {
 		t.Fatal("quota failure wrote resources")
 	}
 }
+
+// CD-BUG-0068. A retirement GET must not suggest that a still-live prerequisite
+// is already deleting. The review and the next actual write must agree.
+func TestStackResumeRetirementEvidence(t *testing.T) {
+	f := newStackFixture(t)
+	f.call("POST", "apply", f.review(client.StackRequest{Draft: stackTestDraft(t)}, "first"), 200)
+	f.holdDelete = "web"
+	f.call("POST", "apply", f.review(client.StackRequest{Action: "retire", OperationId: "first"}, "stop"), 200)
+	f.restart()
+	resume := client.StackRequest{Action: "resume", OperationId: "stop"}
+	const deployments = "/apis/apps/v1/namespaces/garden/deployments/"
+	check := func(web, db string) client.StackReport {
+		t.Helper()
+		read := f.call("GET", "operations/stop", client.StackRequest{}, 200)
+		review := f.call("POST", "review", resume, 200)
+		for _, report := range []client.StackReport{read, review} {
+			if len(report.Steps) != 2 || report.Steps[0].State != db || report.Steps[1].State != web {
+				t.Fatalf("want db %s and web %s, got %+v", db, web, report.Steps)
+			}
+		}
+		if !strings.Contains(review.Message, "retirement") {
+			t.Fatalf("no visible retirement warning: %s", review.Message)
+		}
+		return review
+	}
+	check("removing", "awaiting-removal")
+	delete(f.objects, deployments+"web")
+	review := check("removed", "awaiting-removal")
+	if !strings.Contains(review.Message, "Deployment db") || strings.Contains(review.Message, "Deployment web") || strings.Join(f.writes, ",") != "create/db,create/web,delete/web" {
+		t.Fatalf("review %q did not describe remaining work, writes %v", review.Message, f.writes)
+	}
+	f.holdDelete = "db"
+	resume.ReviewId, resume.Confirmation, resume.RequestId = review.ReviewId, review.Confirmation, "second"
+	f.call("POST", "apply", resume, 200)
+	delete(f.objects, deployments+"db")
+	resume = client.StackRequest{Action: "resume", OperationId: "second"}
+	last := f.call("POST", "review", resume, 200)
+	if !strings.Contains(last.Message, "finalize") || last.Steps[0].State != "removed" || last.Steps[1].State != "removed" {
+		t.Fatalf("unexpected final review %+v", last)
+	}
+	resume.ReviewId, resume.Confirmation, resume.RequestId = last.ReviewId, last.Confirmation, "final"
+	if out := f.call("POST", "apply", resume, 200); out.Phase != "retired" || strings.Join(f.writes, ",") != "create/db,create/web,delete/web,delete/db" {
+		t.Fatalf("unexpected retirement %v with writes %v", out.Phase, f.writes)
+	}
+}

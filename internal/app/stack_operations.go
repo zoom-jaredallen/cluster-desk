@@ -193,6 +193,10 @@ func (e *stackEngine) handle(endpoint string) func(http.ResponseWriter, *http.Re
 			}
 			out.Phase, out.ReviewId, out.ExpiresAt = "reviewed", id, now.Add(applicationLifetime).Format(time.RFC3339)
 			out.Message = "Admission dry run passed for the pending changes." + q.demand
+			if q.run.Action == "retire" {
+				out.Message = q.retirementSummary()
+				out.Recovery = ""
+			}
 			output(w, 200, out)
 			return nil
 		}
@@ -455,6 +459,26 @@ func stackErrorText(err error) string {
 		return api.Message
 	}
 	return "Kubernetes could not verify this step. Reopen the operation and check the affected resource."
+}
+
+func (q *stackRequest) retirementSummary() string {
+	var pending []string
+	waiting := false
+	for _, step := range slices.Backward(q.run.Steps) {
+		switch step.State {
+		case "awaiting-removal":
+			pending = append(pending, step.Kind+" "+step.Name)
+		case "removing":
+			waiting = true
+		}
+	}
+	if len(pending) > 0 {
+		return "Stack retirement will delete these resources in order as their dependents are removed: " + strings.Join(pending, ", ") + "."
+	}
+	if waiting {
+		return "Stack retirement is waiting for deletion to finish. No additional deletion is planned."
+	}
+	return "No resources remain to delete. Confirm to finalize the retirement receipt."
 }
 
 func (q *stackRequest) report() client.StackReport {

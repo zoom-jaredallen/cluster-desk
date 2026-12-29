@@ -177,10 +177,11 @@ func (q *stackRequest) preview() error {
 	}
 	for i := range q.run.Steps {
 		step := &q.run.Steps[i]
-		if step.Kind == "PersistentVolumeClaim" && (q.run.Action == "retire" || q.objects.claims[step.ComponentId] == nil) {
-			continue
-		}
-		if q.run.Action == "retire" && !step.Submitted {
+		if q.run.Action == "retire" {
+			if step.skipRetirement() {
+				continue
+			}
+		} else if step.Kind == "PersistentVolumeClaim" && q.objects.claims[step.ComponentId] == nil {
 			continue
 		}
 		obj, err := q.readStep(step, true)
@@ -191,9 +192,12 @@ func (q *stackRequest) preview() error {
 			q.observeObject(obj)
 		}
 		switch {
-		case q.run.Action == "retire" && obj != nil && obj.GetDeletionTimestamp() == nil:
-			if err := q.remove(step, obj, true); err != nil {
-				return err
+		case q.run.Action == "retire":
+			step.observeRetirement(obj)
+			if step.State == "awaiting-removal" {
+				if err := q.remove(step, obj, true); err != nil {
+					return err
+				}
 			}
 		case q.run.Action == "update" && step.Kind == "Deployment" && step.ComponentId == q.run.UpdatedComponent:
 			dep, ok := obj.(*apps.Deployment)
@@ -697,28 +701,56 @@ func (q *stackRequest) endpoints(svc *core.Service) (bool, error) {
 	return false, nil
 }
 
+func (step *stackStep) skipRetirement() bool {
+	switch {
+	case step.Kind == "PersistentVolumeClaim":
+		step.State, step.Message = "retained", ""
+	case !step.Submitted:
+		step.State, step.Message = "skipped", ""
+	default:
+		return false
+	}
+	return true
+}
+
+// The journal's Deleting flag is written before dispatch. Only a live
+// deletion timestamp confirms that Kubernetes is removing the object.
+func (step *stackStep) observeRetirement(obj meta.Object) {
+	switch {
+	case obj == nil:
+		step.State, step.Message = "removed", ""
+	case obj.GetDeletionTimestamp() != nil:
+		step.State, step.Message = "removing", "Waiting for Kubernetes to confirm deletion before removing prerequisites."
+	default:
+		step.State, step.Message = "awaiting-removal", "Retirement will delete this resource after its dependents are removed."
+	}
+}
+
 func (q *stackRequest) retire(write bool) error {
 	all := true
+	waiting := false
 	for i := len(q.run.Steps) - 1; i >= 0; i-- {
 		step := &q.run.Steps[i]
-		if step.Kind == "PersistentVolumeClaim" {
-			step.State = "retained"
-			continue
-		}
-		if !step.Submitted {
-			step.State = "skipped"
+		if step.skipRetirement() {
 			continue
 		}
 		obj, err := q.readStep(step, false)
 		if err != nil {
 			return q.recordProblem(step, err)
 		}
+		step.observeRetirement(obj)
 		if obj == nil {
-			step.State, step.Message = "removed", ""
 			continue
 		}
 		step.UID = string(obj.GetUID())
-		if write && obj.GetDeletionTimestamp() == nil {
+		if !write {
+			if all {
+				waiting = step.State == "removing"
+			}
+			all = false
+			continue
+		}
+		if obj.GetDeletionTimestamp() == nil {
 			if err := q.verifyNamespace(); err != nil {
 				return q.recordProblem(step, err)
 			}
@@ -748,10 +780,13 @@ func (q *stackRequest) retire(write bool) error {
 			}
 		}
 		step.State, step.Message = "removing", "Waiting for Kubernetes to confirm deletion before removing prerequisites."
-		all = false
+		all, waiting = false, true
 		break
 	}
-	q.run.Phase, q.run.Message = "pending", "Waiting for Kubernetes to confirm removal."
+	q.run.Phase, q.run.Message = "pending", "Review resume to continue retirement of the remaining resources."
+	if waiting {
+		q.run.Message = "Waiting for Kubernetes to confirm removal."
+	}
 	if all {
 		q.run.Phase, q.run.Message = "retired", "Recorded workloads and internal Services were removed. Claims and key references were retained."
 	}
