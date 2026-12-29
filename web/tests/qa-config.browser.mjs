@@ -1,0 +1,84 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+const button = (page, name) => page.getByRole("button", { name, exact: true });
+const field = (page, name) => page.getByLabel(name, { exact: true });
+
+export function configRegressionTests({ fixture, access, base }) {
+  async function open(t, kind, width, colorScheme) {
+    const { page } = await fixture(t, { touch: width === 320 });
+    await page.setViewportSize({ width, height: width === 320 ? 720 : 900 });
+    await page.emulateMedia({ colorScheme });
+    await access(page, "administrator");
+    const item = {
+      name: "settings", uid: "a", resourceVersion: "8", status: "Managed",
+      detail: "", actions: ["update", "delete"],
+    };
+    const writes = [];
+    await page.route("**/management/" + kind + "*", (route) => {
+      if (route.request().method() === "POST") {
+        writes.push(route.request().postDataJSON());
+        return route.fulfill({ status: 202, json: { name: item.name, uid: item.uid } });
+      }
+      return route.fulfill({ json: { canCreate: true, items: [item] } });
+    });
+    await page.goto(base() + "/#/" + kind + "?namespace=lab");
+    return { page, writes };
+  }
+
+  for (const width of [320, 1440]) for (const theme of ["light", "dark"]) {
+    test("CD-BUG-0005 Secret values retain exact line breaks at " + width + " " + theme, async (t) => {
+      const { page, writes } = await open(t, "secrets", width, theme);
+      const value = field(page, "Value 1");
+      const multiline = "disposable 東京\n second café\n";
+      for (const action of ["create", "update"]) {
+        if (action === "create") {
+          await button(page, "Create Secret").click();
+          await page.getByPlaceholder("settings", { exact: true }).fill("new-settings");
+        } else {
+          await button(page, "settings").click();
+          await button(page, "Replace keys").click();
+        }
+        await field(page, "Key 1").fill("mode");
+        assert.equal(await value.inputValue(), "");
+        if (action === "create") await value.fill(multiline);
+        else {
+          await value.focus();
+          await page.keyboard.insertText(multiline);
+        }
+        assert.ok(await value.inputValue() === multiline, "Multiline input changed before review");
+        assert.ok(await value.evaluate((el) => getComputedStyle(el).webkitTextSecurity === "disc"));
+        await button(page, "Review change").click();
+        await page.getByText("Value hidden", { exact: true }).waitFor();
+        assert.ok(!(await page.getByRole("dialog").innerText()).includes("disposable"));
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+        await field(page, "Confirm name").fill(action === "create" ? "new-settings" : "settings");
+        await button(page, "Apply change").click();
+        await page.getByRole("dialog").waitFor({ state: "hidden" });
+        assert.equal(writes.at(-1).action, action);
+        assert.ok(writes.at(-1).data.mode === multiline, "Submitted text differs from the original");
+      }
+
+      await button(page, "Create Secret").click();
+      await page.getByPlaceholder("settings", { exact: true }).fill("cancelled");
+      await field(page, "Key 1").fill("mode");
+      await value.focus();
+      await page.keyboard.insertText("discard\r\nme");
+      await page.getByRole("alert").filter({ hasText: /carriage return/i }).waitFor();
+      assert.ok(await button(page, "Review change").isDisabled());
+      await button(page, "Clear value").click();
+      assert.equal(await value.inputValue(), "");
+      await value.evaluate((el) => {
+        const event = new Event("paste", { bubbles: true, cancelable: true });
+        Object.defineProperty(event, "clipboardData", { value: { getData: () => "fixture\r\n" } });
+        el.dispatchEvent(event);
+      });
+      assert.ok(await button(page, "Review change").isDisabled());
+      await button(page, "Close").click();
+      await page.reload();
+      await button(page, "Create Secret").click();
+      assert.equal(await value.inputValue(), "");
+      assert.equal(writes.length, 2);
+    });
+  }
+}

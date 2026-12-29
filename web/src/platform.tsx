@@ -147,7 +147,7 @@ function ResourceDrawer({
   const item = detail.data?.items[0];
   const [action, choose] = useState(selected ? "" : "create"),
     [draft, set] = useState<ManagedChange>({ action: "create", name: "" }),
-    [pairs, entries] = useState([["", ""]]),
+    [pairs, entries] = useState<Array<[string, string, boolean?]>>([["", ""]]),
     [review, show] = useState(false),
     [confirm, type] = useState(""),
     [busy, wait] = useState(false),
@@ -162,6 +162,13 @@ function ResourceDrawer({
     create: helm ? "Install chart" : "Create " + noun[kind],
   };
   const edit = action === "create" || action === "update";
+  const canMask = !secret || CSS.supports("-webkit-text-security", "disc");
+  const invalidValue = secret && edit && (!canMask || pairs.some(([, , invalid]) => invalid));
+  function changeValue(index: number, value: string, invalid = false) {
+    entries((current) => current.map((pair, j) =>
+      j === index ? [pair[0], value, invalid] : pair,
+    ));
+  }
   function begin(a: string, v: ManagedItem) {
     choose(a);
     fail("");
@@ -242,7 +249,7 @@ function ResourceDrawer({
                 Apply change
               </button>
             ) : (
-              <button className="primary" form="platform-change">
+              <button className="primary" form="platform-change" disabled={invalidValue}>
                 Review change
               </button>
             ))}
@@ -376,6 +383,7 @@ function ResourceDrawer({
             autoComplete="off"
             onSubmit={(e) => {
               e.preventDefault();
+              if (invalidValue) return;
               fail("");
               type("");
               if (edit && (secret || config)) {
@@ -446,7 +454,8 @@ function ResourceDrawer({
                     ? "Supply the complete Opaque Secret. Existing values cannot be retrieved. Use a separate key for each value."
                     : "Text keys support multiline values. Use Secrets for sensitive data."}
                 </small>
-                {pairs.map(([k, v], i) => (
+                {!canMask && <p role="alert">This browser cannot mask multiline Secret values. Use a browser that supports text masking.</p>}
+                {pairs.map(([k, v, invalid], i) => (
                   <fieldset key={i} className="platform-pair">
                     <label>
                       Key {i + 1}
@@ -456,7 +465,7 @@ function ResourceDrawer({
                         onChange={(e) =>
                           entries(
                             pairs.map((p, j) =>
-                              i === j ? [e.target.value, v] : p,
+                              i === j ? [e.target.value, v, invalid] : p,
                             ),
                           )
                         }
@@ -465,17 +474,37 @@ function ResourceDrawer({
                     <label>
                       Value {i + 1}
                       {secret ? (
-                        <input
-                          type="password"
-                          autoComplete="new-password"
+                        <textarea
+                          className="secret-value"
+                          aria-label={"Value " + (i + 1)}
+                          rows={3}
+                          autoComplete="off"
+                          autoCapitalize="none"
+                          autoCorrect="off"
+                          spellCheck={false}
+                          disabled={!canMask || invalid}
+                          aria-invalid={invalid}
                           value={v}
-                          onChange={(e) =>
-                            entries(
-                              pairs.map((p, j) =>
-                                i === j ? [k, e.target.value] : p,
-                              ),
-                            )
-                          }
+                          onCopy={(e) => e.preventDefault()}
+                          onCut={(e) => e.preventDefault()}
+                          onDragStart={(e) => e.preventDefault()}
+                          onDrop={(e) => e.preventDefault()}
+                          onPaste={(e) => {
+                            if (e.clipboardData.getData("text/plain").includes("\r")) {
+                              e.preventDefault();
+                              changeValue(i, "", true);
+                            }
+                          }}
+                          ref={(element) => {
+                            // Read native input before textarea normalizes CRLF to LF.
+                            if (element) element.onbeforeinput = (event) => {
+                              if (event.data?.includes("\r")) {
+                                event.preventDefault();
+                                changeValue(i, "", true);
+                              }
+                            };
+                          }}
+                          onChange={(e) => changeValue(i, e.target.value)}
                         />
                       ) : (
                         <textarea
@@ -491,6 +520,12 @@ function ResourceDrawer({
                         />
                       )}
                     </label>
+                    {invalid && (
+                      <>
+                        <p role="alert">Value {i + 1} contains a carriage return. Clear the field and enter text with LF line breaks, or use the API for exact CRLF values.</p>
+                        <button type="button" onClick={() => changeValue(i, "")}>Clear value</button>
+                      </>
+                    )}
                     <button
                       type="button"
                       disabled={secret && pairs.length === 1}
