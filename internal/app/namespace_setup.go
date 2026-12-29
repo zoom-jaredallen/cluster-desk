@@ -289,7 +289,11 @@ func (q *setupSession) resolve() error {
 	}
 	inv, err := q.inventory(api)
 	if err != nil {
-		q.stop(policyQuota, "incomplete", "Verify get and list permissions for the namespace policies and refresh the inventory.")
+		message := "Verify get and list permissions for the namespace policies and refresh the inventory."
+		if err == storageStaleReview {
+			message = "Namespace policies changed during inspection. Refresh the inventory and review again."
+		}
+		q.stop(policyQuota, "incomplete", message)
 		return nil
 	}
 	maps.Copy(q.versions, inv.versions)

@@ -33,6 +33,10 @@ type setupInventory struct {
 // Check the individual name as well as list scope. A partial list cannot
 // establish absence, and an overlapping rule can make a profile misleading.
 func (q *setupSession) inventory(api coreclient.CoreV1Interface) (setupInventory, error) {
+	return q.readInventory(api, true)
+}
+
+func (q *setupSession) readInventory(api coreclient.CoreV1Interface, retryQuota bool) (setupInventory, error) {
 	ns, ctx := q.in.Namespace, q.r.Context()
 	inv := setupInventory{conflicts: map[string]string{}, versions: map[string]storageVersion{}}
 	quotaEdits, limitEdits := setupEdits(q.out.Rows)
@@ -64,6 +68,12 @@ func (q *setupSession) inventory(api coreclient.CoreV1Interface) (setupInventory
 		}
 	}
 	if err := setupCheckTarget(ctx, api.ResourceQuotas(ns), ns, inv.quota); err != nil {
+		// Quota status accounting can advance resourceVersion between LIST and
+		// GET. Retry that read window once, rebuilding all conflicts and revisions.
+		// The reviewed UID, ownership and spec checks still apply to the fresh pair.
+		if retryQuota && err == storageStaleReview && inv.quota != nil {
+			return q.readInventory(api, false)
+		}
 		return inv, err
 	}
 	if len(limitEdits) == 0 {
