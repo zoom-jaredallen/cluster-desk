@@ -1845,7 +1845,7 @@ function Console({ loginState, revision, setRev }: {
             } else if (page === "rollouts") {
               setSheet(null);
               const query = new URLSearchParams(location.hash.split("?")[1]);
-              for (const key of ["page", "scope", "kind", "workload", "tab"])
+              for (const key of ["page", "scope", "kind", "workload", "tab", "uid"])
                 query.delete(key);
               if (ns) query.set("namespace", ns);
               else query.delete("namespace");

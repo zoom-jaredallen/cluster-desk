@@ -15997,3 +15997,9 @@ import { registerFleetBrowserTests } from "./fleet.browser.mjs";
 import { registerPromotionBrowserTests } from "./promotion.browser.mjs";
 registerFleetBrowserTests({ fixture, base: () => base });
 registerPromotionBrowserTests({ fixture, base: () => base });
+
+import { storageRecoveryTests } from "./qa-storage.mjs";
+import { identityTests } from "./qa-identity.browser.mjs";
+
+storageRecoveryTests(deskBrowser, () => base);
+identityTests({ storageFixture, base: () => base });
