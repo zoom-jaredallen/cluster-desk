@@ -136,4 +136,42 @@ export function identityTests({ storageFixture, base }) {
     }
     assert.deepEqual(writes, []);
   });
+
+  test("CD-BUG-0054 a rollout conflict requires fresh details before re-review", async (t) => {
+    const { page } = await storageFixture(t);
+    let live = workload;
+    const reads = [], writes = [];
+    await page.route(rolloutRead, r => {
+      reads.push(live.generation);
+      return r.fulfill({ json: detail(live) });
+    });
+    await page.route(rolloutWrite, r => {
+      const body = r.request().postDataJSON();
+      writes.push(body);
+      if (body.targetGeneration !== live.generation)
+        return r.fulfill({ status: 409, json: { message: "Workload changed. Refresh and review again." } });
+      return r.fulfill({ json: {
+        ...live, operation: "rollback", state: "review", token: "reviewed",
+        expires: Math.floor(Date.now() / 1000) + 300, impact: ["Replace Pods"],
+      } });
+    });
+    await page.goto(base() + rolloutURL + "&uid=live&tab=history");
+    const admission = button(page, "Run admission review");
+    const confirm = page.getByLabel("Type web to confirm");
+    await button(page, rollback).click();
+    await admission.click();
+    await confirm.fill("web");
+    live = { ...workload, generation: 5, observedGeneration: 5 };
+    await button(page, "Confirm rollback").click();
+    await page.getByRole("alert").filter({ hasText: "Workload changed." }).waitFor();
+    assert.equal(await confirm.count(), 0);
+    assert.equal(await admission.count(), 0, "Retry would reuse the stale selection");
+    await button(page, "Refresh workload").click();
+    await button(page, rollback).click();
+    await admission.click();
+    await confirm.waitFor();
+    assert.equal(await confirm.inputValue(), "");
+    assert.deepEqual(reads, [4, 5]);
+    assert.deepEqual(writes.map(w => [w.targetGeneration, !!w.confirm]), [[4, false], [4, true], [5, false]]);
+  });
 }

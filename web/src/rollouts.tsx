@@ -454,7 +454,8 @@ function RolloutDetailView({
     );
   }
   const refresh = () => setRefreshed((n) => n + 1);
-  const canRestart = writable && detail?.restart;
+  const canReview = writable && !result.busy;
+  const canRestart = canReview && detail?.restart;
   const firstProblem = detail?.pods[0];
 
   return (
@@ -514,7 +515,7 @@ function RolloutDetailView({
           {tab === "history" && (
             <RevisionHistory
               detail={detail}
-              writable={writable}
+              writable={canReview}
               review={(revision) =>
                 setReview({
                   operation: "rollback",
@@ -592,7 +593,10 @@ function RolloutDetailView({
               revision={
                 review.operation === "rollback" ? review.revision : undefined
               }
-              close={() => setReview(undefined)}
+              close={(stale) => {
+                setReview(undefined);
+                if (stale) refresh();
+              }}
               accepted={(change) => {
                 setAccepted(change);
                 setReview(undefined);

@@ -9,6 +9,8 @@ import type {
 } from "./api/generated";
 import { Drawer, Pair } from "./components";
 
+class RolloutConflict extends Error {}
+
 type Review = { result: RolloutChangeResult; confirm: StorageConfirm };
 
 export function RolloutReview({
@@ -21,12 +23,13 @@ export function RolloutReview({
   workload: RolloutWorkload;
   operation: RolloutChange["operation"];
   revision?: RolloutRevision;
-  close: () => void;
+  close: (refresh: boolean) => void;
   accepted: (result: RolloutChangeResult) => void;
 }) {
   const [review, setReview] = useState<Review>();
   const [typed, setTyped] = useState("");
   const [error, setError] = useState("");
+  const [stale, setStale] = useState(false);
   const [busy, setBusy] = useState(false);
   const request = useRef<AbortController>(null);
   const confirmation = useRef<HTMLInputElement>(null);
@@ -46,10 +49,12 @@ export function RolloutReview({
     "/" +
     name;
   const applying = busy && !!review;
+  const dismiss = () => close(stale);
   const canConfirm = !review || typed === workload.name;
 
   async function submit() {
     if (busy || !canConfirm) return;
+    if (stale) return dismiss();
     if (review && review.confirm.expires <= Date.now() / 1000) {
       setReview(undefined);
       setTyped("");
@@ -74,7 +79,9 @@ export function RolloutReview({
     try {
       const { status, data: result } = await requestJSONWithStatus<RolloutChangeResult>(endpoint, {
         method: "POST", body: draft, signal: controller.signal,
-        failure: (_, message) => Error(message || "Kubernetes could not confirm this rollout change."),
+        failure: (status, message) => status === 409
+          ? new RolloutConflict(message || "The rollout changed. Refresh and select the action again.")
+          : Error(message || "Kubernetes could not confirm this rollout change."),
       });
       if (controller.signal.aborted) return;
       if (status === 202 && result.state === "accepted") {
@@ -101,6 +108,7 @@ export function RolloutReview({
     } catch (cause) {
       if (controller.signal.aborted) return;
       if (review) setReview(undefined);
+      setStale(cause instanceof RolloutConflict);
       setTyped("");
       setError(
         cause instanceof Error && !(cause instanceof ExchangeUnavailable)
@@ -117,11 +125,11 @@ export function RolloutReview({
   return (
     <Drawer
       title={title}
-      onClose={close}
+      onClose={dismiss}
       dismissible={!applying}
       footer={
         <>
-          <button disabled={applying} onClick={close}>Cancel</button>
+          <button disabled={applying} onClick={dismiss}>Cancel</button>
           <button
             className="primary"
             type="submit"
@@ -134,7 +142,7 @@ export function RolloutReview({
                 : "Checking admission…"
               : review
                 ? "Confirm " + operation
-                : "Run admission review"}
+                : stale ? "Refresh workload" : "Run admission review"}
           </button>
         </>
       }
