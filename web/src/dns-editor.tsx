@@ -308,8 +308,12 @@ export function Editor({
           ticket: review.ticket,
           confirm: required ? confirm : undefined,
         };
+        // A submitted change still completes if the operator leaves. Only the
+        // original, open review may navigate to its verification screen.
+        const route = location.hash;
         const result = await request<DNSResult>("apply", body);
-        done(result.message || "Source saved.", intent);
+        if (heading.current && location.hash === route)
+          done(result.message || "Source saved.", intent);
       } else {
         const result = await request<DNSReview>(
           "review",

@@ -426,4 +426,26 @@ export function identityTests({ storageFixture, dnsFixture, base }) {
       destination: "lab-dns", name: "beta.pods.home.arpa", type: "AAAA",
     } }]);
   });
+
+  test("CD-BUG-0048 a late DNS apply cannot redirect away from Dashboard", { timeout: 20000 }, async (t) => {
+    const { page } = await dnsFixture(t);
+    const held = Promise.withResolvers();
+    let writes = 0;
+    await page.route("**/api/v1/dns/apply", r => {
+      writes++;
+      held.resolve(r);
+    });
+    await page.goto(base() + "/#/dashboard");
+    await page.locator('main[data-page="dashboard"]').waitFor();
+    await dnsDraft(page, "alpha", "A", "192.0.2.9");
+    const apply = await held.promise;
+    await page.goBack();
+    await page.locator('main[data-page="dashboard"]').waitFor();
+    const finished = page.waitForEvent("requestfinished", req => req === apply.request());
+    await apply.fulfill({ json: { message: "Source saved." } });
+    await finished;
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    assert.equal(new URL(page.url()).hash, "#/dashboard");
+    assert.equal(writes, 1);
+  });
 }
