@@ -31,10 +31,13 @@ export function MarketRegistry({
       : undefined;
   const selected = active ? identity(active) : "";
   const opener = useRef<HTMLButtonElement | null>(null);
+  const inventoryHeading = useRef<HTMLHeadingElement>(null);
   const panel = useRef<HTMLElement>(null);
   function close() {
     closePackage();
-    opener.current?.focus();
+    const destination = opener.current?.isConnected ? opener.current : inventoryHeading.current;
+    destination?.focus();
+    opener.current = null;
   }
   useEffect(() => {
     if (selected) {
@@ -99,7 +102,13 @@ export function MarketRegistry({
   });
   return (
     <section className="market-registry" aria-label="Package inventory">
-      <h3>Package inventory</h3>
+      <h3 ref={inventoryHeading} tabIndex={-1}>Package inventory</h3>
+      {params.get("kind") === "repository" && params.has("package") && !active && (
+        <div className="extension-note" role="status">
+          The requested package revision is unavailable. Select a current package below to inspect it.
+          <button onClick={close}>Clear package selection</button>
+        </div>
+      )}
       <p className="hint">
         Select a package name to inspect its source and requirements. Catalog
         signatures verify metadata. Installation requires a separate review.

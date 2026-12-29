@@ -16033,3 +16033,6 @@ registerFleetRegressions({fixture,base:()=>base,browser:()=>browser});
 
 import { registerUpdateRegressions } from "./update-regressions.browser.mjs";
 registerUpdateRegressions({ base: () => base, browser: () => browser });
+
+import { registerRegistryRegressions } from "./registry-regressions.browser.mjs";
+registerRegistryRegressions({ base: () => base, browser: () => browser });
