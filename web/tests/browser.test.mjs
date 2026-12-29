@@ -16019,3 +16019,5 @@ import { navigationRecoveryTests } from "./qa-storage-navigation.mjs";
 import { appearanceRecoveryTests } from "./qa-storage-appearance.mjs";
 navigationRecoveryTests(deskBrowser, () => base);
 appearanceRecoveryTests(deskBrowser, () => base);
+import { driftRecoveryTests } from "./qa-storage-drift.mjs";
+driftRecoveryTests(deskBrowser, () => base);
