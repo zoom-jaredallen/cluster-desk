@@ -314,4 +314,64 @@ export function identityTests({ storageFixture, base }) {
       }
     });
   }
+
+  async function maintenance(t, unavailable = "") {
+    const { page, reply } = await storageFixture(t);
+    await reply("session", { mode: "cluster", authenticated: true, writable: true });
+    await reply("catalog", { entries: [{
+      id: "cert-manager", moduleId: "certificates", name: "cert-manager", description: "Issue certificates",
+      version: "v1.21.3", state: "detected", checks: [],
+    }] });
+    await page.route("**/catalog/cert-manager/plan*", r => {
+      const action = new URL(r.request().url()).searchParams.get("action");
+      return r.fulfill({ json: {
+        package: "cert-manager", state: "installed", revision: "4", version: "v1.21.3",
+        owner: "Standalone Helm release cert-manager/cert-manager", checks: [], effects: [], recovery: [],
+        maintenanceAvailable: !(action && unavailable), change: "upgrade",
+        installation: !action ? undefined : unavailable ? { state: "unavailable", message: unavailable } : {
+          state: "review", action, review: "review-" + action, clusterUID: "cluster",
+          message: "Review before proceeding", expiresAt: new Date(Date.now() + 300000).toISOString(),
+        },
+      } });
+    });
+    await page.goto(base() + "/#/marketplace");
+    await button(page, "Updates").click();
+    await button(page, "Check versions of cert-manager").click();
+    const dialog = page.getByRole("dialog");
+    await button(dialog, "Review upgrade").click();
+    return dialog;
+  }
+
+  test("CD-BUG-0022 lifecycle refresh cannot discard a submitting upgrade", { timeout: 20000 }, async (t) => {
+    const dialog = await maintenance(t);
+    const held = Promise.withResolvers();
+    const writes = [];
+    await dialog.page().route("**/catalog/cert-manager/installation", r => {
+      if (r.request().method() === "GET") return r.fulfill({ json: {
+        state: "ready", action: "upgrade", id: "job", message: "Upgrade complete",
+      } });
+      writes.push(r.request().postDataJSON().action);
+      return held.resolve(r);
+    });
+    await dialog.getByRole("checkbox", { name: /cluster-wide/ }).check();
+    await dialog.getByRole("textbox", { name: /to confirm/ }).fill("cert-manager");
+    await button(dialog, "Upgrade cert-manager").click();
+    const submit = await held.promise;
+    const refresh = button(dialog, "Refresh lifecycle report");
+    try {
+      await dialog.getByText(/Verifying the reviewed plan/).waitFor();
+      if (await refresh.isEnabled()) {
+        await refresh.click();
+        await button(dialog, "Review controller removal").waitFor();
+      }
+      assert.equal(await button(dialog, "Review controller removal").count(), 0);
+    } finally {
+      await submit.fulfill({ status: 202, json: {
+        state: "running", action: "upgrade", id: "job", message: "Checking ownership",
+      } });
+    }
+    await dialog.getByText("Upgrade complete").waitFor();
+    assert.ok(await refresh.isEnabled());
+    assert.deepEqual(writes, ["upgrade"]);
+  });
 }

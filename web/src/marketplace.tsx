@@ -296,8 +296,11 @@ export function Lifecycle({
   open?: () => void;
 }) {
   const [revision, setRevision] = useState(inspect ? 1 : 0);
+  // A lifecycle refresh replaces the reviewed plan and unmounts PackageSetup.
+  const [sending, setSending] = useState(false);
   const [action, select] = useState<PackageInstallRequest["action"]>();
   function refresh() {
+    if (sending) return;
     select(undefined);
     setRevision((n) => n + 1);
   }
@@ -345,7 +348,7 @@ export function Lifecycle({
       <h3>{dependency ? `${id} setup` : "Package lifecycle"}</h3>
       <button
         type="button"
-        disabled={revision > 0 && result.busy}
+        disabled={sending || (revision > 0 && result.busy)}
         onClick={refresh}
       >
         {dependency
@@ -466,6 +469,8 @@ export function Lifecycle({
                 <PackageSetup
                   key={plan.installation.review ?? plan.installation.id}
                   initial={plan.installation}
+                  sending={sending}
+                  setSending={setSending}
                   refreshCatalog={refreshCatalog}
                   open={open}
                   refresh={refresh}

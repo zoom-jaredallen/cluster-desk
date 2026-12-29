@@ -14,11 +14,15 @@ const endpoint = "/api/v1/catalog/cert-manager/installation";
 
 export function PackageSetup({
   initial,
+  sending,
+  setSending,
   open,
   refresh,
   refreshCatalog,
 }: {
   initial: PackageInstallation;
+  sending: boolean;
+  setSending: (sending: boolean) => void;
   open?: () => void;
   refresh: () => void;
   refreshCatalog?: () => void;
@@ -56,7 +60,6 @@ export function PackageSetup({
   }[action ?? "install"];
   const [name, setName] = useState("");
   const [approved, setApproved] = useState(false);
-  const [sending, setSending] = useState(false);
   const [problem, setProblem] = useState("");
   const [expired, setExpired] = useState(false);
   useEffect(() => {
