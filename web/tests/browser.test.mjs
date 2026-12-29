@@ -16021,3 +16021,6 @@ navigationRecoveryTests(deskBrowser, () => base);
 appearanceRecoveryTests(deskBrowser, () => base);
 import { driftRecoveryTests } from "./qa-storage-drift.mjs";
 driftRecoveryTests(deskBrowser, () => base);
+
+import { registerStackRegressions } from "./stack-regressions.browser.mjs";
+registerStackRegressions({ fixture, base: () => base, browser: () => browser });
