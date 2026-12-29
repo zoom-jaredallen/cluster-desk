@@ -8,6 +8,7 @@ import type {
 } from "./api/generated";
 import { RowTable, useRows } from "./resource-table";
 import { useData } from "./use-data";
+import { preferenceKey } from "./preference-key";
 import "./drift.css";
 
 const params = () => new URLSearchParams(location.hash.split("?")[1]);
@@ -66,7 +67,11 @@ function Inventory({
       {result.error ? (
         <p role="alert">{result.error}</p>
       ) : result.data ? (
-        <InventoryTable key={result.data.uid} report={result.data} />
+        <InventoryTable
+          key={preferenceKey("drift." + result.data.uid)}
+          report={result.data}
+          observedAt={result.busy ? undefined : result.sampled?.getTime()}
+        />
       ) : (
         <p role="status">Checking Flux inventory…</p>
       )}
@@ -96,8 +101,8 @@ function inventoryLink(r: DriftInventory, offset: number) {
     offset: String(offset),
   });
 }
-function InventoryTable({ report: r }: { report: DriftInventory }) {
-  const key = "clusterdesk.drift." + r.uid;
+function InventoryTable({ report: r, observedAt }: { report: DriftInventory; observedAt?: number }) {
+  const key = preferenceKey("drift." + r.uid);
   const [saved, setSaved] = useState<Memory>(() => {
     try {
       return JSON.parse(sessionStorage.getItem(key) || "{}") || {};
@@ -108,14 +113,16 @@ function InventoryTable({ report: r }: { report: DriftInventory }) {
   const [notice, say] = useState("");
   function remember(clear: boolean) {
     const copy: Memory = clear ? {} : { ...saved };
-    if (!clear)
+    if (!clear) {
+      if (observedAt === undefined) return;
       for (const row of r.items)
         if (row.uid && row.fingerprint)
           copy[id(row)] = {
             uid: row.uid,
             fingerprint: row.fingerprint,
-            time: Date.now(),
+            time: observedAt,
           };
+    }
     try {
       if (clear) sessionStorage.removeItem(key);
       else sessionStorage.setItem(key, JSON.stringify(copy));
@@ -223,7 +230,7 @@ function InventoryTable({ report: r }: { report: DriftInventory }) {
       </p>
       <div className="drift-bar">
         <button
-          disabled={!r.items.some((x) => x.fingerprint)}
+          disabled={observedAt === undefined || !r.items.some((x) => x.fingerprint)}
           onClick={() => remember(false)}
         >
           Remember this page
@@ -234,7 +241,9 @@ function InventoryTable({ report: r }: { report: DriftInventory }) {
           </button>
         )}
       </div>
-      {notice && <p role="status">{notice}</p>}
+      {observedAt === undefined
+        ? <p role="status">Refreshing inventory… Showing the previous observation.</p>
+        : notice && <p role="status">{notice}</p>}
       <RowTable
         view={view}
         rowKey={(x) => id(x) + r.items.indexOf(x)}
@@ -247,10 +256,12 @@ function InventoryTable({ report: r }: { report: DriftInventory }) {
               Previous inventory page
             </a>
           )}
-          <span>
-            Filtering entries {r.offset + 1}–{end} of {r.total}
-          </span>
-          {end < r.total && (
+          {r.items.length > 0 && (
+            <span>
+              Filtering entries {r.offset + 1}–{end} of {r.total}
+            </span>
+          )}
+          {r.items.length > 0 && end < r.total && (
             <a href={inventoryLink(r, end)}>Next inventory page</a>
           )}
         </nav>

@@ -23,7 +23,9 @@ export function useTab<T>(name: string, initial: T): [T, (value: T) => void] {
 }
 export function clearTab() {
   try {
+    // Older Drift observations were not tied to an account or cluster.
     for (const k of Object.keys(sessionStorage))
-      if (k.startsWith("clusterdesk.ui.")) sessionStorage.removeItem(k);
+      if (k.startsWith("clusterdesk.ui.") || k.startsWith("clusterdesk.drift."))
+        sessionStorage.removeItem(k);
   } catch {}
 }
