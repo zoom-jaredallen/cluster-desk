@@ -259,4 +259,59 @@ export function identityTests({ storageFixture, base }) {
     assert.equal(await consent.isChecked(), false);
     assert.deepEqual(writes, []);
   });
+
+  for (const source of ["pods", "archive"]) {
+    test("CD-BUG-0021 invalidate " + source + " log queries when discovery changes", { timeout: 20000 }, async (t) => {
+      const { page } = await storageFixture(t);
+      await page.clock.install();
+      let changed = false;
+      const queries = [];
+      const held = Promise.withResolvers();
+      await page.route("**/logbook/targets?*", r => r.fulfill({ json: {
+        state: "available", archive: changed ? "disabled" : "available",
+        pods: [{ namespace: "lab", pod: "alpha", uid: changed ? "new" : "old", containers: ["app"] }],
+      } }));
+      const result = text => ({
+        state: "available", streams: [], observedAt: "2026-12-26T14:35:00Z",
+        lines: [{ namespace: "lab", pod: "alpha", container: "app", text, timestamp: "2026-12-26T14:34:00Z" }],
+      });
+      await page.route("**/logbook/search", r => {
+        queries.push(r.request().postDataJSON());
+        if (queries.length === 2 && source === "pods") return held.resolve(r);
+        return r.fulfill({ json: result(changed ? "Replacement" : "Original") });
+      });
+      await page.goto(base() + "/#/logs?namespace=lab");
+      const pick = page.getByRole("checkbox", { name: "Select lab/alpha/app" });
+      const search = button(page, source === "pods" ? "Search Pod logs" : "Search archive");
+      if (source === "archive") await button(page, "Loki archive").click();
+      else await pick.check();
+      await page.getByLabel("Text contains").fill("signal");
+      await search.click();
+      await page.getByText("Original", { exact: true }).waitFor();
+      if (source === "pods") {
+        await button(page, "Start auto-refresh").click();
+        await page.clock.fastForward(11000);
+        await held.promise;
+      }
+      changed = true;
+      await button(page.locator(".topbar"), "Refresh").click();
+      if (source === "archive") {
+        await page.getByText("The Loki archive is disabled.").waitFor();
+      } else {
+        await page.getByText(/A selected stream is no longer in the inventory/).waitFor();
+        await (await held.promise).fulfill({ json: result("Obsolete stream") });
+        await page.clock.fastForward(11000);
+      }
+      assert.equal(await button(page, "Refresh results").count(), 0);
+      assert.equal(await page.getByText("Obsolete stream").count(), 0);
+      assert.equal(queries.length, source === "pods" ? 2 : 1);
+      if (source === "pods") {
+        await button(page, "Clear selection").click();
+        await pick.check();
+        await search.click();
+        await page.getByText("Replacement", { exact: true }).waitFor();
+        assert.equal(queries.at(-1).targets[0].uid, "new");
+      }
+    });
+  }
 }

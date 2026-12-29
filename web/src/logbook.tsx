@@ -51,7 +51,7 @@ function requestError(status: number | undefined) {
   }
 }
 
-function useLogSearch() {
+function useLogSearch(available: (query: LogbookSearchRequest) => boolean) {
   const [applied, setApplied] = useState<LogbookSearchRequest>();
   const [result, setResult] = useState<LogbookResult>();
   const [error, setError] = useState("");
@@ -116,24 +116,30 @@ function useLogSearch() {
     [],
   );
 
-  function cancel() {
+  const cancel = useCallback(() => {
     request.current?.abort();
     request.current = null;
     setBusy(false);
-  }
-  function clear() {
+  }, []);
+  const clear = useCallback(() => {
     cancel();
     setApplied(undefined);
     setResult(undefined);
     setError("");
     setAuto(false);
-  }
+  }, [cancel]);
+  // Inventory refresh can invalidate a submitted query without changing the form.
+  const valid = !applied || available(applied);
+  useEffect(() => {
+    if (!valid) clear();
+  }, [valid, clear]);
+
   function search(body: LogbookSearchRequest) {
     setApplied(body);
     void read(body);
   }
   function refresh() {
-    if (applied) void read(applied, true);
+    if (valid && applied) void read(applied, true);
   }
   function toggleAuto() {
     if (auto) cancel();
@@ -141,8 +147,8 @@ function useLogSearch() {
   }
 
   useEffect(() => () => request.current?.abort(), []);
-  useVisibleRefresh(applied && auto ? refreshInterval : 0, () => {
-    if (applied && !request.current) void read(applied, true);
+  useVisibleRefresh(valid && applied && auto ? refreshInterval : 0, () => {
+    if (valid && applied && !request.current) void read(applied, true);
   });
 
   return {
@@ -150,7 +156,7 @@ function useLogSearch() {
     error,
     busy,
     auto,
-    applied,
+    applied: valid ? applied : undefined,
     clear,
     search,
     refresh,
@@ -343,7 +349,6 @@ function PodSearch({
   const [picked, setPicked] = useState<LogbookTarget[]>();
   const [previous, setPrevious] = useState(false);
   const [text, setText] = useState("");
-  const search = useLogSearch();
   const rows = useMemo(
     () =>
       directory.data?.pods.flatMap((item) =>
@@ -362,6 +367,9 @@ function PodSearch({
   const targets = picked ?? (initial ? [initial] : []);
   const selected = new Set(targets.map(streamKey));
   const currentKeys = new Set(rows.map(streamKey));
+  const search = useLogSearch((query) =>
+    !!query.targets?.every((target) => currentKeys.has(streamKey(target))),
+  );
   const changedSelection = targets.some(
     (target) => !currentKeys.has(streamKey(target)),
   );
@@ -534,9 +542,9 @@ function ArchiveSearch({
   const [range, setRange] =
     useState<NonNullable<LogbookSearchRequest["range"]>>("1h");
   const [text, setText] = useState("");
-  const search = useLogSearch();
   const state = directory.data?.archive;
   const available = state === "available";
+  const search = useLogSearch(() => available);
   return (
     <>
       <section className="panel" aria-label="Archive log search">
