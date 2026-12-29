@@ -12,6 +12,7 @@ import type {
 import { PageActions, Status } from "./components";
 import { PolicyDrawer, policyField, type PolicyEdit } from "./limits-editor";
 import { RowTable, useRows } from "./resource-table";
+import { useSelectedUID } from "./use-selected-uid";
 import { useData } from "./use-data";
 import "./limits.css";
 
@@ -19,11 +20,12 @@ const readQuery = () => new URLSearchParams(location.hash.split("?")[1]);
 
 function policyLink(scope = "", policy?: NamespacePolicy) {
   const query = readQuery();
-  for (const key of ["scope", "kind", "policy"]) query.delete(key);
+  for (const key of ["scope", "kind", "policy", "uid"]) query.delete(key);
   if (scope) query.set("scope", scope);
   if (policy) {
     query.set("kind", policy.kind);
     query.set("policy", policy.name);
+    query.set("uid", policy.uid);
   }
   return "#/limits" + (query.size ? "?" + query : "");
 }
@@ -277,12 +279,14 @@ export function Limits({
   const scope = query.get("scope") ?? "";
   const selected = query.get("policy") ?? "";
   const kind = query.get("kind") ?? "";
+  const uid = query.get("uid") ?? "";
   return (
     <PolicyWorkspace
-      key={JSON.stringify([namespace, scope, selected, kind])}
+      key={JSON.stringify([namespace, scope, selected, kind, uid])}
       namespace={namespace}
       scope={scope}
       selected={selected}
+      uid={uid}
       kind={kind}
       revision={revision}
       writable={writable}
@@ -295,6 +299,7 @@ function PolicyWorkspace({
   namespace,
   scope,
   selected,
+  uid,
   kind,
   revision,
   writable,
@@ -303,6 +308,7 @@ function PolicyWorkspace({
   namespace: string;
   scope: string;
   selected: string;
+  uid: string;
   kind: string;
   revision: number;
   writable: boolean;
@@ -323,6 +329,8 @@ function PolicyWorkspace({
         (p) => p.name === selected && p.kind === kind && p.namespace === scope,
       )
     : undefined;
+  const expected = useSelectedUID(uid, policy?.uid);
+  const replaced = policy && (!expected || policy.uid !== expected);
   const complete =
     data?.quotaState === "available" && data?.limitRangeState === "available";
   const canWrite = writable && !!data?.writable && !!scope;
@@ -407,7 +415,11 @@ function PolicyWorkspace({
             </p>
           )}
           {selected ? (
-            policy ? (
+            replaced ? (
+              <p className="notice" role="alert">
+                This policy was replaced. Return to the namespace and select the current policy.
+              </p>
+            ) : policy ? (
               <PolicyDetail
                 policy={policy}
                 busy={inventory.busy}
@@ -442,7 +454,7 @@ function PolicyWorkspace({
           )}
         </>
       )}
-      {edit && data && (
+      {edit && data && !replaced && (
         <PolicyDrawer
           scope={scope}
           edit={edit}

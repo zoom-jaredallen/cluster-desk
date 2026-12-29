@@ -101,4 +101,39 @@ export function identityTests({ storageFixture, base }) {
     await expectReplacement(page, "Delete snapshot", "Restore to new claim");
     assert.deepEqual(writes, []);
   });
+
+  test("CD-BUG-0053 policy links detect replaced quotas and limit ranges before editing", async (t) => {
+    const { page } = await storageFixture(t);
+    let items = [
+      { name: "budget", kind: "ResourceQuota", quota: [{ resource: "pods", hard: "12", editable: true }] },
+      { name: "limits", kind: "LimitRange", entries: [{ type: "Container", field: "min", resource: "cpu", value: "10m" }] },
+    ].map(p => ({ ...p, uid: p.name, namespace: "lab", managed: true, resourceVersion: "5" }));
+    await page.route("**/api/v1/operations/limits?*", r => r.fulfill({
+      json: { items, quotaState: "available", limitRangeState: "available", writable: true },
+    }));
+    const writes = [];
+    await page.route("**/api/v1/namespaces/lab/operations/limits/change", r => {
+      writes.push(r.request().postDataJSON());
+      return r.fulfill({ status: 409, json: { message: "Changed." } });
+    });
+    const root = base() + "/#/limits?namespace=lab&scope=lab";
+    for (const name of ["budget", "limits"]) {
+      await page.goto(root);
+      const row = link(page, name);
+      await row.waitFor();
+      items = items.map(p => p.name === name ? { ...p, uid: p.uid + "-new" } : p);
+      await row.click();
+      await expectReplacement(page, "Edit policy", "Remove policy");
+      assert.equal(query(page).get("uid"), name);
+      await link(page, "Policies in lab").click();
+      await row.waitFor();
+      assert.equal(query(page).has("uid"), false);
+      items = items.map(p => ({ ...p, resourceVersion: "6" }));
+      await row.click();
+      await button(page, "Edit policy").waitFor();
+      await button(page, "Remove policy").waitFor();
+      assert.equal(query(page).get("uid"), name + "-new");
+    }
+    assert.deepEqual(writes, []);
+  });
 }
