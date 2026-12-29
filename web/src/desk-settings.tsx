@@ -946,6 +946,14 @@ function Administration({
             {review ? (
               <>
                 <h3>Verified archive · {stamp(review.created)}</h3>
+                <p>
+                  {review.accounts === 0
+                    ? "This archive preserves current built-in accounts."
+                    : review.accounts === undefined
+                      ? "This archive may replace built-in accounts, passwords, identities and grants. Verify administrator access before restoring."
+                      : `Replace current accounts with ${review.accounts} built-in ${review.accounts === 1 ? "account" : "accounts"} from this archive. This restores older passwords, identities and grants. Verify you can sign in as an administrator before restoring.`}{" "}
+                  <strong>Restoring signs everyone out, including you.</strong>
+                </p>
                 {review.appearanceName && <p>Restore the name, logo and favicon for {review.appearanceName}. The default theme will be {review.appearanceDefault}.</p>}
                 <p>
                   Retain Activity for {review.policy.activityDays} days, tasks
