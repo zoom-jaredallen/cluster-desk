@@ -341,6 +341,46 @@ export function deploymentWorkspaceTests({ fixture, base }) {
     assert.equal(writes.length, 6);
   });
 
+  test("CD-BUG-0097 the reviewed maximum governs both capacity and placement", async t => {
+    const { page } = await open(t, 1440);
+    const gate = Promise.withResolvers();
+    await page.route("**/lab/autoscalers/review", async r => {
+      await gate.promise;
+      return r.fulfill({ json: { ...report, reviewToken: "abc", estimatedReplicas: 6 } });
+    });
+    await click(page, "Autoscaling");
+    await click(page, "Create autoscaler");
+    const max = page.getByLabel("Maximum replicas");
+    await page.getByLabel("Minimum replicas").fill("2");
+    await max.fill("8");
+    await page.getByLabel("CPU target (%)").fill("70");
+    try {
+      await Promise.all([page.waitForRequest("**/autoscalers/review"), click(page, "Review policy")]);
+      if (await max.isEditable()) await max.fill("3");
+    } finally {
+      gate.resolve();
+    }
+    const drawer = page.getByRole("dialog");
+    await button(drawer, "Confirm creation").waitFor();
+    assert.match(await drawer.innerText(), /6 of 8 replicas fit/);
+    const href = await drawer.getByRole("link", { name: "Estimate placement at maximum replicas" }).getAttribute("href");
+    assert.equal(new URLSearchParams(href.split("?")[1]).get("replicas"), "8");
+  });
+
+  test("CD-BUG-0100 shell refresh rechecks the visible autoscaler owner", async t => {
+    const { page, state } = await open(t, 390);
+    await click(page, "Autoscaling");
+    await button(page, "Create autoscaler").waitFor();
+    await page.route("**/namespaces/lab/autoscalers**", r => {
+      state.reads++;
+      return r.fulfill({ json: { ...report, policies: [policy], actions: [], warnings: ["Change this policy in Git."] } });
+    });
+    await click(page, "Refresh");
+    await page.getByText("Change this policy in Git.").waitFor();
+    assert.equal(state.reads, 2);
+    assert.equal(await button(page, "Create autoscaler").count(), 0);
+  });
+
   test("horizontal-scaling keeps unrelated actions available and refuses unverified ownership", async t => {
     const { page } = await open(t, 390, { locked: true });
     await page.getByText("An autoscaler owns these replicas.").waitFor();

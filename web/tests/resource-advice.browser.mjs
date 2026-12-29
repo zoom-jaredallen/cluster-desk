@@ -13,6 +13,8 @@ export function adviceTests({ fixture, base }) {
     await page.emulateMedia({ colorScheme: options.theme ?? "light" });
     const failures = [];
     page.on("console", message => {
+      if (options.reject && message.location().url.endsWith("/resource-advice/apply") &&
+          /Failed to load resource.*409/.test(message.text())) return;
       if (message.type() === "error") failures.push(message.location().url + " " + message.text());
     });
     page.on("requestfailed", request => {
@@ -35,7 +37,7 @@ export function adviceTests({ fixture, base }) {
     await serve("workloads/deployments/fieldnotes", {
       ...target, containers: [{ name: "api", image: "web:1.8" }], actions: [], replicas: 2, revisions: [],
     });
-    await page.route("**/operations/resource-advice**", route => {
+    await page.route("**/operations/resource-advice**", async route => {
       const request = route.request();
       const url = new URL(request.url());
       const change = request.postDataJSON();
@@ -78,6 +80,9 @@ export function adviceTests({ fixture, base }) {
       assert.equal(request.headers()["x-clusterdesk-request"], "1");
       const type = url.pathname.split("/").pop();
       state.posts.push({ type, change });
+      if (type === "review" && options.gate) await options.gate;
+      if (type === "apply" && options.reject)
+        return route.fulfill({ status: 409, json: { message: "Review changed. Refresh advice and review again." } });
       const blocked = type === "review" && state.blocked;
       if (type === "apply") state.applied = true;
       return route.fulfill({ json: {
@@ -164,5 +169,49 @@ export function adviceTests({ fixture, base }) {
     assert.equal(posts[1].change.requestId, posts[0].change.requestId);
     assert.equal(posts[1].change.reviewId, "review-id");
     assert.equal(posts[1].change.confirm, "fieldnotes");
+  });
+
+  test("CD-BUG-0063 resource selection stays bound to the pending review", async t => {
+    const gate = Promise.withResolvers();
+    const { page, posts } = await open(t, { gate: gate.promise });
+    const cpu = page.getByLabel("Select api CPU request");
+    const memory = page.getByLabel("Select api Memory request");
+    await cpu.check();
+    try {
+      await Promise.all([page.waitForRequest("**/resource-advice/review"), action(page, "Review requests").click()]);
+      assert.ok(await cpu.isDisabled());
+      assert.ok(await memory.isDisabled());
+    } finally {
+      gate.resolve();
+    }
+    await page.getByRole("dialog").getByText("api · CPU").waitFor();
+    await action(page.getByRole("dialog"), "Cancel").click();
+    await cpu.uncheck();
+    await memory.check();
+    await Promise.all([page.waitForRequest("**/resource-advice/review"), action(page, "Review requests").click()]);
+    await page.getByRole("dialog").waitFor();
+    assert.deepEqual(posts.map(p => p.change.changes), [[{ container: "api", cpu: "250m" }], [{ container: "api", memory: "400Mi" }]]);
+  });
+
+  test("CD-BUG-0064 resource conflicts retire consent and reacquire advice", async t => {
+    const { page, posts, windows } = await open(t, { reject: true });
+    const cpu = page.getByLabel("Select api CPU request");
+    const confirm = page.getByLabel("Type fieldnotes to confirm");
+    const apply = action(page, "Apply requests");
+    await cpu.check();
+    await action(page, "Review requests").click();
+    await confirm.fill("fieldnotes");
+    await apply.click();
+    await page.getByRole("alert").filter({ hasText: "Review changed" }).waitFor();
+    assert.equal(await apply.count(), 0);
+    await cpu.waitFor();
+    assert.deepEqual(windows, ["7d", "7d"]);
+    assert.equal(await cpu.isChecked(), false);
+    await cpu.check();
+    await action(page, "Review requests").click();
+    assert.equal(await confirm.inputValue(), "");
+    assert.ok(await apply.isDisabled());
+    assert.deepEqual(posts.map(p => p.type), ["review", "apply", "review"]);
+    assert.notEqual(posts[0].change.requestId, posts[2].change.requestId);
   });
 }

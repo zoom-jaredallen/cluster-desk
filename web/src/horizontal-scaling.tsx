@@ -7,13 +7,13 @@ import { useData } from "./use-data";
 import { IconButton } from "./vm-tool-button";
 import { submit } from "./workload-api";
 
-export function useScaling(item: ModuleItem, enabled: boolean) {
+export function useScaling(item: ModuleItem, enabled: boolean, inventoryRevision: number) {
   const [revision, setRevision] = useState(0);
   const [last, setLast] = useState<HorizontalReport>();
   const root = "/api/v1/namespaces/" + encodeURIComponent(item.namespace) + "/autoscalers";
   const result = useData<HorizontalReport>(
     enabled ? root + "?" + new URLSearchParams({ deployment: item.name }) : "",
-    revision, undefined, 30_000,
+    revision + inventoryRevision, undefined, 30_000,
   );
   const target = result.data?.target;
   const replaced = !!result.data && (target?.kind !== "Deployment" || target.name !== item.name || target.uid !== item.uid);
@@ -74,6 +74,7 @@ function EditPolicy({ item, editor, root, close, applied }: {
   const [error, setError] = useState("");
   const [refreshRequired, setRefreshRequired] = useState(false);
   const removal = action === "remove";
+  const maximum = review?.change.maxReplicas ?? Number(max);
   async function submitPolicy() {
     if (busy || refreshRequired || (!removal && Number(min) > Number(max))) return;
     const change: HorizontalChange = review?.change ?? {
@@ -121,20 +122,20 @@ function EditPolicy({ item, editor, root, close, applied }: {
         </p> : <>
           {review ? <>
             <Pair name="Proposed policy"><Settings policy={review.change} /></Pair>
-            <Headroom report={review.result} maximum={Number(max)} />
+            <Headroom report={review.result} maximum={maximum} />
           </> : <>
             <div className="work-grid">
-              <label>Minimum replicas<input type="number" min={1} max={1000} required value={min}
+              <label>Minimum replicas<input disabled={busy} type="number" min={1} max={1000} required value={min}
                 onChange={event => setMin(event.target.value)} /></label>
-              <label>Maximum replicas<input type="number" min={1} max={1000} required value={max}
+              <label>Maximum replicas<input disabled={busy} type="number" min={1} max={1000} required value={max}
                 onChange={event => setMax(event.target.value)} /></label>
             </div>
             {min && max && Number(max) < Number(min) && <p role="alert">Maximum replicas must be at least the minimum.</p>}
-            <label>CPU target (%)<input type="number" required min={1} value={cpu}
+            <label>CPU target (%)<input disabled={busy} type="number" required min={1} value={cpu}
               onChange={event => setCPU(event.target.value)} /></label>
           </>}
           <p>The autoscaler controls replicas using CPU utilization relative to requests. Manual scaling will be locked.</p>
-          {Number(max) > 0 && <a href={capacityLink(item, max)} target="_blank" rel="noopener noreferrer">Estimate placement at maximum replicas</a>}
+          {maximum > 0 && <a href={capacityLink(item, String(maximum))} target="_blank" rel="noopener noreferrer">Estimate placement at maximum replicas</a>}
         </>}
         {review && <div role="status">
           <strong>{labels[action]} · Server dry run passed</strong>
@@ -153,7 +154,7 @@ export function HorizontalScaling({ item, scaling, writable, close }: {
   const { data, busy, error, refresh, last, setLast } = scaling;
   const [editor, setEditor] = useState<Editor>();
   const single = data?.policies.length === 1 ? data.policies[0] : undefined;
-  const can = (action: Action) => writable && data?.actions.includes(action) &&
+  const can = (action: Action) => writable && !busy && data?.actions.includes(action) &&
     (action === "create" ? !data.policies.length : !!single);
   const restoreAction = single ? "edit" : "create";
   return <div className="deployment-columns">

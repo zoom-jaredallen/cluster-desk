@@ -53,7 +53,7 @@ export default function DeploymentWorkspace({ item, actions, initial, inventoryR
   const title = useRef<HTMLHeadingElement>(null);
   const proposal = useProposal(item, canPropose && git);
   const { record, tracking, busy } = proposal;
-  const scaling = useScaling(item, section === "Scaling" || section === "Image");
+  const scaling = useScaling(item, section === "Scaling" || section === "Image", inventoryRevision);
   const { data: policy } = scaling;
   const rollout = useData<RolloutDetail>(
     !["Image","Pods","Delivery"].includes(section) ? "" :

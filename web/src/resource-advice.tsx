@@ -74,9 +74,9 @@ function exportDiff(report: ResourceAdviceReport, changes: ResourceAdviceChange[
   window.setTimeout(() => URL.revokeObjectURL(url), 1_000);
 }
 
-function MetricRow({ name, metric, reading, selected, select }: {
+function MetricRow({ name, metric, reading, selected, select, disabled }: {
   name: string; metric: Metric; reading: ResourceAdviceMetric;
-  selected: boolean; select: () => void;
+  selected: boolean; select: () => void; disabled: boolean;
 }) {
   const coverage = Math.floor(reading.coverage * 1000 + 1e-8) / 10;
   return <tr>
@@ -93,7 +93,7 @@ function MetricRow({ name, metric, reading, selected, select }: {
     </td>
     <td data-label="Suggested request">
       {reading.proposed ? <label className="resource-advice-choice">
-        <input type="checkbox" checked={selected} onChange={select}
+        <input type="checkbox" checked={selected} disabled={disabled} onChange={select}
           aria-label={"Select " + name + " " + metricLabels[metric] + " request"} />
         <strong>{quantity(reading.proposed, metric)}</strong>
       </label> : "None"}
@@ -231,7 +231,12 @@ export function ResourceAdvice({ namespace, name, uid, writable }: Props) {
       setSelected({});
       refresh();
     } catch (reason) {
-      if (!controller.signal.aborted) setError((reason as Error).message);
+      if (controller.signal.aborted) return;
+      setReview(undefined);
+      setConfirmation("");
+      setSelected({});
+      setError((reason as Error).message);
+      setRevision(n => n + 1);
     } finally {
       if (mutation.current === controller) mutation.current = undefined;
       if (!controller.signal.aborted) setBusy(false);
@@ -263,6 +268,7 @@ export function ResourceAdvice({ namespace, name, uid, writable }: Props) {
           <IconButton name="Refresh resource advice" icon={<RefreshCw />} disabled={busy} onClick={refresh} />
         </div>
       </div>
+      {!review && error && <p role="alert">{error}</p>}
       {readError && <p role="alert">{readError}</p>}
       {!report && !readError && <p role="status">Checking resource requests and historical usage…</p>}
       {report && <>
@@ -290,7 +296,7 @@ export function ResourceAdvice({ namespace, name, uid, writable }: Props) {
             <thead><tr><th scope="col">Resource</th><th scope="col">Request per Pod</th><th scope="col">Historical use</th>
               <th scope="col">Suggested request</th><th scope="col">All replica requests</th></tr></thead>
             <tbody>{metrics.map(metric => <MetricRow key={metric} name={c.name} metric={metric} reading={c[metric]}
-              selected={Boolean(selected[c.name + "/" + metric])} select={() => select(c.name + "/" + metric)} />)}</tbody>
+              disabled={busy} selected={Boolean(selected[c.name + "/" + metric])} select={() => select(c.name + "/" + metric)} />)}</tbody>
           </table>
           {(c.oom || c.throttled || c.riskCovered) && <p>{c.oom ? "OOM observed" : c.riskCovered ? "No OOM observed" : "OOM evidence incomplete"}
             {" · "}{c.throttled ? "Sustained CPU throttling observed" : c.riskCovered ? "No sustained CPU throttling observed" : "Throttling evidence incomplete"}</p>}
@@ -298,7 +304,6 @@ export function ResourceAdvice({ namespace, name, uid, writable }: Props) {
             {c.reasons.map((reason, index) => <li key={index}>{reason}</li>)}
           </ul>}
         </div>)}
-        {!review && error && <p role="alert">{error}</p>}
         <div className="work-buttons">
           {report.canReview && writable && <button ref={reviewOpener} className="primary" disabled={!canReview} onClick={() => void requestReview()}>Review requests</button>}
           {report.containers.some(c => c.cpu.proposed || c.memory.proposed) && <button disabled={!choices.length || busy} onClick={() => exportDiff(report, choices)}>
