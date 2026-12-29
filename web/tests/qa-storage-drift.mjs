@@ -136,4 +136,27 @@ export function driftRecoveryTests(deskBrowser, base) {
     assert.equal(await pager.count(), 0);
     assert.deepEqual(state.reads, [0, 32, 0, 0]);
   });
+
+  test("CD-BUG-0056 account revalidation starts no inventory reads in the retiring document", async t => {
+    const { page, state } = await drift(t);
+    state.username = "qa-two";
+    state.revision = "B";
+    const reloaded = page.waitForEvent("domcontentloaded");
+    await page.evaluate(() => {
+      const request = window.fetch.bind(window);
+      // Count starts, including reads cancelled by reload before reaching the server.
+      sessionStorage.setItem("qa.retiringReads", "0");
+      window.fetch = (input, init) => {
+        const url = new URL(input instanceof Request ? input.url : input, location.href);
+        if (url.pathname === "/api/v1/drift/inventory")
+          sessionStorage.setItem("qa.retiringReads", String(Number(sessionStorage.getItem("qa.retiringReads")) + 1));
+        return request(input, init);
+      };
+      window.dispatchEvent(new Event("clusterdesk-session-expired"));
+    });
+    await reloaded;
+    await page.getByText("revision-B", { exact: true }).waitFor();
+    assert.equal(await page.evaluate(() => sessionStorage.getItem("qa.retiringReads")), "0");
+    assert.deepEqual(state.reads, [0, 0]);
+  });
 }

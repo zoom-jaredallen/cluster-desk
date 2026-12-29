@@ -307,15 +307,20 @@ type NavItem = { page: Page; icon: typeof Boxes };
 function App() {
   const [revision, setRev] = useState(0);
   const login = useConsoleSession(revision);
-  const previous = useRef("");
+  const [activeSession, setActiveSession] = useState("");
+  const switching = login.enabled && !!activeSession && activeSession !== login.sessionKey;
   useEffect(() => {
-    if (login.enabled && previous.current && previous.current !== login.sessionKey) {
+    if (switching) {
       clearTab();
       location.reload();
       return;
     }
-    if (login.session.data) previous.current = login.enabled ? login.sessionKey : "";
-  }, [login.enabled, login.sessionKey, login.session.data]);
+    if (login.session.data) setActiveSession(login.enabled ? login.sessionKey : "");
+  }, [switching, login.enabled, login.sessionKey, login.session.data]);
+
+  // Child effects run before the reload effect. Keep the new account's
+  // readers out of this document until its predecessor has been cleared.
+  if (switching) return null;
 
   // A changed grant invalidates every mounted view, including ABI 2 packages
   // whose own reads know only a URL. Keep session polling outside this boundary.
