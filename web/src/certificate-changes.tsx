@@ -1,3 +1,4 @@
+import { reviewExpired, useReviewExpired } from "./use-review-expiry";
 import { ExchangeUnavailable, requestJSON } from "./json-request";
 import { useData } from "./use-data";
 import { DNSAdvice } from "./certificate-health";
@@ -511,6 +512,7 @@ export function CertificateChange({
   const [csr, setCSR] = useState("");
   const [typed, setTyped] = useState("");
   const [review, setReview] = useState<Review>();
+  const expired = useReviewExpired(review?.result.expires);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
@@ -556,7 +558,7 @@ export function CertificateChange({
       artifact
         ? confirm?.state !== "git"
         : review
-          ? confirm?.state !== "review" || typed !== review.intent.name
+          ? confirm?.state !== "review" || reviewExpired(confirm.expires) || typed !== review.intent.name
           : !canReview
     )
       return;
@@ -694,6 +696,7 @@ export function CertificateChange({
             />
           ) : (
             <>
+              {expired && !busy && <p role="alert">This review expired. Go back and review the change again.</p>}
               {review.result.expires && (
                 <p className="certificate-muted">
                   Review expires at{" "}
@@ -849,7 +852,7 @@ export function CertificateChange({
           form={id}
           className={action === "delete" && review ? "danger" : "primary"}
           disabled={
-            busy || (review ? typed !== review.intent.name : !canReview)
+            busy || (review ? expired || typed !== review.intent.name : !canReview)
           }
         >
           {busy

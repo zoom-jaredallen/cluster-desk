@@ -1,4 +1,5 @@
-import { requestJSON } from "./json-request";
+import { reviewExpired, useReviewExpired } from "./use-review-expiry";
+import { ExchangeUnavailable, requestJSON } from "./json-request";
 import { applicationName } from "./brand";
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
@@ -167,6 +168,20 @@ function IssuerDirectory({ namespace, revision, writable, create, accepted, noti
   const canCreate = writable && data &&
     (data.options.cluster && data.clusterState === "available" ||
       data.options.namespaced && (data.issuerState === "available" || !namespace && data.issuerState === "denied"));
+  // This directory is keyed by namespace. Keep only the wizard options
+  // through a temporary read failure, never the directory rows or authority.
+  const [createOptions, setCreateOptions] = useState<PKIIssuerOptions>();
+  useEffect(() => {
+    if (!create || !writable || result.status === 401 || result.status === 403) {
+      setCreateOptions(undefined);
+    } else if (data) {
+      setCreateOptions(canCreate ? {
+        ...data.options,
+        cluster: data.options.cluster && data.clusterState === "available",
+        namespaced: data.options.namespaced && (data.issuerState === "available" || !namespace && data.issuerState === "denied"),
+      } : undefined);
+    }
+  }, [canCreate, create, data, namespace, result.status, writable]);
   const table = useRows<PKIIssuerSummary>({
     queryPrefix: "issuers", sharePage: true,
     name: "Issuers",
@@ -195,17 +210,15 @@ function IssuerDirectory({ namespace, revision, writable, create, accepted, noti
     ],
     extra: (v) => [v.namespace, v.kind,v.protection?"Protected":""],
   });
-  if (create && data && canCreate) {
+  if (create && writable && createOptions) {
     return (
       <IssuerWizard
         key="create"
         action="create"
         namespace={namespace}
-        options={{
-          ...data.options,
-          cluster: data.options.cluster && data.clusterState === "available",
-          namespaced: data.options.namespaced && (data.issuerState === "available" || !namespace && data.issuerState === "denied"),
-        }}
+        options={createOptions}
+        blocked={!canCreate}
+        directoryError={result.error}
         accepted={accepted}
       />
     );
@@ -391,12 +404,13 @@ function IssuerDetails({ namespace, revision, writable, name, ns, action, notice
   );
 }
 
-function IssuerWizard({ action, initial, namespace, options, blocked = false, accepted }: {
+function IssuerWizard({ action, initial, namespace, options, blocked = false, directoryError, accepted }: {
   action: Action;
   initial?: PKIIssuerDetail;
   namespace: string;
   options: PKIIssuerOptions;
   blocked?: boolean;
+  directoryError?: string;
   accepted: (r: PKIIssuerChangeResult) => void;
 }) {
   const creating = action === "create" || action === "clone";
@@ -413,8 +427,10 @@ function IssuerWizard({ action, initial, namespace, options, blocked = false, ac
   const [error, setError] = useState("");
   const [credential, setCredential] = useState(false);
   const [credentialNotice, setCredentialNotice] = useState("");
-  const [review, setReview] = useState<PKIIssuerChangeResult>();
+  const [review, setReview] = useState<PKIIssuerChangeResult & { intent: PKIIssuerChange }>();
+  const expired = useReviewExpired(review?.expires);
   const { busy, submit } = useIssuerPost();
+  const submitting = busy && step === 2;
   const input = useRef<HTMLInputElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const scope = kind === "Issuer" ? ns : "";
@@ -428,6 +444,14 @@ function IssuerWizard({ action, initial, namespace, options, blocked = false, ac
     else heading.current?.focus();
   }, [step, review?.state]);
 
+  useEffect(() => {
+    if (blocked && review && !busy) {
+      setReview(undefined);
+      setTyped("");
+      setStep(1);
+    }
+  }, [blocked, busy, review]);
+
   async function send(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!editable || busy) return;
@@ -435,8 +459,10 @@ function IssuerWizard({ action, initial, namespace, options, blocked = false, ac
       setStep(1);
       return;
     }
-    if (step === 2 && (review?.state !== "review" || typed !== name || !review.token || !review.expires)) return;
-    const intent: PKIIssuerChange = {
+    if (step === 2 && (review?.state !== "review" || typed !== name || !review.token || reviewExpired(review.expires))) return;
+    const intent: PKIIssuerChange = review?.token && review.expires ? {
+      ...review.intent, confirm: { name: typed, token: review.token, expires: review.expires },
+    } : {
       action, name,
       ...(action !== "retire" && { config: {
         ...config,
@@ -453,7 +479,6 @@ function IssuerWizard({ action, initial, namespace, options, blocked = false, ac
         sourceNamespace: original.namespace,
         sourceIdentity: initial.identity,
       }),
-      ...(review?.state === "review" && review.token && review.expires && { confirm: { name: typed, token: review.token, expires: review.expires } }),
     };
     setError("");
     try {
@@ -462,7 +487,7 @@ function IssuerWizard({ action, initial, namespace, options, blocked = false, ac
       if (result.state === "accepted") {
         accepted(result);
       } else {
-        setReview(result);
+        setReview({ ...result, intent });
         setStep(2);
       }
     } catch (cause) {
@@ -471,13 +496,15 @@ function IssuerWizard({ action, initial, namespace, options, blocked = false, ac
         setTyped("");
         setStep(1);
       }
-      setError(cause instanceof Error ? cause.message : "The issuer operation could not be completed.");
+      setError(review && cause instanceof ExchangeUnavailable
+        ? "The issuer change may have completed. Check the issuer directory before retrying."
+        : cause instanceof Error ? cause.message : "The issuer operation could not be completed.");
     }
   }
 
   return (
     <div className="pki-issuer-view">
-      <a className="pki-issuer-back" href={back}><ArrowLeft size={15} aria-hidden /> {original ? "Back to issuer" : "Back to issuers"}</a>
+      {!submitting && <a className="pki-issuer-back" href={back}><ArrowLeft size={15} aria-hidden /> {original ? "Back to issuer" : "Back to issuers"}</a>}
       <div className="pki-issuer-title">
         <div>
           <h2>{actionTitles[action]}</h2>
@@ -519,7 +546,7 @@ function IssuerWizard({ action, initial, namespace, options, blocked = false, ac
             </>
           )}
           {step === 1 && action !== "retire" && (
-            <>
+            <fieldset className="certificate-fieldset" disabled={busy || blocked}>
               <IssuerProviderFields config={config} setConfig={setConfig} lockedSolvers={action === "edit" ? initial?.config.solvers?.length || 0 : 0}
                 editing={action === "edit"} />
               {options.credentials && !!scope && (
@@ -533,7 +560,7 @@ function IssuerWizard({ action, initial, namespace, options, blocked = false, ac
                 </div>
               )}
               {credentialNotice && <p role="status">{credentialNotice}</p>}
-            </>
+            </fieldset>
           )}
           {step === 2 && review && (
             <>
@@ -564,15 +591,17 @@ function IssuerWizard({ action, initial, namespace, options, blocked = false, ac
               ) : (
                 <label className="field">
                   Confirm issuer name
-                  <input ref={input} autoComplete="off" spellCheck={false} value={typed} onChange={(e) => setTyped(e.target.value)} />
+                  <input ref={input} autoComplete="off" spellCheck={false} disabled={busy || expired} value={typed} onChange={(e) => setTyped(e.target.value)} />
                 </label>
               )}
             </>
           )}
-          {blocked && <p role="alert">Issuer administration access could not be confirmed. Refresh to check again.</p>}
+          {blocked && <p role="alert">{directoryError || "Issuer administration access could not be confirmed."} Refresh to check again.</p>}
+          {review?.state === "review" && expired && !busy && <p role="alert">This review expired. Go back and review the issuer again.</p>}
+          {submitting && <p role="status">Submitting the issuer change. Wait for the result before leaving.</p>}
           {error && <p role="alert" className="pki-issuer-error">{error}</p>}
           <div className="pki-issuer-actions pki-issuer-footer">
-            <a className="button-link" href={back}>Cancel</a>
+            {!submitting && <a className="button-link" href={back}>Cancel</a>}
             {step > 0 && (action !== "retire" || step === 2) && <button type="button" disabled={busy} onClick={() => {
               setStep(step - 1);
               setTyped("");
@@ -580,7 +609,7 @@ function IssuerWizard({ action, initial, namespace, options, blocked = false, ac
               setError("");
             }}>Back</button>}
             {review?.state !== "handoff" && <button type="submit" className={action === "retire" && step === 2 ? "danger" : "primary"}
-              disabled={busy || !editable || step === 2 && typed !== name}>
+              disabled={busy || !editable || step === 2 && (expired || typed !== name)}>
               {busy ? "Checking…" : step === 0 ? "Continue" : step === 1 ? "Review issuer" : issuerActions[action]}
             </button>}
           </div>
