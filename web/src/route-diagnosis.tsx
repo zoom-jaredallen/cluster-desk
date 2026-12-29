@@ -88,13 +88,16 @@ export function RouteDiagnosis({
   name,
   uid,
   focus,
+  inventoryRevision,
 }: {
   namespace: string;
   name: string;
   uid: string;
   focus?: TimelineReference;
+  inventoryRevision: number;
 }) {
-  const [revision, refresh] = useState(0);
+  const [localRevision, refresh] = useState(0);
+  const revision = localRevision + inventoryRevision;
   const [selected, choose] = useState("");
   const root = "/api/v1/namespaces/" + encodeURIComponent(namespace) + "/operations/";
   const result = useData<Diagnosis>(

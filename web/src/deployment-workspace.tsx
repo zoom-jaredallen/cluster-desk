@@ -26,13 +26,14 @@ export type DeploymentSection = keyof typeof icons;
 type Props = {
   actions?: ReactNode;
   initial: DeploymentSection;
+  inventoryRevision: number;
   item: ModuleItem & { uid: string };
   writable: boolean;
   canPropose: boolean;
   close: () => void;
 };
 
-export default function DeploymentWorkspace({ item, actions, initial, writable, canPropose, close }: Props) {
+export default function DeploymentWorkspace({ item, actions, initial, inventoryRevision, writable, canPropose, close }: Props) {
   const { name, namespace, uid } = item;
   const [historyWindow, setHistoryWindow] = useState("1h");
   const [observedHealth, onHealth]=useState("Unverified");
@@ -194,8 +195,8 @@ export default function DeploymentWorkspace({ item, actions, initial, writable, 
         </div>}
       {section === "Health" && actions}
       {section === "Network" && <>
-        <RouteDiagnosis {...{namespace,name,uid,focus}}/>
-        <div id="publishing" tabIndex={-1}><WorkloadPublishing namespace={namespace} name={name} uid={uid} writable={writable} /></div>
+        <RouteDiagnosis {...{namespace,name,uid,focus,inventoryRevision}}/>
+        <div id="publishing" tabIndex={-1}><WorkloadPublishing {...{namespace,name,uid,writable,inventoryRevision}} /></div>
       </>}
       {section === "Pods" && <div className="deployment-columns">{health}{source}</div>}
       {section === "Delivery" && <>

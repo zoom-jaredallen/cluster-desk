@@ -9,7 +9,7 @@ import "./load-balancers.css";
 import "./ingresses.css";
 import "./workload-publishing.css";
 
-type Props = { namespace: string; name: string; uid: string; writable: boolean };
+type Props = { namespace: string; name: string; uid: string; writable: boolean; inventoryRevision: number };
 type Editor =
   | { kind: "service"; initial?: LBService; remove?: boolean }
   | { kind: "route"; initial?: IngressSummary; service: LBService; port: number };
@@ -25,14 +25,14 @@ export function WorkloadPublishing(props: Props) {
   return <PublishingView key={props.namespace + "/" + props.uid} {...props} />;
 }
 
-function PublishingView({ namespace, name, uid, writable }: Props) {
+function PublishingView({ namespace, name, uid, writable, inventoryRevision }: Props) {
   const [revision, refresh] = useState(0);
   const [editor, open] = useState<Editor>();
   const [choice, select] = useState<Exposure>("ClusterIP");
   const [message, announce] = useState("");
   const root = "/api/v1/namespaces/" + encodeURIComponent(namespace);
   const result = useData<Publishing>(root + "/workload-publishing/" + encodeURIComponent(name)
-    + "?" + new URLSearchParams({ uid }), revision);
+    + "?" + new URLSearchParams({ uid }), revision + inventoryRevision);
   const data = result.data;
   const reload = () => refresh(n => n + 1);
   const close = () => open(undefined);

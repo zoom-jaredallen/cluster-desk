@@ -121,7 +121,7 @@ export function ResourceWorkspace({
     e.item.kind === "Deployment" && e.item.uid ? { ...e.item, uid: e.item.uid } : undefined;
   if (deployment && section) return (
     <Suspense fallback={<p role="status">Opening Deployment…</p>}>
-      <DeploymentWorkspace key={deployment.uid} item={deployment} initial={section} writable={admin && writable}
+      <DeploymentWorkspace key={deployment.uid} item={deployment} initial={section} inventoryRevision={revision} writable={admin && writable}
         actions={admin && writable && <section className="resource-section panel deployment-panel">
           <WorkloadActions local={local} item={deployment} done={workloadDone} />
         </section>}

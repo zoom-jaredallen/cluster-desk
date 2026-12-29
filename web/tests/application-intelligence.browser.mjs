@@ -395,6 +395,30 @@ export function intelligenceTests({ fixture, base }) {
     await button(p, "Test internal").waitFor();
     assert.deepEqual(posts, []);
   });
+  test("CD-BUG-0039 header Refresh rereads Network and retires checks without replaying them", async (t) => {
+    const { p, posts } = await open(t);
+    await tab(p, "Network").click();
+    await p.getByText("10.43.2.10", { exact: true }).waitFor();
+    await p.getByLabel("Request path").selectOption("api");
+    await button(p, "Test internal").click();
+    await p.getByText(/Passed.*15 ms/).waitFor();
+    await p.route("**/lab/operations/route-diagnosis?*", r => r.fulfill({ json: {
+      root: target, observedAt, state: "complete", warnings: [],
+      paths: [paths[1], { ...paths[0], reason: "No endpoints remain" }],
+    } }));
+    await p.route("**/workload-publishing/fieldnotes?uid=app", r => r.fulfill({ json: {
+      target, services: [], ports: [], ingresses: [], warnings: ["No matching Services"],
+    } }));
+    const inventory = p.waitForResponse("**/modules/workloads*");
+    await button(p.locator(".topbar"), "Refresh").click();
+    await inventory;
+    await p.getByText("No endpoints remain").waitFor({ timeout: 4000 });
+    await p.getByText("No matches in the available results.").waitFor();
+    assert.equal(await p.getByText(/Passed.*15 ms/).count(), 0);
+    assert.equal(await p.getByLabel("Request path").inputValue(), "api");
+    assert.equal(posts.length, 1);
+    await capture(p, "refreshed-network");
+  });
   test("M5-F12 inspect siblings and separate the two check locations", async (t) => {
     const s = await open(t),
       p = s.p;
