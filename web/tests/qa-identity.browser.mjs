@@ -374,4 +374,14 @@ export function identityTests({ storageFixture, base }) {
     assert.ok(await refresh.isEnabled());
     assert.deepEqual(writes, ["upgrade"]);
   });
+
+  test("CD-BUG-0023 unavailable maintenance displays the installer reason", async (t) => {
+    const reason = "Another administrator is changing cert-manager.";
+    const dialog = await maintenance(t, reason);
+    const alert = dialog.getByRole("alert");
+    await alert.waitFor();
+    assert.ok((await alert.innerText()).includes(reason));
+    assert.equal(await button(dialog, "Upgrade cert-manager").count(), 0);
+    assert.equal(await dialog.getByRole("checkbox").count(), 0);
+  });
 }

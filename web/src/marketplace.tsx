@@ -365,8 +365,9 @@ export function Lifecycle({
       {result.error && <p role="alert">{result.error}</p>}
       {plan && !result.busy && stale && (
         <p role="alert">
-          This review no longer matches your request. Refresh the lifecycle
-          report and check the release owner and dependencies.
+          {plan.installation?.state === "unavailable" && plan.installation.message
+            ? plan.installation.message
+            : "This review no longer matches your request. Refresh the lifecycle report and check the release owner and dependencies."}
         </p>
       )}
       {plan && !result.busy && !stale && (
