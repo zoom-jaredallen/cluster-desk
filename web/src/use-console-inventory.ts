@@ -41,10 +41,14 @@ export function useConsoleInventory(
       ? totalOrUnknown(boundStorage.map(row => row.requestedGiB))
       : boundStorage ? 0 : null,
   }), [nodes, boundStorage]);
+  const section = inv.sampledSection;
+  const compute = !section || section === "compute" || section === "nodes";
+  const storage = !section || section === "disks";
+  const keepHistory = needsInventory && inv.status !== 401 && inv.status !== 403;
   const history = useHistory(
-    needsInventory && inv.data && !inv.error ? JSON.stringify([readScope, namespace]) : "",
-    inv.sampled?.getTime() ?? NaN,
-    [totals.cpu, totals.memory, totals.requested],
+    keepHistory ? JSON.stringify([readScope, namespace]) : "",
+    inv.data && section !== "vms" ? inv.sampled?.getTime() ?? NaN : NaN,
+    [compute ? totals.cpu : null, compute ? totals.memory : null, storage ? totals.requested : null],
   );
   return {
     inv, snapshot, totals, history, refreshInventory,

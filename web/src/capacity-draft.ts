@@ -53,6 +53,8 @@ export function capacityDraft(fields: DraftFields, target?: CapacityTarget): Cap
   if (entries.size) result.selectors = Object.fromEntries(entries);
   if (fields.tolerations?.trim()) result.tolerations = parts(fields.tolerations).map(toleration);
   if (fields.claims?.trim()) result.claims = parts(fields.claims);
+  if (!target && (!result.requests?.cpu || !result.requests.memory))
+    throw new Error("Enter both a CPU request and a memory request.");
   return result;
 }
 

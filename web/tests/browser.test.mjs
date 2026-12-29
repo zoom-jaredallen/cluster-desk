@@ -16002,8 +16002,14 @@ import { storageRecoveryTests } from "./qa-storage.mjs";
 import { identityTests } from "./qa-identity.browser.mjs";
 
 storageRecoveryTests(deskBrowser, () => base);
-identityTests({ storageFixture, base: () => base });
+identityTests({ storageFixture, dnsFixture, base: () => base });
 import { configRegressionTests } from "./qa-config.browser.mjs";
 configRegressionTests({ fixture, access, base: () => base });
 import { inputTests } from "./qa-inputs.mjs";
 inputTests({ fixture, base: () => base });
+import { inboxTests } from "./qa-inbox.mjs";
+inboxTests(() => browser, () => base);
+import { monitoringTests } from "./qa-monitoring.mjs";
+monitoringTests(() => browser, () => base);
+import { capacityTests } from "./qa-capacity.mjs";
+capacityTests(() => browser, () => base);

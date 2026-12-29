@@ -1323,7 +1323,7 @@ function Console({ loginState, revision, setRev }: {
                       <ImageDeployment key={sessionKey + location.hash} namespace={namespace} allowed={allowed} admin={admin} writable={!!session.data?.writable} query={networkQuery} />
                     ) : page === "capacity" || page === "alerts" || page === "application-trace" ? (
                       <Intelligence
-                        key={sessionKey + (page === "alerts" ? namespace : location.hash)}
+                        key={sessionKey + (page === "alerts" ? namespace : route.navKey)}
                         page={page}
                         namespace={namespace}
                         query={networkQuery}

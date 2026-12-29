@@ -7,6 +7,8 @@ export type Result<T> = {
   error?: string;
   status?: number;
   sampled?: Date;
+  // The section actually read, after merge fallback and queued invalidations.
+  sampledSection?: string;
   // A partial update can retain older rows. Only certify a complete read.
   fullReadStarted?: number;
   busy: boolean;
@@ -124,6 +126,7 @@ export function useData<T>(
         current = data;
         setResult({
           url, scope, data, busy: false, sampled: new Date(),
+          sampledSection: partial ? filter : undefined,
           fullReadStarted: partial ? undefined : started,
         });
       } catch (e) {

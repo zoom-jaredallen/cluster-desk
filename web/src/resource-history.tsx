@@ -254,7 +254,7 @@ function Chart({
             Latest <strong>{format(latest.value, trace.unit)}</strong>{" "}
             <time dateTime={latest.timestamp} title={sampleTime.format(new Date(latest.timestamp))}>
               {sampleAge(latest.timestamp, report.generatedAt)}
-            </time>
+            </time> at the last read
           </p>
           <div className="history-plot">
             <canvas ref={chart} aria-hidden="true" />
@@ -332,7 +332,7 @@ function Capacity({ report, subject }: { report: HistoryReport; subject: string 
           Metrics Server ·{" "}
           <time dateTime={current.timestamp} title={sampleTime.format(new Date(current.timestamp))}>
             {sampleAge(current.timestamp, report.generatedAt)}
-          </time>
+          </time> at the last read
           {report.scope === "cluster" || report.scope === "namespace" ? " (oldest reading)" : ""}
         </p>
       )}

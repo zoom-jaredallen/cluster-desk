@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { AlertDelivery, DeliveryAlert, Incident, AlertRulePreview, SilenceResult } from "./api/generated";
 import { IncidentInbox } from "./incident-inbox";
 import { useData } from "./use-data";
-import { requestJSON } from "./json-request";
+import { ExchangeUnavailable, requestJSON } from "./json-request";
 import { diagnosticDetailLink } from "./diagnostics-navigation";
 import { traceLink } from "./operation-links";
 import { Drawer, Pair } from "./components";
@@ -12,7 +12,9 @@ const root = "/api/v1/operations/alerts/";
 const post = <T,>(path: string, body: unknown, signal: AbortSignal) =>
   requestJSON<T>(root + path, {
     method: "POST", body, signal, timeoutMs: 14000,
-    failure: (_, message) => Error(message || "Could not confirm the provider response."),
+    failure: (status, message) => status >= 500
+      ? new ExchangeUnavailable(message || "Could not confirm the provider response.")
+      : Error(message || "Request rejected."),
   });
 
 function useRequest() {
@@ -36,7 +38,7 @@ function useRequest() {
   return { run, busy, error };
 }
 
-function Silence({ alert, close, done }: { alert: DeliveryAlert; close: () => void; done: () => void }) {
+function Silence({ alert, close, done }: { alert: DeliveryAlert; close: () => void; done: (result: SilenceResult) => void }) {
   const [minutes, duration] = useState(5);
   const [reason, choose] = useState("maintenance");
   const [review, show] = useState<SilenceResult>();
@@ -47,8 +49,15 @@ function Silence({ alert, close, done }: { alert: DeliveryAlert; close: () => vo
       show(await post<SilenceResult>("silences/review", { fingerprint: alert.fingerprint, reason, minutes }, signal));
       return;
     }
-    const result = await post<SilenceResult>("silences/apply", { reviewId: review.reviewId, confirm }, signal);
-    if (result.state === "accepted") done();
+    let result: SilenceResult;
+    try {
+      result = await post<SilenceResult>("silences/apply", { reviewId: review.reviewId, confirm }, signal);
+    } catch (e) {
+      if (!(e instanceof ExchangeUnavailable)) throw e;
+      show({ ...review, state: "uncertain" });
+      return;
+    }
+    if (result.state === "accepted") done(result);
     else show(result);
   });
   return <Drawer title="Silence pod alert" onClose={close} footer={<>
@@ -114,6 +123,7 @@ export default function Alerts({ namespace, revision }: { namespace: string; rev
   const [tick, refresh] = useState(0);
   const [selected, select] = useState<DeliveryAlert>();
   const [message, notice] = useState("");
+  const [accepted, remember] = useState(new Map<string, number>());
   const response = useData<AlertDelivery>(root + "delivery", revision + tick, namespace, 9000);
   const data = response.error ? undefined : response.data;
   const rows = (data?.items ?? []).filter(a => !namespace || a.namespace === namespace);
@@ -139,11 +149,16 @@ export default function Alerts({ namespace, revision }: { namespace: string; rev
     {rows.map(a => <div className="alert-delivery-row" key={a.fingerprint}>
       <span>{a.rule} · {a.namespace}/{a.pod}</span>
       <span>{a.receiver || "Receiver unknown"}</span>
-      {a.silenced ? <span>Silenced</span> : a.canSilence && <button onClick={() => {notice("");select(a);}}>Silence</button>}
+      {a.silenced ? <span>Silenced</span> : (accepted.get(a.fingerprint) ?? 0) > Date.now() ? (
+        <span>Accepted · awaiting provider update</span>
+      ) : a.canSilence && <button onClick={() => {notice("");select(a);}}>Silence</button>}
     </div>)}
     {message && <p role="status">{message}</p>}
     {state !== "restricted" && state !== "checking" && <Rule namespace={namespace} />}
-    {selected && <Silence alert={selected} close={() => select(undefined)} done={() => {
+    {selected && <Silence alert={selected} close={() => select(undefined)} done={result => {
+      const pending = new Map([...accepted].filter(([, end]) => end > Date.now()));
+      pending.set(selected.fingerprint, Date.parse(result.endsAt));
+      remember(pending);
       select(undefined); notice("Alertmanager accepted the silence. Refresh to check propagation."); refresh(x => x+1);
     }} />}
   </section>;
