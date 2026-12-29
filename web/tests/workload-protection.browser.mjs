@@ -25,9 +25,11 @@ const point = {
 const button = (p, name) => p.getByRole("button", { name, exact: true });
 
 export function protectionTests({ fixture, base }) {
-  async function open(t, { writable = true, width = 1440, colorScheme = "light", archived = false } = {}) {
+  async function open(t, { writable = true, width = 1440, colorScheme = "light", archived = false, gate, running = false } = {}) {
     const { page } = await fixture(t);
     const state = { page, writable, policy: "none", partial: !writable, operations: [point], posts: [], reads: 0 };
+    if (running) state.operations = [{ ...point, state: "running", detail: "Backup in progress." }];
+    let checks = 0;
     await page.setViewportSize({ width, height: 900 });
     await page.emulateMedia({ colorScheme });
     await page.route("**/api/v1/session", (r) =>
@@ -85,7 +87,7 @@ export function protectionTests({ fixture, base }) {
           json: {
             workload,
             workloads: [],
-            state: state.partial ? "partial" : "protected",
+            state: state.partial ? "partial" : running ? "unprotected" : "protected",
             observedAt: now,
             consistency: "live filesystem copy",
             covered: [workload, { kind: "PersistentVolumeClaim", name: "fieldnotes-data", state: "included" }],
@@ -95,12 +97,16 @@ export function protectionTests({ fixture, base }) {
             restoreBlockers: [],
             writable: state.writable,
             policy: { state: state.policy, detail: "Repository retention stays with its owner." },
-            latestBackup: point,
+            latestBackup: running ? undefined : point,
             operations: state.operations,
           },
         });
       }
       if (req.method() === "GET") {
+        if (running && ++checks === 2) {
+          running = false;
+          state.operations = [point];
+        }
         return route.fulfill({ json: state.operations.find((op) => path.endsWith(op.id)) ?? verifyFixture });
       }
       const body = req.postDataJSON();
@@ -108,6 +114,7 @@ export function protectionTests({ fixture, base }) {
       assert.equal(req.headers()["x-clusterdesk-request"], "1");
       if (path.endsWith("/review")) {
         state.last = body;
+        if (gate) await gate;
         const confirm = body.destinationNamespace
           ? `${body.destinationNamespace}/${body.destinationName}`
           : "fieldnotes";
@@ -116,7 +123,7 @@ export function protectionTests({ fixture, base }) {
             operation: { id: body.requestId, action: body.action, state: "review", detail: "", createdAt: now },
             confirm,
             reviewId: "review-1",
-            expiresAt: now,
+            expiresAt: new Date(Date.now() + 300_000).toISOString(),
             changes: ["Inspect the reviewed destination and repository."],
             recovery: "Keep the source and all recovery points.",
           },
@@ -222,5 +229,84 @@ export function protectionTests({ fixture, base }) {
       posts.filter((v) => v.action).map((v) => v.action),
       ["schedule", "suspend"],
     );
+  });
+
+  test("CD-BUG-0065 a schedule confirms the submitted Secret reference and UTC frequency", async (t) => {
+    const gate = Promise.withResolvers();
+    const { page } = await open(t, { gate: gate.promise });
+    await button(page, "Schedule backups").click();
+    const dialog = page.getByRole("dialog");
+    const repo = dialog.getByLabel("Repository Secret");
+    const frequency = dialog.getByLabel("Backup frequency");
+    await repo.fill("desk-repo-daily");
+    await frequency.selectOption("0 2 * * *");
+    try {
+      await Promise.all([page.waitForRequest("**/protection/review"), button(dialog, "Review schedule").click()]);
+      assert.ok(await repo.isDisabled());
+      assert.ok(await frequency.isDisabled());
+    } finally {
+      gate.resolve();
+    }
+    await button(dialog, "Apply schedule").waitFor();
+    assert.match(await dialog.innerText(), /desk-repo-daily/);
+    assert.match(await dialog.innerText(), /Daily at 02:00 UTC/);
+  });
+
+  test("CD-BUG-0066 a completed backup refreshes protection coverage once", async (t) => {
+    const state = await open(t, { running: true });
+    const { page } = state;
+    await page.getByRole("status").filter({ hasText: "Backup in progress." }).waitFor();
+    await page.getByText("Unprotected", { exact: true }).waitFor();
+    await button(page, "Check progress").click();
+    await page.getByRole("status").filter({ hasText: point.detail }).waitFor();
+    await page.getByText("Backed up", { exact: true }).waitFor({ timeout: 3000 });
+    assert.doesNotMatch(await page.locator("dl").filter({ hasText: "Latest off-cluster backup" }).innerText(), /None recorded/);
+    assert.equal(state.reads, 2);
+  });
+
+  async function unknownBackup(t) {
+    const state = await open(t, { width: 390, colorScheme: "dark" });
+    const { page } = state;
+    await page.clock.install();
+    const calls = [];
+    await page.route("**/lab/protection/apply", (r) => {
+      calls.push(r.request().method());
+      assert.equal(r.request().postDataJSON().requestId, state.last.requestId);
+      return r.fulfill({ status: 200, body: "{" });
+    });
+    await page.route("**/lab/protection/operations/*", (r) => {
+      calls.push(r.request().method());
+      assert.ok(r.request().url().endsWith("/" + state.last.requestId));
+      return r.fulfill({ json: {
+        id: state.last.requestId, action: "backup", state: "review", createdAt: now, detail: "No submission recorded.",
+      } });
+    });
+    await button(page, "Back up now").click();
+    const form = page.getByRole("dialog");
+    await form.getByLabel("Repository Secret").fill("desk-repo-default");
+    await button(form, "Review backup").click();
+    const phrase = form.getByLabel("Type fieldnotes to confirm");
+    await phrase.fill("fieldnotes");
+    const apply = button(form, "Apply backup");
+    await apply.click();
+    await form.getByRole("alert").waitFor();
+    const check = button(form, "Check submitted request");
+    await check.waitFor();
+    return { page, form, phrase, check, apply, calls };
+  }
+
+  test("CD-BUG-0098 Enter after an unknown outcome checks the receipt without another write", async (t) => {
+    const { page, phrase, calls } = await unknownBackup(t);
+    await Promise.all([page.waitForResponse("**/lab/protection/**"), phrase.press("Enter")]);
+    assert.deepEqual(calls, ["POST", "GET"]);
+  });
+
+  test("CD-BUG-0099 inspecting a receipt cannot revive an expired backup review", async (t) => {
+    const { page, form, check, apply, calls } = await unknownBackup(t);
+    await page.clock.fastForward(310_000);
+    await check.click();
+    await form.getByRole("alert").filter({ hasText: "No submission recorded" }).waitFor();
+    assert.equal(await apply.isVisible() && await apply.isEnabled(), false);
+    assert.deepEqual(calls, ["POST", "GET"]);
   });
 }

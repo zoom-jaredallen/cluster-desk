@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Archive, CircleCheck, Clock3, RefreshCw, ShieldCheck } from "lucide-react";
 import type {
   WorkloadProtectionOperation,
@@ -117,6 +117,15 @@ function Protection({ namespace, name, uid, writable }: Props) {
   const working =
     tracking && (!operation.data || operation.data.state === "running" || operation.data.state === "submitting");
   useVisibleRefresh(working && !operation.error ? 5000 : 0, () => refresh((n) => n + 1));
+  // Operation polling can observe completion before the coverage and policy summary does.
+  const refreshed = useRef<string>(undefined);
+  useEffect(() => {
+    const op = operation.data;
+    if (!op || op.id !== tracking || (op.state !== "complete" && op.state !== "failed")) return;
+    if (refreshed.current === op.id || data?.operations.some((row) => row.id === op.id && row.state === op.state)) return;
+    refreshed.current = op.id;
+    reload((n) => n + 1);
+  }, [tracking, operation.data, data]);
   const available = writable && data?.writable && !report.busy;
   const actionsBlocked = !available || data?.state === "unknown" || !!data?.backupBlockers.length;
   const operations = data?.operations.map((op) => (operation.data?.id === op.id ? operation.data : op)) || [];
@@ -335,6 +344,12 @@ function Coverage({ rows }: { rows: WorkloadProtectionReference[] }) {
   );
 }
 
+const frequencies: Record<string, string> = {
+  "0 */6 * * *": "Every six hours",
+  "0 2 * * *": "Daily at 02:00 UTC",
+  "0 2 * * 0": "Sunday at 02:00 UTC",
+};
+
 function ProtectionDrawer({
   action,
   point,
@@ -355,14 +370,35 @@ function ProtectionDrawer({
   follow: (id: string) => void;
 }) {
   const [id] = useState(requestID);
-  const [review, setReview] = useState<WorkloadProtectionReview>();
+  const [review, setReview] = useState<WorkloadProtectionReview & { request: WorkloadProtectionRequest }>();
   const [confirm, type] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [submitted, setSubmitted] = useState(false);
+  const [expired, setExpired] = useState(false);
+  const deadline = Date.parse(review?.expiresAt ?? "");
+  useEffect(() => {
+    if (!review) return;
+    function checkExpiry() {
+      if (!(Date.now() < deadline)) setExpired(true);
+    }
+    checkExpiry();
+    const timer = window.setTimeout(checkExpiry, deadline - Date.now());
+    document.addEventListener("visibilitychange", checkExpiry);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", checkExpiry);
+    };
+  }, [review, deadline]);
   const verb = action === "restore" ? "private startup" : action;
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (busy) return;
+    if (submitted) return checkOutcome();
+    if (review && (expired || !(Date.now() < deadline))) {
+      setExpired(true);
+      return;
+    }
     const data = new FormData(event.currentTarget);
     const value = (key: string) => String(data.get(key) ?? "").trim() || undefined;
     setError("");
@@ -391,9 +427,10 @@ function ProtectionDrawer({
           destinationName: point?.action === "verify" ? point.destinationName : value("destination"),
           storageClass: value("storage"),
         };
-        setReview(
-          await requestJSON<WorkloadProtectionReview>(`${root}/review`, { method: "POST", body, failure }),
-        );
+        const result = await requestJSON<WorkloadProtectionReview>(`${root}/review`, { method: "POST", body, failure });
+        if (result.operation.id !== id || result.operation.action !== action)
+          throw new Error("The review did not match this request. Close and review again.");
+        setReview({ ...result, request: body });
       }
     } catch (error) {
       setError(error instanceof Error ? error.message : "Request failed.");
@@ -409,8 +446,16 @@ function ProtectionDrawer({
         method: "GET",
         failure,
       });
+      if (result.id !== id || result.action !== action)
+        throw new Error("The receipt did not match this request. Check the submitted request again.");
       if (result.state === "submitting" || result.state === "review") {
+        if (expired || !(Date.now() < deadline)) {
+          setExpired(true);
+          setError(result.detail);
+          return;
+        }
         setSubmitted(false);
+        type("");
         setError(result.detail || "The reviewed request can be submitted again before it expires.");
       } else {
         follow(id);
@@ -429,16 +474,22 @@ function ProtectionDrawer({
         {review ? (
           <>
             <h3>Review changes</h3>
+            {review.request.repository && <p>Repository Secret · {review.request.repository}</p>}
+            {review.request.schedule && <p>Backup frequency · {frequencies[review.request.schedule]}</p>}
             <ul>
               {review.changes.map((change) => (
                 <li key={change}>{change}</li>
               ))}
             </ul>
             <p>{review.recovery}</p>
-            <p>Review expires at {timestamp(review.expiresAt)}.</p>
+            {expired ? (
+              <p role="alert">Review expired. Inspect the original request before closing and starting a fresh review.</p>
+            ) : (
+              <p>Review expires at {timestamp(review.expiresAt)}.</p>
+            )}
             <label>
               Type {review.confirm} to confirm
-              <input value={confirm} onChange={(event) => type(event.target.value)} required autoComplete="off" />
+              <input value={confirm} readOnly={submitted || busy || expired} onChange={(event) => type(event.target.value)} required autoComplete="off" />
             </label>
           </>
         ) : (
@@ -447,6 +498,7 @@ function ProtectionDrawer({
               <label>
                 Repository Secret
                 <input
+                  disabled={busy}
                   name="repository"
                   placeholder="desk-repo-default"
                   pattern="desk-repo-[a-z0-9-]+"
@@ -458,10 +510,10 @@ function ProtectionDrawer({
             {action === "schedule" && (
               <label>
                 Backup frequency
-                <select name="schedule">
-                  <option value="0 */6 * * *">Every six hours</option>
-                  <option value="0 2 * * *">Daily at 02:00 UTC</option>
-                  <option value="0 2 * * 0">Sunday at 02:00 UTC</option>
+                <select name="schedule" disabled={busy}>
+                  {Object.entries(frequencies).map(([value, label]) => (
+                    <option key={value} value={value}>{label}</option>
+                  ))}
                 </select>
               </label>
             )}
@@ -469,16 +521,16 @@ function ProtectionDrawer({
               <>
                 <label>
                   Rehearsal namespace
-                  <input name="namespace" placeholder="garden-drill" maxLength={63} required />
+                  <input disabled={busy} name="namespace" placeholder="garden-drill" maxLength={63} required />
                 </label>
                 <label>
                   Rehearsal name
-                  <input name="destination" placeholder="notes-reader-v2" maxLength={43} required />
+                  <input disabled={busy} name="destination" placeholder="notes-reader-v2" maxLength={43} required />
                 </label>
                 {needsStorage && (
                   <label>
                     Fresh claim storage class
-                    <input name="storage" placeholder="local-path" required />
+                    <input disabled={busy} name="storage" placeholder="local-path" required />
                   </label>
                 )}
               </>
@@ -496,11 +548,11 @@ function ProtectionDrawer({
             Cancel
           </button>
           {submitted ? (
-            <button type="button" className="primary" disabled={busy} onClick={() => void checkOutcome()}>
+            <button type="submit" className="primary" disabled={busy}>
               Check submitted request
             </button>
           ) : (
-            <button className="primary" disabled={busy || (!!review && confirm !== review.confirm)}>
+            <button className="primary" disabled={busy || expired || (!!review && confirm !== review.confirm)}>
               {review ? "Apply " : "Review "}
               {verb}
             </button>
