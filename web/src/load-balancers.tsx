@@ -86,7 +86,12 @@ function Directory({
   const [items, set] = useState<LBService[]>([]),
     [warnings, warn] = useState<string[]>([]),
     [busy, loading] = useState(true);
-  const [all, show] = useState(query().get("view") === "all");
+  const [all, show] = useState(() => query().get("view") === "all");
+  useEffect(() => {
+    const syncScope = () => show(query().get("view") === "all");
+    window.addEventListener("hashchange", syncScope);
+    return () => window.removeEventListener("hashchange", syncScope);
+  }, []);
   useEffect(() => {
     const a = new AbortController();
     let timer: number;

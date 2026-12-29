@@ -80,11 +80,13 @@ export function ServiceEditor({
     [error, fail] = useState(""),
     [busy, wait] = useState(false);
   const root = "/api/v1/namespaces/" + encodeURIComponent(ns);
+  const [targetRevision, refreshTargets] = useState(0);
   const targets = useData<LBTargets>(
     !initial && !web && !publishing && ns && validNamespace(ns)
       ? root + "/load-balancer-targets"
       : "",
-    0,
+    targetRevision,
+    String(targetRevision),
   );
   const target = publishing?.target ?? web?.workload ?? targets.data?.items.find(
     (t) => t.kind + "/" + t.name === key,
@@ -139,7 +141,15 @@ export function ServiceEditor({
         {
           method: remove ? "DELETE" : initial ? "PATCH" : "POST",
           body,
-          failure: (_, message) => Error(message || "Service request failed"),
+          failure: (status, message) => {
+            if (status === 409 && !initial && !web && !publishing) {
+              select("");
+              refreshTargets((revision) => revision + 1);
+              setReview(undefined);
+              confirm("");
+            }
+            return Error(message || "Service request failed");
+          },
         },
       );
       if (review) done(ns, remove ? "" : name, review.body.type);
@@ -197,7 +207,7 @@ export function ServiceEditor({
         </>
       }
     >
-      <div className="lb-form">
+      <fieldset className="lb-form lb-editor" disabled={busy}>
         {policyNotice}
         {error && (
           <p role="alert" className="error">
@@ -282,6 +292,7 @@ export function ServiceEditor({
                     Backend target
                     <select
                       value={key}
+                      disabled={targets.busy}
                       onChange={(e) => select(e.target.value)}
                     >
                       <option value="">Choose a backend</option>
@@ -454,7 +465,7 @@ export function ServiceEditor({
             </details>
           </>
         )}
-      </div>
+      </fieldset>
     </Drawer>
   );
 }

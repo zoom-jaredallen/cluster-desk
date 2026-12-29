@@ -226,6 +226,7 @@ export function IngressEditor({
             {review.result.ingress.rules.map((rule, i) => (
               <Pair key={i} name={rule.host || "Any host"}>
                 {rule.path && rule.path + " · "}
+                {rule.pathType && rule.pathType + " · "}
                 {rule.service && "Service " + rule.service}
                 {rule.portName || rule.port
                   ? " · " + (rule.portName || rule.port)

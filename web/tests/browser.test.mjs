@@ -16024,3 +16024,6 @@ driftRecoveryTests(deskBrowser, () => base);
 
 import { registerStackRegressions } from "./stack-regressions.browser.mjs";
 registerStackRegressions({ fixture, base: () => base, browser: () => browser });
+
+import { registerRoutingRegressions } from "./routing-regressions.browser.mjs";
+registerRoutingRegressions({base:()=>base,browser:()=>browser});
