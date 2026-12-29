@@ -71,6 +71,9 @@ export function DeploymentSettings({
   );
   const [extra, setExtra] = useState(d.ports.slice(1).join(", "));
   const first = d.ports[0];
+  function extraPorts(value: string) {
+    return value.trim() ? value.split(",").map(Number) : [];
+  }
   function probe(key: "readiness" | "liveness") {
     const p = d[key];
     const edit = (change: Partial<ImageHTTPProbe>) =>
@@ -112,8 +115,11 @@ export function DeploymentSettings({
                 value={p.port}
                 onChange={(e) => edit({ port: +e.target.value })}
               >
-                {d.ports.map((port) => (
-                  <option key={port}>{port}</option>
+                {!d.ports.includes(p.port) && (
+                  <option disabled value={p.port}>Choose a listed port</option>
+                )}
+                {d.ports.map((port, i) => (
+                  <option key={i}>{port}</option>
                 ))}
               </select>
             </label>
@@ -471,9 +477,13 @@ export function DeploymentSettings({
               onChange={(e) => {
                 const n = +e.target.value;
                 patch({
-                  ports: n ? [n, ...d.ports.slice(1)] : [],
+                  ports: n ? [n, ...extraPorts(extra)] : [],
+                  readiness: d.readiness && d.readiness.port === (first || 0)
+                    ? { ...d.readiness, port: n } : d.readiness,
+                  liveness: d.liveness && d.liveness.port === (first || 0)
+                    ? { ...d.liveness, port: n } : d.liveness,
                   targetPort:
-                    d.targetPort === first && d.servicePort !== undefined
+                    d.targetPort === (first || 0) && d.servicePort !== undefined
                       ? n
                       : d.targetPort,
                 });
@@ -490,7 +500,7 @@ export function DeploymentSettings({
                 const s = e.target.value;
                 setExtra(s);
                 patch({
-                  ports: [first, ...(s.trim() ? s.split(",").map(Number) : [])],
+                  ports: [first, ...extraPorts(s)],
                 });
               }}
             />
@@ -513,6 +523,9 @@ export function DeploymentSettings({
                   value={d.targetPort}
                   onChange={(e) => patch({ targetPort: +e.target.value })}
                 >
+                  {!d.ports.includes(d.targetPort!) && (
+                    <option disabled value={d.targetPort}>Choose a listed port</option>
+                  )}
                   {d.ports.map((p, i) => (
                     <option key={i}>{p}</option>
                   ))}

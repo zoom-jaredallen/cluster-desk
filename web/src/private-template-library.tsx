@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type {
   PrivateTemplateV1 as Version,
   PrivateTemplateList,
@@ -36,6 +36,8 @@ export function Templates({
   const [id, setId] = useState("");
   const [description, describe] = useState("");
   const [grant, share] = useState("");
+  const selection = useRef<AbortController | null>(null);
+  useEffect(() => () => selection.current?.abort(), []);
   const [busy, setBusy] = useState(false);
   const [error, fail] = useState("");
   const [message, say] = useState("");
@@ -55,7 +57,7 @@ export function Templates({
   const changed =
     v &&
     selected &&
-    Object.keys(selected.defaults).filter(
+    [...new Set([...Object.keys(selected.defaults), ...Object.keys(v.defaults)])].filter(
       (k) =>
         JSON.stringify(Reflect.get(selected.defaults, k)) !==
         JSON.stringify(Reflect.get(v.defaults, k)),
@@ -71,6 +73,15 @@ export function Templates({
     } finally {
       setBusy(false);
     }
+  }
+  function choose(read: (signal: AbortSignal) => Promise<TemplateDefaults>, source?: Version) {
+    selection.current?.abort();
+    const controller = new AbortController();
+    selection.current = controller;
+    void guarded(async () => {
+      const settings = await read(controller.signal);
+      if (!controller.signal.aborted) use(settings, source);
+    });
   }
   function change(action: string) {
     const apply = action === "apply";
@@ -160,15 +171,16 @@ export function Templates({
           Import template file
           <input
             type="file"
+            disabled={busy || !!review}
             accept=".json"
             onChange={(e) => {
               const f = e.target.files?.[0];
               e.target.value = "";
               if (f)
-                void guarded(async () => {
+                choose(async () => {
                   if (f.size > 16384)
                     throw Error("Choose a file below 16 KiB.");
-                  use(readDefaults(await f.text()));
+                  return readDefaults(await f.text());
                 });
             }}
           />
@@ -233,6 +245,7 @@ export function Templates({
             <label>
               Revision
               <select
+                disabled={busy}
                 value={version}
                 onChange={(e) => setVersion(+e.target.value)}
               >
@@ -264,17 +277,16 @@ export function Templates({
                     className="primary"
                     disabled={busy}
                     onClick={() =>
-                      guarded(async () =>
-                        use(
-                          (
-                            await requestJSON<Version>(detailURL, {
-                              method: "GET",
-                              failure: (_, m) => Error(m),
-                            })
-                          ).defaults,
-                          v,
-                        ),
-                      )
+                      choose(async (signal) => {
+                        const current = await requestJSON<Version>(detailURL, {
+                          method: "GET",
+                          signal,
+                          failure: (_, m) => Error(m),
+                        });
+                        if (current.id !== v.id || current.revision !== v.revision || current.digest !== v.digest)
+                          throw Error("Template changed. Reopen the revision to review it.");
+                        return current.defaults;
+                      }, v)
                     }
                   >
                     Use template

@@ -38,7 +38,7 @@ import {
 import { ImageRegistry, ImageEvidence } from "./image-registry";
 import { DeploymentSettings } from "./deployment-settings";
 import { Templates } from "./private-template-library";
-import { restoreDefaults, safeDefaults } from "./private-templates";
+import { restoreDefaults, safeDefaults, validTemplatePorts } from "./private-templates";
 import "./image-deployment.css";
 
 const modes = [
@@ -134,6 +134,7 @@ export default function ImageDeployment({
         !evidence.platforms.includes(draft.architecture)));
   const template =
     isPin(draft.image) &&
+    validTemplatePorts(draft) &&
     !draft.readiness?.path.match(/[?#]/) &&
     !draft.liveness?.path.match(/[?#]/)
       ? safeDefaults(draft, storageClass, !!hostname, {

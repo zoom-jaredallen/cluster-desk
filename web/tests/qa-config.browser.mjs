@@ -1,3 +1,4 @@
+import { deploymentRegressionTests } from "./qa-deployment.browser.mjs";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
@@ -5,6 +6,7 @@ const button = (page, name) => page.getByRole("button", { name, exact: true });
 const field = (page, name) => page.getByLabel(name, { exact: true });
 
 export function configRegressionTests({ fixture, access, base }) {
+  deploymentRegressionTests({ fixture, access, base });
   async function open(t, kind, width, colorScheme) {
     const { page } = await fixture(t, { touch: width === 320 });
     await page.setViewportSize({ width, height: width === 320 ? 720 : 900 });

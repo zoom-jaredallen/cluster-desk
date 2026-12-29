@@ -86,6 +86,12 @@ const bounded = (v: unknown) =>
   v.length <= 256 &&
   !/[\x00-\x1f]/.test(v);
 const port = (v: number) => Number.isInteger(v) && v >= 1 && v <= 65535;
+export function validTemplatePorts(d: Defaults | Draft) {
+  return Array.isArray(d.ports) && d.ports.length <= 32 && d.ports.every(port) &&
+    ((d.servicePort === undefined && d.targetPort === undefined) ||
+      (port(d.servicePort!) && d.ports.includes(d.targetPort!))) &&
+    [d.readiness, d.liveness].every((p) => !p || d.ports.includes(p.port));
+}
 export function readDefaults(text: string): Defaults {
   const bad = Error(
     "Choose a version 1 template with a pinned image and supported fields.",
@@ -137,11 +143,7 @@ export function readDefaults(text: string): Defaults {
     [d.cpuLimit, d.memoryLimit, d.storageClass].some(
       (v) => v !== undefined && !bounded(v),
     ) ||
-    !Array.isArray(d.ports) ||
-    d.ports.length > 32 ||
-    !d.ports.every(port) ||
-    ((d.servicePort !== undefined || d.targetPort !== undefined) &&
-      (!port(d.servicePort!) || !d.ports.includes(d.targetPort!))) ||
+    !validTemplatePorts(d) ||
     !Array.isArray(d.variables) ||
     d.variables.length > 64 ||
     !d.variables.every(
@@ -167,7 +169,6 @@ export function readDefaults(text: string): Defaults {
           !p.path.startsWith("/") ||
           p.path.startsWith("//") ||
           /[?#]/.test(p.path) ||
-          !d.ports.includes(p.port) ||
           !Number.isInteger(p.periodSeconds) ||
           p.periodSeconds < 1 ||
           !Number.isInteger(p.initialDelaySeconds) ||
