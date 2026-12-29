@@ -1,8 +1,8 @@
 # Multi-cluster management qualification
 
-**29 December 2026 · Development branch.** The owner selected [A for Clusters and D for recovery](../development/multi-cluster-management/README.md). [Acceptance plan](../superpowers/plans/2026-12-28-multi-cluster-management.md) · [Setup and recovery](../multi-cluster-management.md) · [Trust boundary](../development/multi-cluster-management/trust.md).
+**29 December 2026 · Implementation evidence.** See the subsequent [Pi5 deployment](../validation.md#milestone-8-on-pi5) and [two-hour qualification](../candidate-qualification.md#milestone-8-on-pi5) for `554aa69`. The owner selected [A for Clusters and D for recovery](../development/multi-cluster-management/README.md). [Acceptance plan](../superpowers/plans/2026-12-28-multi-cluster-management.md) · [Setup and recovery](../multi-cluster-management.md) · [Trust boundary](../development/multi-cluster-management/trust.md).
 
-The build at `89f9512` ran on two disposable ARM64 K3s installations. Revision `c809c7a` adds browser coverage and fixes a test clock. Revision `77d3906` adds journal and interrupted-stack tests. Neither follow-up changed the runtime. The comparison base was `0aae22a`. No release, external repository mutation or shared cluster upgrade was performed.
+The build at `89f9512` ran on two disposable ARM64 K3s installations. Revision `c809c7a` adds browser coverage and fixes a test clock. Revision `77d3906` adds journal and interrupted-stack tests. Neither follow-up changed the runtime. The comparison base was `0aae22a`. The development tests used isolated environments.
 
 ## Acceptance results
 
@@ -75,7 +75,7 @@ Five promotions and their five reversals retained about 46 kB of journal keys an
 
 ## Limits
 
-- Native AMD64 to ARM64 execution, live GitHub approval and Flux delivery, public DNS and external TLS checks, Pi5 endurance and container working-set qualification remain separate. No GitHub Actions run was requested.
+- Native AMD64 to ARM64 execution, live GitHub approval and Flux delivery, and public DNS and external TLS checks for promoted applications remain separate. The subsequent Pi5 endurance run used a local-only installation.
 - The admission path updates an existing Deployment container. Standalone stack components update through their owning journal. Git stacks require an owner-reviewed export. This does not create whole stacks, move Secrets or replicate data.
 - The PVC test demonstrates a safe block. A successful live promotion of a protected stateful workload and its data restore need independent qualification. External identity proxies and production certificate rotation were outside this exercise.
 - Automated browser evidence is Chromium. No manual screen-reader or Firefox review was performed.

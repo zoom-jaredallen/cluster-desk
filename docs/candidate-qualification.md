@@ -2,6 +2,31 @@
 
 The 1.0 series covers the [0.5–1.0 implementation milestones](superpowers/plans/2026-12-03-release-roadmap.md). Use the [release record](validation.md) for published digests. Treat migration on heterogeneous-core RK3588 hosts as experimental.
 
+## Milestone 8 on Pi5
+
+29 December 2026, 11:14:12–13:14:12 AEDT · [Private build and recovery](validation.md#milestone-8-on-pi5) · [Feature evidence](evidence/multi-cluster-management.md)
+
+**Passed on `554aa69`.** The seven-Pod verifier accepted 241 contiguous 30-second samples, 25 health and anonymous inventory probe pairs (200 and 401) and 20 authenticated Chromium cycles. All 603 API reads succeeded. Every cycle exercised pagination. Pod identities, readiness, restart counts and the bound data claim stayed stable. There were no alerts, OOM kills, lost leases, slow SQL entries or new throttling. Peak temperature was 47.4 °C. The final smoke check confirmed revision 46, the same served asset and a ready console with zero restarts. Later QA commits on main were outside this run.
+
+**Outside the window.** Five roughly one-second homepage probes failed during the single-replica Recreate switch (one 502 and four 503s). Home, health and readiness recovered to 200. A short authenticated cycle completed 41 API reads. Chromium verified the changed asset, one local installation, the live Deployment UID, application search, keyboard tab navigation, Compare, Recovery, History, reload, Apps, Marketplace Discover, Installed and sign-out. Light desktop and dark phone checks recorded no browser errors or failed requests. The Pi ran without peers and with promotion writes disabled throughout. Remote comparison, promotion and reversal on the Pi were outside the test.
+
+| Measurement | Milestone 7 | Milestone 8 |
+| --- | ---: | ---: |
+| Browser API reads | 590 | 603 |
+| Median / p95 step (ms) | 49.5 / 64 | 47 / 67 |
+| Median / p95 reconnect (ms) | 62 / 70 | 62.5 / 75 |
+| Median / p95 Discover (ms) | 20 / 31 | 17.5 / 29 |
+| Health p95 (ms) | 17.6 | 18.8 |
+| Mean CPU (mCPU) | 0.689 | 0.691 |
+| Initial idle mean CPU (mCPU) | 0.198 | 0.194 |
+| Initial idle median (MiB) | 16.475 | 16.004 |
+| Active interval median (MiB) | 19.137 | 20.844 |
+| Final idle median (MiB) | 16.412 | 18.770 |
+| Peak working set (MiB) | 61.730 | 62.938 |
+| Median growth (MiB) | −1.623 | −1.246 |
+
+Peak memory stayed below 192 MiB. The median of the final 120 readings was 1.246 MiB lower than the first 120, within the 16 MiB growth limit. Idle medians use the first and last 20 samples. Active medians exclude both idle periods. Initial CPU uses the first 19 intervals. Final idle memory rose 2.358 MiB compared with Milestone 7. Recheck that difference and the 5 ms increase in reconnect p95 on the next comparable run.
+
 ## Milestone 7 on Pi5
 
 28 December 22:04:25 through 29 December 00:04:25 AEDT · [Private build and recovery](validation.md#milestone-7-on-pi5) · [Feature evidence](evidence/application-lifecycle.md)

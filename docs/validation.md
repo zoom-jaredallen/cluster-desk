@@ -1,5 +1,21 @@
 # Cluster Desk qualification · 29 December 2026
 
+## Milestone 8 on Pi5
+
+29 December 2026 AEDT · [Source `554aa69`](https://github.com/zoom-jaredallen/cluster-desk/commit/554aa691fa23786f6d4a92484c8fa5053587a40b) · [Endurance results](candidate-qualification.md#milestone-8-on-pi5) · [Feature evidence](evidence/multi-cluster-management.md)
+
+Main fast-forwarded 20 commits from `64833b3`. [Verify and package](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/52412443387), [CodeQL](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/52412440878) and [Publish signed workspaces](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/52412443428) passed. The workspace workflow published [workspace-v1.5.0-rc.98.54](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/workspace-v1.5.0-rc.98.54). The private ARM64 image and chart came from the same Git archive. Console version `1.5.0-rc.98` is unchanged. No new console release or Kubelab rollout.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| ARM64 manifest | `7ecee68394e081843f835e678f3016cb7677f115f750e63fa63fadadd0a043ec` |
+| Image configuration | `acbfe27c063da960729c3e72fd23306ef3d01567887bc68707ad47c2639258b1` |
+| Chart | `932f11c4d412b35bb89fac09a52c1307011820f51fc44c4610989ef0b1c415f9` |
+
+Verified the source label, ARM64 platform, OCI layers, transferred files and CRI identity. The server-side Helm preview and strict admission passed. Helm upgraded revision 45 to **46**. Only the pinned image changed in the rendered manifest. The running image matched the new manifest. Existing permissions, grant identities, Deployment UID, NVMe-backed claim and the six other running Pods were preserved. The dedicated Pi retains its existing cluster-admin service account. The new `operations.promotions` switch was explicitly set to false. No fleet directory or promotion enablement variable was present in the Pod.
+
+**Recovery.** The [revision 45 image](#milestone-7-on-pi5) remained available after the window. Verify the claim, back up the database and inspect outstanding receipts and proposals before rolling back to the matching previous chart, values and image. Follow the [recovery guidance](multi-cluster-management.md#recover-or-disconnect). Recheck ingress, storage, access and readiness after any recovery.
+
 ## Milestone 7 on Pi5
 
 28–29 December 2026 AEDT · [Source `db459ae`](https://github.com/zoom-jaredallen/cluster-desk/commit/db459ae08699a3d0b4ce41f2cb29f21b1a11258e) · [Endurance results](candidate-qualification.md#milestone-7-on-pi5) · [Acceptance criteria](evidence/application-lifecycle.md)
