@@ -49,11 +49,17 @@ export function inputTests({ fixture, base }) {
       window.dispatchEvent(new Event("focus"));
     });
     await failed;
+    // The previous dashboard can remain visible until the failed request
+    // commits. Wait for the new session response before checking recovery.
+    const reconnected = page.waitForResponse("**/api/v1/session", { timeout: 4000 });
     await page.evaluate(() => {
       window.dispatchEvent(new Event("offline"));
       window.dispatchEvent(new Event("online"));
       window.dispatchEvent(new Event("focus"));
     });
+    const session = await reconnected;
+    assert.equal(session.status(), 200);
+    await session.finished();
     await page.locator('main[data-page="dashboard"]').waitFor({timeout: 4000});
     assert.equal(reads, 2);
   });
