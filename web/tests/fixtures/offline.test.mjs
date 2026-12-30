@@ -8,6 +8,7 @@ import { pathToFileURL } from "node:url";
 import { discoverSuites } from "./discovery.mjs";
 import { base, newContext, newPage, startBrowser, stopBrowser } from "./runtime.mjs";
 import { fixture } from "./inventory.mjs";
+import { adminReport } from "./access.mjs";
 
 test("discovery admits only designated regular files and supports repeatable order", async t => {
   const root = await mkdtemp(join(tmpdir(), "desk-discovery-"));
@@ -39,6 +40,7 @@ test("case inventory, cookies and page routes are independent", async t => {
   first.disks.length = 0;
   first.nodes[0].arch = "changed";
   first.calls.push("changed");
+  assert.throws(() => adminReport.ownedDisks.push("changed"), TypeError);
   await first.page.context().addCookies([{ url: base, name: "test", value: "fixture" }]);
   const second = await fixture(t);
   assert.equal(second.vms[0].name, "pi-vm");
@@ -51,6 +53,7 @@ test("case inventory, cookies and page routes are independent", async t => {
 test("all pages deny unmocked traffic while retaining later mocks and fallback order", async t => {
   let requests = 0;
   const other = createServer((req, res) => { requests++; res.end("escaped"); });
+  other.on("upgrade", (_req, socket) => { requests++; socket.destroy(); });
   await new Promise(resolve => other.listen(0, "127.0.0.1", resolve));
   t.after(() => new Promise(resolve => other.close(resolve)));
   const origin = "http://127.0.0.1:" + other.address().port;
@@ -83,6 +86,13 @@ test("all pages deny unmocked traffic while retaining later mocks and fallback o
     await page.route(origin + "/continue", route => route.continue());
     await request(origin + "/continue");
   }
+  const page = await context.newPage();
+  await page.evaluate(url => new Promise((resolve, reject) => {
+    const socket = new WebSocket(url);
+    socket.onclose = resolve;
+    socket.onmessage = () => reject(Error("unexpected socket data"));
+  }).then(() => undefined), origin.replace("http:", "ws:"));
+  await assert.rejects(context.request.get(origin + "/api"), /proxy|socket|connect/i);
   assert.equal(requests, 0);
 });
 
@@ -105,4 +115,14 @@ test("normal cleanup closes pages even when setup stops before navigation", asyn
   const page = await newPage(t);
   for (const fn of cleanup) await fn();
   assert.ok(page.isClosed());
+});
+
+test("cancelling pending context creation still releases it", async () => {
+  const controller = new AbortController();
+  const cleanup = [];
+  const pending = newContext({ signal: controller.signal, after: fn => cleanup.push(fn) });
+  controller.abort();
+  await assert.rejects(pending, /abort/i);
+  assert.equal(cleanup.length, 1);
+  await cleanup[0]();
 });
