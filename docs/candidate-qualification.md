@@ -2,6 +2,40 @@
 
 The 1.0 series covers the [0.5–1.0 implementation milestones](superpowers/plans/2026-12-03-release-roadmap.md). Use the [release record](validation.md) for published digests. Treat migration on heterogeneous-core RK3588 hosts as experimental.
 
+## Phase 10 on Pi5
+
+30 December 2026, 09:35:59–11:35:59 AEDT · [Build and recovery](validation.md#phase-10-on-pi5) · [Local comparisons](development/phase-10-performance.md)
+
+**Passed on `7c2c041`.** The same seven-Pod verifier accepted 241 contiguous samples at 30-second intervals, 25 HTTPS probe pairs (health 200 and anonymous inventory 401) and 20 authenticated Chromium cycles with pagination in every cycle. All 593 API reads succeeded. There were no observer alerts, restarts, OOM kills, lost leases, slow SQL events or throttling. The host stayed on the same boot as revision 47. Peak temperature was 49.6 °C. The final check matched revision 48, the image, manifest, effective values and frontend asset. Health and readiness returned 200.
+
+| Measurement | Revision 47 · Phase 9 | Revision 48 · Phase 10 |
+| --- | ---: | ---: |
+| Browser API reads | 595 | 593 |
+| Median / p95 step (ms) | 48.5 / 64 | 49 / 71 |
+| Median / p95 Dashboard (ms) | 53 / 56 | 46.5 / 56 |
+| Median / p95 refresh (ms) | 51 / 60 | 54.5 / 60 |
+| Median / p95 scoped workloads (ms) | 41 / 46 | 42 / 61 |
+| Median / p95 all workloads (ms) | 49 / 54 | 51 / 71 |
+| Median / p95 reconnect (ms) | 60.5 / 68 | 63.5 / 78 |
+| Median / p95 Discover (ms) | 19 / 25 | 17.5 / 21 |
+| Health p95 (ms) | 17.7 | 18.1 |
+| Mean CPU (mCPU) | 0.669 | 0.670 |
+| Initial idle mean CPU (mCPU) | 0.192 | 0.194 |
+| Initial idle median (MiB) | 16.707 | 16.676 |
+| Active median (MiB) | 19.094 | 19.742 |
+| Final idle median (MiB) | 16.563 | 18.867 |
+| Mean working set (MiB) | 20.579 | 22.335 |
+| Peak working set (MiB) | 65.531 | 64.914 |
+| Median growth (MiB) | −0.330 | −0.099 |
+
+The first and last 20 readings define the idle periods. Initial CPU uses the first 19 intervals. Growth compares the last 120 readings with the first 120. Both builds met the limits of 192 MiB peak and 16 MiB growth. Revision 48 used 2.30 MiB more at final idle. Its last 20 readings ranged from 18.82 to 19.61 MiB. CPU was nearly unchanged. Dashboard median improved by 6.5 ms. The slowest scoped and all-namespace workload reads coincided in cycles 7 and 15. Overall p95 rose by 7 ms and reconnect p95 by 10 ms.
+
+**Timing recheck outside the window.** A separate session completed 20 cycles at 15-second intervals, with pagination and 629 successful API reads. The p95 times were 54 ms overall, 39 ms for scoped workloads, 48 ms for all workloads and 53 ms for reconnect. The higher latency did not recur at this faster cadence. The five-minute interval remains the basis for comparison.
+
+Keep [revision 47](#phase-9-on-pi5) as the reference. Watch workload latency, reconnect and final idle memory in the next matched window. This application journey opens workload lists. It does not hold VM detail open, poll a single managed workload kind or exercise large backup and Activity histories. The local fixtures measure those changes independently.
+
+**Outside the window.** Five homepage probes returned HTTP 503 during the single-replica Recreate switch. The next probe returned 200. Authenticated checks before and after verified storage and the Deployment identity, Apps and Marketplace reloads and sign-out. Post-upgrade checks also covered keyboard navigation, threshold controls, fleet search, compare, recovery and history at desktop and phone sizes. No browser errors or unexpected failed requests occurred during these checks.
+
 ## Phase 9 on Pi5
 
 29 December 2026, 18:39:13–20:39:13 AEDT · [Build and recovery](validation.md#phase-9-on-pi5) · [Local comparisons](development/phase-9-performance.md)

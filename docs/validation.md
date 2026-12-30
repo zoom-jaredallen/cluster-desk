@@ -1,4 +1,20 @@
-# Cluster Desk qualification · 29 December 2026
+# Cluster Desk qualification · 30 December 2026
+
+## Phase 10 on Pi5
+
+30 December 2026 AEDT · [Source `7c2c041`](https://github.com/zoom-jaredallen/cluster-desk/commit/7c2c04180421d85c6a36f9f6bc68c3d91842202d) · [Endurance results](candidate-qualification.md#phase-10-on-pi5) · [Local measurements](development/phase-10-performance.md)
+
+Main fast-forwarded two commits from `9cb9df6`. [Verify and package](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/52624809605), [CodeQL](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/52624808822) and [Publish signed workspaces](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/52624809840) passed on the first attempt. GitHub published [workspace-v1.5.0-rc.98.67](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/workspace-v1.5.0-rc.98.67). The private ARM64 image and chart were built from the same Git archive. The console version remains `1.5.0-rc.98`. No public console release or Kubelab change.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| ARM64 manifest | `f446e761484e4f57ce2896706a6b6ecec4bea03fe2c7527f4a28359e086de9a4` |
+| Image configuration | `c17a37da3434328776954b6f99d4b810c2bb1e18173d405e4957d02bf7f3429a` |
+| Packaged chart | `a7ebd95de6d6e22d43ccae64135a44bcea32b0ddb6e9fa0b71c8f642449ea4a5` |
+
+The non-root user, architecture, revision label, layer and transfer hashes, CRI image configuration and running digest matched. Server-side Helm preview and strict admission passed. Only the pinned image changed in the rendered manifest and effective values. Helm upgraded revision 47 to **48**, retaining the Deployment UID, grants, NVMe-backed claim and six other running Pods. Promotion writes remain disabled and no fleet peers are configured.
+
+**Recovery.** The [revision 47 image](#phase-9-on-pi5) remained available after the comparison. Before a rollback, recheck the claim and image, back up the database and inspect outstanding receipts and proposals. Use the matching Helm revision, chart, values and image. Recheck permissions, data, ingress and authenticated access using the [recovery guide](multi-cluster-management.md#recover-or-disconnect).
 
 ## Phase 9 on Pi5
 
