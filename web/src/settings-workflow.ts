@@ -7,12 +7,14 @@ type Request =
   | { type: "review" }
   | { type: "apply"; ticket: string };
 
-export type SettingsEffect = Request | { type: "read" | "refresh" | "reload" };
+export type SettingsEffect = Request | { type: "read" | "reload" }
+  | { type: "refresh"; policy?: DeskPolicy };
 export type SettingsEvent =
   | { type: "edit"; draft: DeskPolicy }
   | { type: "reset" | "logout" | "retry" }
   | { type: "save"; revision: string }
   | Exclude<Request, { type: "save" }>
+  | { type: "saved"; id: number; policy: DeskPolicy }
   | { type: "done"; id: number; message?: string }
   | { type: "reviewed"; id: number; review: RestoreReview }
   | { type: "failed"; id: number; status?: number; error: string }
@@ -56,6 +58,13 @@ function samePolicy(a: DeskPolicy, b: DeskPolicy) {
     a.schedule === b.schedule;
 }
 
+// Preserve changes made after submission. Only advance the draft's base
+// revision when the server confirms exactly the fields we sent.
+function laterDraft(draft: DeskPolicy | undefined, sent: DeskPolicy, confirmed: DeskPolicy) {
+  if (!draft || draft === sent) return;
+  return draft.revision === sent.revision ? { ...draft, revision: confirmed.revision } : draft;
+}
+
 function reconcile(state: SettingsState, operation: Operation, current: DeskPolicy): SettingsState {
   const { id, draft } = state;
   if (operation.type === "backup")
@@ -63,9 +72,10 @@ function reconcile(state: SettingsState, operation: Operation, current: DeskPoli
   if (operation.type === "apply")
     return { id, phase: "restoreUnknown", error: "Restore outcome unknown. Check current settings and sign-in access before verifying the archive again." };
   if (operation.type !== "save") return state;
+  if (state.error) return { id, draft, phase: "conflict", error: state.error };
   const sent = operation.policy;
   if (samePolicy(current, sent))
-    return { id, phase: "matched", draft: draft === sent ? undefined : draft,
+    return { id, phase: "matched", draft: laterDraft(draft, sent, current),
       notice: "Save outcome unknown. Current settings match your request." };
   if (!draft)
     return { id, phase: sent.revision === current.revision ? "unchanged" : "conflict",
@@ -73,6 +83,57 @@ function reconcile(state: SettingsState, operation: Operation, current: DeskPoli
   if (sent.revision === current.revision)
     return { id, draft, phase: "unchanged", error: "Save outcome unknown. The stored policy is unchanged. Review your draft before saving again." };
   return { id, draft, phase: "conflict", error: "Save outcome unknown. Settings changed. Close this draft and review the latest policy." };
+}
+
+type Pending = SettingsState & { operation: Operation };
+
+function readback(state: Pending, error?: string): Result {
+  return {
+    state: { ...state, phase: "checking", id: state.id + 1, error },
+    effect: { type: "read" },
+  };
+}
+
+function submitted(state: Pending, event: SettingsEvent): Result {
+  const { operation, id, draft } = state;
+  if (event.type === "failed") {
+    if (operation.type === "save" && event.status === 409)
+      return readback(state, event.error);
+    const uncertain = event.status === undefined || event.status === 408 || event.status >= 500;
+    if (uncertain && operation.type !== "review" && operation.type !== "integrity")
+      return readback(state);
+    return { state: { id, draft, phase: "rejected", error: event.error } };
+  }
+  if (operation.type === "save" && event.type === "saved") {
+    if (!event.policy?.revision || !samePolicy(event.policy, operation.policy)) return readback(state);
+    return {
+      state: { id, phase: "saved", draft: laterDraft(draft, operation.policy, event.policy),
+        notice: "Application settings saved." },
+      effect: { type: "refresh", policy: event.policy },
+    };
+  }
+  if (operation.type === "review" && event.type === "reviewed")
+    return { state: { id, phase: "reviewed", review: event.review } };
+  if (event.type !== "done") return { state };
+  const effect = { type: "refresh" } as const;
+  switch (operation.type) {
+    case "backup":
+      return { state: { id, phase: "created", notice: operation.remote
+        ? "Local archive created. Remote sync runs separately." : "Encrypted local archive created." }, effect };
+    case "integrity":
+      return { state: { id, phase: "checked", notice: event.message }, effect };
+    case "apply":
+      return { state: { id, phase: "restored", notice: event.message }, effect: { type: "reload" } };
+    default:
+      return { state };
+  }
+}
+
+function observe(state: Pending, event: SettingsEvent): Result {
+  if (event.type === "retry" && state.phase === "unknown") return readback(state, state.error);
+  if (event.type !== "read") return { state };
+  return { state: event.policy?.revision ? reconcile(state, state.operation, event.policy)
+    : { ...state, phase: "unknown" } };
 }
 
 export function transition(state: SettingsState, event: SettingsEvent): Result {
@@ -90,40 +151,9 @@ export function transition(state: SettingsState, event: SettingsEvent): Result {
     return { state: checking(state) ? { ...state, draft: undefined }
       : { phase: "idle", id, notice: state.notice } };
   }
-  if (phase === "checking" || phase === "unknown") {
-    if (event.type === "retry" && phase === "unknown")
-      return { state: { ...state, phase: "checking", id: id + 1 }, effect: { type: "read" } };
-    if (event.type !== "read") return ignore;
-    return { state: event.policy ? reconcile(state, state.operation, event.policy)
-      : { ...state, phase: "unknown" } };
-  }
-  if (phase === "submitting") {
-    const { operation } = state;
-    if (event.type === "failed") {
-      const uncertain = event.status === undefined || event.status === 408 || event.status >= 500;
-      if (uncertain && operation.type !== "review" && operation.type !== "integrity")
-        return { state: { ...state, phase: "checking", id: id + 1 }, effect: { type: "read" } };
-      if (operation.type === "save" && event.status === 409)
-        return { state: { id, draft, phase: "conflict", error: event.error }, effect: { type: "refresh" } };
-      return { state: { id, draft, phase: "rejected", error: event.error } };
-    }
-    if (operation.type === "review")
-      return event.type === "reviewed" ? { state: { id, phase: "reviewed", review: event.review } } : ignore;
-    if (event.type !== "done") return ignore;
-    const effect = { type: "refresh" } as const;
-    switch (operation.type) {
-      case "save":
-        return { state: { id, phase: "saved", draft: draft === operation.policy ? undefined : draft,
-          notice: "Application settings saved." }, effect };
-      case "backup":
-        return { state: { id, phase: "created", notice: operation.remote
-          ? "Local archive created. Remote sync runs separately." : "Encrypted local archive created." }, effect };
-      case "integrity":
-        return { state: { id, phase: "checked", notice: event.message }, effect };
-      case "apply":
-        return { state: { id, phase: "restored", notice: event.message }, effect: { type: "reload" } };
-    }
-  }
+  if (phase === "checking" || phase === "unknown") return observe(state, event);
+  if (phase === "submitting") return submitted(state, event);
+
   function submit(effect: Request): Result {
     const operation = effect.type === "apply" ? { type: "apply" } as const : effect;
     return { state: { id: id + 1, draft, phase: "submitting", operation }, effect };

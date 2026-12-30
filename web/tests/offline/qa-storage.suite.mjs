@@ -171,6 +171,125 @@ function storageRecoveryTests(deskBrowser, base) {
     assert.ok(await dialog.getByLabel("Create automatic backups").isEnabled());
   });
 
+  test("CD-BUG-0019 a 409 keeps the draft locked through failed readback and retry", async t => {
+    const page = await settings(t, "storage");
+    await button(page, "Edit retention").click();
+    const release = Promise.withResolvers();
+    let puts = 0, reads = 0;
+    await page.route("**/desk/settings", async route => {
+      if (route.request().method() === "PUT") {
+        ++puts;
+        return route.fulfill({ status: 409, json: { message: "Settings changed." } });
+      }
+      if (++reads === 1) {
+        await release.promise;
+        return route.abort("connectionreset");
+      }
+      return route.fulfill({ json: {
+        policy: { ...policy, revision: "two" }, backups: [], keyReady: true,
+      } });
+    });
+    const days = page.getByLabel("Activity retention (days)");
+    const save = button(page, "Save settings");
+    await days.fill("84");
+    const read = page.waitForRequest(r => r.url().endsWith("/desk/settings") && r.method() === "GET");
+    await save.click();
+    try {
+      await read;
+      assert.ok(await save.isDisabled());
+      assert.equal(await days.inputValue(), "84");
+      assert.equal(puts, 1);
+    } finally {
+      release.resolve();
+    }
+    const retry = button(page.getByRole("dialog"), "Check again");
+    await retry.waitFor();
+    assert.ok(await save.isDisabled());
+    assert.equal(await days.inputValue(), "84");
+    assert.equal(puts, 1);
+    await retry.press("Enter");
+    await page.locator("dialog input[type=number]:enabled").first().waitFor();
+    await page.getByRole("alert").filter({ hasText: "Settings changed." }).waitFor();
+    assert.ok(await save.isDisabled());
+    assert.equal(await days.inputValue(), "84");
+    assert.equal(puts, 1);
+    assert.equal(reads, 2);
+  });
+
+  test("CD-BUG-0019 reopening during a refresh uses the acknowledged policy revision", async t => {
+    const page = await settings(t, "storage");
+    const edit = button(page, "Edit retention");
+    await edit.click();
+    const writes = [];
+    const release = Promise.withResolvers();
+    await page.route("**/desk/settings", async route => {
+      if (route.request().method() === "PUT") {
+        writes.push(route.request().postDataJSON());
+        return route.fulfill({ json: { ...writes.at(-1), revision: String(writes.length + 1) } });
+      }
+      await release.promise;
+      return route.fulfill({ json: {
+        policy: { ...writes.at(-1), revision: String(writes.length + 1) }, backups: [], keyReady: true,
+      } });
+    });
+    const days = page.getByLabel("Activity retention (days)");
+    const save = button(page, "Save settings");
+    await days.fill("84");
+    const read = page.waitForRequest(r => r.url().endsWith("/desk/settings") && r.method() === "GET");
+    await save.click();
+    try {
+      await read;
+      await edit.click();
+      assert.equal(await days.inputValue(), "84");
+      await days.fill("75");
+      assert.equal(writes.length, 1);
+    } finally {
+      release.resolve();
+    }
+    const submitted = page.waitForRequest(r => r.url().endsWith("/desk/settings") && r.method() === "PUT");
+    await save.click();
+    assert.deepEqual((await submitted).postDataJSON(), { ...policy, activityDays: 75, revision: "2" });
+    await page.getByRole("dialog").waitFor({ state: "hidden" });
+    assert.equal(writes.length, 2);
+  });
+
+  test("CD-BUG-0019 a retired settings response cannot expire the next session", async t => {
+    const page = await settings(t, "storage");
+    await button(page, "Edit retention").click();
+    const release = Promise.withResolvers();
+    const settled = Promise.withResolvers();
+    for (const name of ["requestfinished", "requestfailed"])
+      page.on(name, request => {
+        if (request.method() === "PUT" && request.url().endsWith("/desk/settings")) settled.resolve();
+      });
+    await page.route("**/desk/settings", async route => {
+      if (route.request().method() !== "PUT") return route.fallback();
+      await release.promise;
+      await route.fulfill({ status: 401, json: { message: "Expired" } });
+    });
+    const write = page.waitForRequest(r => r.url().endsWith("/desk/settings") && r.method() === "PUT");
+    await button(page, "Save settings").click();
+    try {
+      await write;
+      // Refresh the same account with a new grant scope. A different account
+      // would reload the whole document and mask the stale expiry event.
+      await page.route("**/api/v1/session", route => route.fulfill({ json: {
+        mode: "local", authenticated: true, preferences: true, profileID: "demo", role: "administrator", applicationAdmin: true,
+      } }));
+      await page.evaluate(() => {
+        window.dispatchEvent(new Event("clusterdesk-session-expired"));
+        window.expirations = 0;
+        window.addEventListener("clusterdesk-session-expired", () => window.expirations++);
+      });
+      await page.getByRole("dialog").waitFor({ state: "hidden" });
+      await button(page, "Edit retention").waitFor();
+    } finally {
+      release.resolve();
+    }
+    await settled.promise;
+    assert.equal(await page.evaluate(() => window.expirations), 0);
+  });
+
   async function interrupted(t, section, committed) {
     const page = await settings(t, section);
     let current = policy, backups = [], attempts = 0, failedRead = false;

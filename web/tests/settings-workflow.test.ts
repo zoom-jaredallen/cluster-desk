@@ -54,23 +54,48 @@ for (const [phase, actual] of [
   });
 }
 
-test("newer edits survive both acknowledgement and readback of the submitted draft", () => {
+for (const reply of ["acknowledged", "lost"] as const) {
+  test("later edits use the confirmed revision when the reply is " + reply + "", () => {
+    const later = { ...draft, activityDays: 75 };
+    const saving = step(submit(), { type: "edit", draft: later }, "submitting");
+    const confirmed = { ...draft, revision: "two" };
+    const pending = reply === "lost" ? lose(saving) : saving;
+    const saved = reply === "lost"
+      ? step(pending, { type: "read", id: pending.id, policy: confirmed }, "matched")
+      : step(pending, { type: "saved", id: pending.id, policy: confirmed }, "saved", "refresh");
+    assert.deepEqual(saved.draft, { ...later, revision: "two" });
+    step(saved, save, saved.phase);
+    const explicit = transition(saved, { type: "save", revision: "two" });
+    assert.deepEqual(explicit.effect, { type: "save", policy: { ...later, revision: "two" } });
+  });
+}
+
+test("a divergent policy never silently rebases newer edits", () => {
   const later = { ...draft, activityDays: 75 };
   const saving = step(submit(), { type: "edit", draft: later }, "submitting");
-  const saved = step(saving, { type: "done", id: saving.id }, "saved", "refresh");
-  assert.equal(saved.draft, later);
-  const checking = lose(saving);
-  const matched = step(checking, { type: "read", id: checking.id, policy: draft }, "matched");
-  assert.equal(matched.draft, later);
+  const other = { ...draft, taskDays: 27, revision: "two" };
+  const pending = step(saving, { type: "saved", id: saving.id, policy: other }, "checking", "read");
+  const conflict = step(pending, { type: "read", id: pending.id, policy: other }, "conflict");
+  assert.deepEqual(conflict.draft, later);
+  step(conflict, { type: "save", revision: "two" }, "conflict");
 });
 
 test("wrong revision and HTTP 409 never replay a policy write", () => {
   step(editing(), { type: "save", revision: "new" }, "idle");
   const saving = submit();
-  const rejected = step(saving, { type: "failed", id: saving.id, status: 409, error: "Settings changed" }, "conflict", "refresh");
+  const rejected = step(saving, { type: "failed", id: saving.id, status: 409, error: "Settings changed" }, "checking", "read");
   assert.equal(rejected.draft, draft);
   assert.equal(rejected.error, "Settings changed");
-  step(rejected, { type: "done", id: saving.id }, "conflict");
+  step(rejected, save, "checking");
+  step(rejected, { type: "saved", id: saving.id, policy: draft }, "checking");
+  const failed = step(rejected, { type: "read", id: rejected.id }, "unknown");
+  step(failed, save, "unknown");
+  const retry = step(failed, { type: "retry" }, "checking", "read");
+  const current = { ...policy, revision: "two" };
+  const resolved = step(retry, { type: "read", id: retry.id, policy: current }, "conflict");
+  assert.equal(resolved.draft, draft);
+  assert.equal(resolved.error, "Settings changed");
+  step(resolved, { type: "save", revision: "two" }, "conflict");
 });
 
 test("backup loss checks local history while an acknowledged backup refreshes once", () => {

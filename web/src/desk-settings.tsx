@@ -607,7 +607,7 @@ function Administration({
   };
   const alert = checking ? (
     <p role="alert" className="ds-alert">
-      Outcome unknown. {state.phase === "unknown" ? (
+      {error || "Outcome unknown."} {state.phase === "unknown" ? (
         <>
           Could not refresh application storage.{" "}
           <button ref={retry} onClick={() => send({ type: "retry" })}>Check again</button>
