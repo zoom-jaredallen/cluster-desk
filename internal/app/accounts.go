@@ -25,7 +25,7 @@ type accountKey struct{}
 
 func (s *Server) accountsEnabled() bool { return s.Mode == "managed" && s.Accounts != nil }
 
-func (s *Server) registerAccounts(mux *http.ServeMux) {
+func (s *Server) registerAccounts(mux directRoutes) {
 	mux.HandleFunc("POST /auth/password", s.signIn)
 	mux.HandleFunc("POST /auth/setup", s.completeSetup)
 	mux.HandleFunc("POST /auth/password/change", s.changePassword)

@@ -17,7 +17,6 @@ import (
 	"net/url"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"clusterdesk.local/clusterdesk/api"
@@ -126,14 +125,18 @@ func (s *Server) Handler() http.Handler {
 		s.Activity = &Activity{}
 	}
 	reviews := newReviews()
-	mux := http.NewServeMux()
+
+	mux := &apiExecutor{ServeMux: http.NewServeMux(), server: s, reviews: reviews, allowedMethods: map[string][]string{}}
+	s.registerRoutes(mux, reviews)
+	return s.requestHandler(mux)
+}
+
+func (s *Server) registerRoutes(mux routeRegistry, reviews *reviews) {
 	s.registerWatch(mux)
 	mux.HandleFunc("GET /api/openapi.json", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.Write(api.OpenAPI)
 	})
-	slot := make(chan struct{}, 1)
-	consoles := console.New(s.Cluster)
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		fmt.Fprintln(w, "ok")
@@ -148,94 +151,9 @@ func (s *Server) Handler() http.Handler {
 	if s.accountsEnabled() {
 		s.registerAccounts(mux)
 	}
-	type action = func(http.ResponseWriter, *http.Request, *http.Client) error
-	allowedMethods := map[string][]string{}
-	var generation atomic.Uint64
-	var namespaceChecks activeReads[applicationScope]
-	registerFor := func(required ...string) func(string, bool, action) {
-		return func(pattern string, write bool, a action) {
-			method, path, _ := strings.Cut(pattern, " ")
-			allowedMethods[path] = append(allowedMethods[path], method)
-			mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
-				// ServeMux also matches HEAD to GET. A shared handler may select
-				// its write branch for any non-GET request, so require the exact
-				// method whose access policy was registered.
-				if r.Method != method {
-					w.Header().Set("Allow", strings.Join(allowedMethods[path], ", "))
-					fail(w, kube.E(http.StatusMethodNotAllowed, "Unsupported API method"))
-					return
-				}
-				if strings.HasPrefix(path, "/api/v1/federation/") && s.fleetAudience(r) == "" {
-					fail(w, kube.E(403, "Peer authentication required."))
-					return
-				}
-				token := s.Sessions.Token(r)
-				if !s.authenticated(token) {
-					fail(w, kube.E(401, "Authenticate with a Kubernetes bearer token or sign in"))
-					return
-				}
-				for _, feature := range required {
-					if !s.Modules.Enabled(feature) {
-						fail(w, kube.E(404, "Feature disabled"))
-						return
-					}
-				}
-				if write {
-					if s.Desk != nil && s.Desk.updates != nil && !strings.HasPrefix(path, "/api/v1/desk/updates") {
-						guard := &s.Desk.updates.writes
-						if !guard.TryRLock() {
-							fail(w, kube.E(409, "Cluster Desk is restarting. Try again after the upgrade."))
-							return
-						}
-						defer guard.RUnlock()
-					}
-					defer generation.Add(1)
-					recorder := &activityWriter{ResponseWriter: w}
-					defer s.audit(recorder, r, pattern)
-					w = recorder
-				}
-				if write && !s.permitWrite(r, pattern) {
-					fail(w, kube.E(403, "This operation is not permitted for the current role or namespace"))
-					return
-				}
-				for _, key := range []string{"ns", "name"} {
-					if val := r.PathValue(key); val != "" && ((key == "ns" && !kube.Label(val)) || (key == "name" && !validRouteName(pattern, val))) {
-						fail(w, kube.E(400, "Invalid resource path"))
-						return
-					}
-				}
-				ctx := r.Context()
-				switch pattern {
-				case "GET /api/v1/launcher", "GET /api/v1/management/app-installs", "GET " + installationBase:
-					key := s.readKey(r, token, "")
-					key.generation = generation.Load()
-					ctx = context.WithValue(ctx, namespaceCheckKey{}, namespaceCheck{&namespaceChecks, key})
-				case "GET /api/v1/inventory", "GET /api/v1/modules/{module}":
-					// Bind the key to the exact credential used for the client, even
-					// if the session expires while this request is in progress.
-					key := s.readKey(r, token, r.URL.Query().Get("section"))
-					key.generation = generation.Load()
-					ctx = context.WithValue(ctx, inventoryScopeKey{}, key)
-				}
-				// Longhorn bounds review separately from a confirmed transfer.
-				if pattern != lhChangeRoute && !strings.HasSuffix(pattern, "/content") && !strings.HasSuffix(pattern, "/stream") && !strings.HasSuffix(pattern, "/logs") {
-					var cancel context.CancelFunc
-					ctx, cancel = context.WithTimeout(ctx, 30*time.Second)
-					defer cancel()
-				}
-				if err := a(w, r.WithContext(ctx), s.Cluster.Client(token)); err != nil {
-					var denied *kube.Error
-					if errors.As(err, &denied) && denied.Code == http.StatusForbidden {
-						reviews.clear()
-					}
-					if errors.Is(err, context.Canceled) {
-						return
-					}
-					fail(w, err)
-				}
-			})
-		}
-	}
+
+	registerFor := func(features ...string) registerAction { return existingRoutes(mux, false, features...) }
+	consoleRoutes := func(feature string) registerAction { return existingRoutes(mux, true, feature) }
 	register := registerFor()
 	s.registerDesk(register)
 	register("GET /api/v1/desk/workspace-updates", false, s.workspaceUpdates)
@@ -251,17 +169,6 @@ func (s *Server) Handler() http.Handler {
 	if !s.Modules.Enabled(networkFeature) {
 		networkFeature = "workloads"
 	}
-	consoleRoutes := func(feature string) func(string, bool, action) {
-		route := registerFor(feature)
-		return func(pattern string, write bool, handle action) {
-			route(pattern, write, func(w http.ResponseWriter, r *http.Request, h *http.Client) error {
-				if s.Mode == "proxy-viewer" {
-					return kube.E(403, "This workspace is unavailable in the proxy viewer.")
-				}
-				return handle(w, r, h)
-			})
-		}
-	}
 	storageFeature := "disks"
 	if !s.Modules.Enabled(storageFeature) {
 		storageFeature = "workloads"
@@ -276,11 +183,7 @@ func (s *Server) Handler() http.Handler {
 	s.registerDiagnostics(operations)
 	s.registerCapacity(operations)
 	s.registerHorizontalScaling(operations)
-	proposals := registerFor("workloads", "gitops")
-	const proposalRoot = "/api/v1/namespaces/{ns}/workload-proposals/"
-	proposals("POST "+proposalRoot+"review", true, s.reviewWorkloadProposal)
-	proposals("POST "+proposalRoot+"apply", true, s.applyWorkloadProposal)
-	proposals("GET "+proposalRoot+"{requestId}", false, s.getWorkloadProposal)
+	s.registerProposals(mux)
 	s.registerImageRegistry(operations)
 	s.registerImageDeployments(operations)
 	s.registerImageUpdates(operations)
@@ -309,12 +212,7 @@ func (s *Server) Handler() http.Handler {
 	s.registerDNS(networkRoute)
 	s.registerIngresses(networkRoute)
 	s.registerCertificates(consoleRoutes("certificates"))
-	networkRoute("GET /api/v1/namespaces/{ns}/load-balancer-targets", false, s.lbTargets)
-	networkRoute("POST /api/v1/namespaces/{ns}/load-balancers", true, s.lbChange)
-	networkRoute("PATCH /api/v1/namespaces/{ns}/load-balancers/{name}", true, s.lbChange)
-	networkRoute("DELETE /api/v1/namespaces/{ns}/load-balancers/{name}", true, s.lbChange)
-	networkRoute("GET /api/v1/load-balancers", false, s.loadBalancers)
-	networkRoute("GET /api/v1/namespaces/{ns}/load-balancers/{name}", false, s.loadBalancers)
+	s.registerLoadBalancers(mux, networkFeature)
 	s.registerAdministration(vmRoute)
 	register("GET /api/v1/git/connection", false, s.gitConnection)
 	register("POST /api/v1/git/connection", true, s.gitConnection)
@@ -357,6 +255,21 @@ func (s *Server) Handler() http.Handler {
 		}
 		return err
 	})
+
+	s.registerVMRuntime(vmRoute, vmDiskRoute)
+	s.registerSessions(vmRoute, registerFor("workloads"), operations)
+	s.registerInventory(register, vmRoute, diskRoute, reviews)
+	s.registerDiskTransfers(diskRoute, vmDiskRoute)
+	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) { fail(w, kube.E(404, "Unknown API operation")) })
+	if s.Desk != nil {
+		mux.HandleFunc("GET /branding/{digest}", s.brandAsset)
+	}
+	if s.Files != nil {
+		mux.Handle("/", assets(s.Files, s.Desk))
+	}
+}
+
+func (s *Server) registerVMRuntime(vmRoute, vmDiskRoute registerAction) {
 	vmDiskRoute("GET /api/v1/namespaces/{ns}/instance-types", false, s.instanceTypes)
 	vmRoute("GET /api/v1/namespaces/{ns}/vms/{name}/runtime", false, s.vmRuntime)
 	vmRoute("DELETE /api/v1/namespaces/{ns}/vms/{name}/migration", true, s.cancelMigration)
@@ -431,6 +344,10 @@ func (s *Server) Handler() http.Handler {
 			return nil
 		})
 	}
+}
+
+func (s *Server) registerSessions(vmRoute, work, operations registerAction) {
+	consoles := console.New(s.Cluster)
 	vmRoute("POST /api/v1/namespaces/{ns}/vms/{name}/consoles/{consoleMode}/tickets", true, func(w http.ResponseWriter, r *http.Request, c *http.Client) error {
 		ticket, err := consoles.Issue(r, s.Sessions.Token(r), r.PathValue("ns"), r.PathValue("name"), r.PathValue("consoleMode"))
 		if err != nil {
@@ -484,7 +401,6 @@ func (s *Server) Handler() http.Handler {
 		}
 	}
 	vmRoute("GET /api/v1/namespaces/{ns}/vms/{name}/consoles/{consoleMode}/stream", true, stream(consoles, false))
-	work := registerFor("workloads")
 	operations("GET /api/v1/launcher", false, s.launcher)
 	for _, path := range []string{"/api/v1/namespaces/{ns}/management/{kind}", "/api/v1/managed-namespaces"} {
 		work("GET "+path, false, s.platform)
@@ -520,6 +436,9 @@ func (s *Server) Handler() http.Handler {
 	work("GET "+workloads+"/{name}", false, s.workloads)
 	work("POST "+workloads+"/{name}/actions", true, s.workloads)
 	work("GET /api/v1/namespaces/{ns}/pods/{name}/logs", false, s.podLogs(make(chan struct{}, 8)))
+}
+
+func (s *Server) registerInventory(register, vmRoute, diskRoute registerAction, reviews *reviews) {
 	register("GET /api/v1/capabilities", false, func(w http.ResponseWriter, r *http.Request, c *http.Client) error {
 		output(w, 200, map[string]any{"modules": s.Modules.Names(), "features": s.Modules.Features(), "writable": s.writable(r), "uploadConfigured": s.Proxy != nil})
 		return nil
@@ -555,6 +474,9 @@ func (s *Server) Handler() http.Handler {
 		_, err = io.WriteString(w, inventory.Metrics(data))
 		return err
 	})
+	s.registerSectionReads(register, reviews)
+}
+func (s *Server) registerSectionReads(register registerAction, reviews *reviews) {
 	reads := newInventoryReads()
 	var moduleReads activeReads[modules.Result]
 	workloadSlots := make(chan struct{}, 2)
@@ -616,6 +538,10 @@ func (s *Server) Handler() http.Handler {
 		}
 		return err
 	})
+}
+
+func (s *Server) registerDiskTransfers(diskRoute, vmDiskRoute registerAction) {
+	slot := make(chan struct{}, 1)
 	diskRoute("GET /api/v1/placement/nodes/{name}", false, func(w http.ResponseWriter, r *http.Request, c *http.Client) error {
 		result, err := storage.ReviewNode(r.Context(), c, s.Cluster.Base, r.PathValue("name"))
 		if err == nil {
@@ -736,30 +662,30 @@ func (s *Server) Handler() http.Handler {
 		w.WriteHeader(204)
 		return nil
 	})
-	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) { fail(w, kube.E(404, "Unknown API operation")) })
-	if s.Desk != nil {
-		mux.HandleFunc("GET /branding/{digest}", s.brandAsset)
+}
+
+func responseHeaders(w http.ResponseWriter, r *http.Request) {
+	var id [16]byte
+	rand.Read(id[:])
+	w.Header().Set("X-Request-ID", hex.EncodeToString(id[:]))
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Referrer-Policy", "no-referrer")
+	w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'")
+	// Only the dedicated viewer may be embedded by the same-origin VM workspace.
+	if r.URL.Path == "/console.html" {
+		w.Header().Set("Content-Security-Policy", strings.Replace(w.Header().Get("Content-Security-Policy"), "frame-ancestors 'none'", "frame-ancestors 'self'", 1))
 	}
-	if s.Files != nil {
-		mux.Handle("/", assets(s.Files, s.Desk))
+	if r.URL.Path == "/ssh-worker.js" {
+		w.Header().Set("Content-Security-Policy", "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'")
 	}
+	if strings.HasPrefix(r.URL.Path, "/api/") || strings.HasPrefix(r.URL.Path, "/auth/") {
+		w.Header().Set("Cache-Control", "no-store")
+	}
+}
+
+func (s *Server) requestHandler(mux http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		var id [16]byte
-		rand.Read(id[:])
-		w.Header().Set("X-Request-ID", hex.EncodeToString(id[:]))
-		w.Header().Set("X-Content-Type-Options", "nosniff")
-		w.Header().Set("Referrer-Policy", "no-referrer")
-		w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'")
-		// Only the dedicated viewer may be embedded by the same-origin VM workspace.
-		if r.URL.Path == "/console.html" {
-			w.Header().Set("Content-Security-Policy", strings.Replace(w.Header().Get("Content-Security-Policy"), "frame-ancestors 'none'", "frame-ancestors 'self'", 1))
-		}
-		if r.URL.Path == "/ssh-worker.js" {
-			w.Header().Set("Content-Security-Policy", "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'")
-		}
-		if strings.HasPrefix(r.URL.Path, "/api/") || strings.HasPrefix(r.URL.Path, "/auth/") {
-			w.Header().Set("Cache-Control", "no-store")
-		}
+		responseHeaders(w, r)
 		// Only authenticated, signed server-to-server reads can enter this branch.
 		// Require canonical paths before ServeMux unescapes or cleans a path.
 		if strings.HasPrefix(r.URL.Path, "/api/v1/federation/") {
@@ -795,29 +721,37 @@ func (s *Server) Handler() http.Handler {
 			fail(w, kube.E(403, "Local mode requires a loopback Host"))
 			return
 		}
-		safeNavigation := r.Method == http.MethodGet && (r.URL.Path == "/auth/callback" || (r.URL.Path == "/" && r.Header.Get("Sec-Fetch-Mode") == "navigate"))
-		if r.Header.Get("Sec-Fetch-Site") == "cross-site" && !safeNavigation {
-			fail(w, kube.E(403, "Cross-site request denied"))
+		if !s.allowedOrigin(w, r) {
 			return
-		}
-		if r.Method != "GET" && r.Method != "HEAD" {
-			origin := r.Header.Get("Origin")
-			expected := strings.TrimRight(s.PublicURL, "/")
-			if expected == "" {
-				scheme := "http"
-				if r.TLS != nil {
-					scheme = "https"
-				}
-				expected = scheme + "://" + r.Host
-			}
-			if origin != "" && origin != expected || r.Header.Get("X-ClusterDesk-Request") != "1" {
-				fail(w, kube.E(403, "Origin or CSRF check failed"))
-				return
-			}
 		}
 		mux.ServeHTTP(w, r)
 	})
 }
+
+func (s *Server) allowedOrigin(w http.ResponseWriter, r *http.Request) bool {
+	safeNavigation := r.Method == http.MethodGet && (r.URL.Path == "/auth/callback" || (r.URL.Path == "/" && r.Header.Get("Sec-Fetch-Mode") == "navigate"))
+	if r.Header.Get("Sec-Fetch-Site") == "cross-site" && !safeNavigation {
+		fail(w, kube.E(403, "Cross-site request denied"))
+		return false
+	}
+	if r.Method != "GET" && r.Method != "HEAD" {
+		origin := r.Header.Get("Origin")
+		expected := strings.TrimRight(s.PublicURL, "/")
+		if expected == "" {
+			scheme := "http"
+			if r.TLS != nil {
+				scheme = "https"
+			}
+			expected = scheme + "://" + r.Host
+		}
+		if origin != "" && origin != expected || r.Header.Get("X-ClusterDesk-Request") != "1" {
+			fail(w, kube.E(403, "Origin or CSRF check failed"))
+			return false
+		}
+	}
+	return true
+}
+
 func ValidatePublic(raw string) error {
 	if raw == "" {
 		return nil

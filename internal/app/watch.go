@@ -12,7 +12,7 @@ import (
 
 // registerWatch provides authenticated, coalesced cache invalidations only.
 // Inventory rows and all auth decisions are fetched anew by the regular API.
-func (s *Server) registerWatch(mux *http.ServeMux) {
+func (s *Server) registerWatch(mux directRoutes) {
 	slots := make(chan struct{}, 8)
 	var broker watch.Broker[readScope]
 	mux.HandleFunc("GET /api/v1/events", func(w http.ResponseWriter, r *http.Request) {

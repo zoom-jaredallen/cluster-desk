@@ -1,0 +1,308 @@
+/	direct
+/api/	direct
+DELETE /api/v1/namespaces/{ns}/bridge-networks	vms	session	30s	invalidate	.YY..Y.Y.YY..Y.Y	=@lab
+DELETE /api/v1/namespaces/{ns}/disks/{name}/management	disks	session	30s	invalidate	.YY..Y.Y.YY..Y.Y	=@lab
+DELETE /api/v1/namespaces/{ns}/ingresses/{name}	vms	session+console	30s	invalidate	.YY..Y.Y.YY..Y.Y	=/review@lab
+DELETE /api/v1/namespaces/{ns}/load-balancers/{name}	vms	session+console	30s	invalidate	.YY..Y.Y.YY..Y.Y	=/apply@lab
+DELETE /api/v1/namespaces/{ns}/pools/{name}	vms	session	30s	invalidate	.YY..Y.Y.YY..Y.Y	=@lab
+DELETE /api/v1/namespaces/{ns}/uploads/{name}	disks	session	30s	invalidate	.YY..Y.Y.YY..Y.Y	=@lab
+DELETE /api/v1/namespaces/{ns}/vms/{name}/administration	vms	session	30s	invalidate	.YY..Y.Y.YY..Y.Y	=@lab
+DELETE /api/v1/namespaces/{ns}/vms/{name}/migration	vms	session	30s	invalidate	.YY..Y.Y.YY..Y.Y	=@lab
+DELETE /api/v1/namespaces/{ns}/vms/{name}/recovery/{snapshot}	vms	session	30s	invalidate	.YY..Y.Y.YY..Y.Y	=@lab
+DELETE /api/v1/namespaces/{ns}/vms/{name}/services	vms	session	30s	invalidate	.YY..Y.Y.YY..Y.Y	=@lab
+GET /api/openapi.json	direct
+GET /api/v1/activity		session	30s	-	-	-
+GET /api/v1/bridge-networks	vms	session	30s	-	-	-
+GET /api/v1/capabilities		session	30s	-	-	-
+GET /api/v1/catalog		session	30s	-	-	-
+GET /api/v1/catalog/cert-manager/installation		session	30s	-	-	-
+GET /api/v1/catalog/{package}/plan		session	30s	-	-	-
+GET /api/v1/certificates	certificates	session+console	30s	-	-	-
+GET /api/v1/delivery	gitops	session+console	30s	-	-	-
+GET /api/v1/desk/appearance		session	30s	-	-	-
+GET /api/v1/desk/appearance/admin		session	30s	-	-	-
+GET /api/v1/desk/backups/{file}		session	30s	-	-	-
+GET /api/v1/desk/profile		session	30s	-	-	-
+GET /api/v1/desk/remote/{file}		session	30s	-	-	-
+GET /api/v1/desk/settings		session	30s	-	-	-
+GET /api/v1/desk/tasks		session	30s	-	-	-
+GET /api/v1/desk/updates		session	30s	-	-	-
+GET /api/v1/desk/updates/operations/{id}		session	30s	-	-	-
+GET /api/v1/desk/workspace-updates		session	30s	-	-	-
+GET /api/v1/desk/workspaces		session	30s	-	-	-
+GET /api/v1/dns/destinations	vms	session+console	30s	-	-	-
+GET /api/v1/dns/records	vms	session+console	30s	-	-	-
+GET /api/v1/dns/setup	vms	session+console	30s	-	-	-
+GET /api/v1/drift/inventory	gitops	session+console	30s	-	-	-
+GET /api/v1/events	direct
+GET /api/v1/extensions		session	30s	-	-	-
+GET /api/v1/federation/export	workloads	peer+console	30s	-	-	-
+GET /api/v1/federation/search	workloads	peer+console	30s	-	-	-
+GET /api/v1/federation/summary	workloads	peer+console	30s	-	-	-
+GET /api/v1/firmware-storage	vms	session	30s	-	-	-
+GET /api/v1/fleet/peers	workloads	session+console	30s	-	-	-
+GET /api/v1/fleet/search	workloads	session+console	30s	-	-	-
+GET /api/v1/fleet/summary	workloads	session+console	30s	-	-	-
+GET /api/v1/git/connection		session	30s	-	-	-
+GET /api/v1/infrastructure		session	30s	-	-	-
+GET /api/v1/infrastructure/{package}/review		session	30s	-	-	-
+GET /api/v1/ingresses	vms	session+console	30s	-	-	-
+GET /api/v1/inventory		session	30s	inventory	-	-
+GET /api/v1/launcher	workloads	session+console	30s	namespaces	-	-
+GET /api/v1/load-balancers	vms	session+console	30s	-	-	-
+GET /api/v1/logbook/targets	workloads	session+console	30s	-	-	-
+GET /api/v1/managed-namespaces	workloads	session	30s	-	-	-
+GET /api/v1/management/app-installs	workloads	session	30s	namespaces	-	-
+GET /api/v1/marketplace/applications		session	30s	-	-	-
+GET /api/v1/marketplace/applications/{publisher}/{repo}/{id}/versions/{version}		session	30s	-	-	-
+GET /api/v1/marketplace/external-dns	vms	session+console	30s	-	-	-
+GET /api/v1/marketplace/icons/{digest}		session	30s	-	-	-
+GET /api/v1/metrics		session	30s	-	-	-
+GET /api/v1/modules/{module}		session	30s	inventory	-	-
+GET /api/v1/modules/{module}/capabilities		session	30s	-	-	-
+GET /api/v1/namespace-profiles	workloads	session+console	30s	-	-	-
+GET /api/v1/namespace-setups/{requestId}	workloads	session+console	30s	-	-	-
+GET /api/v1/namespaces/{ns}/autoscalers	workloads	session+console	30s	-	-	-
+GET /api/v1/namespaces/{ns}/bridge-networks	vms	session	30s	-	-	-
+GET /api/v1/namespaces/{ns}/certificate-issuers	certificates	session+console	30s	-	-	-
+GET /api/v1/namespaces/{ns}/certificates/{name}	certificates	session+console	30s	-	-	-
+GET /api/v1/namespaces/{ns}/custom-resources/{typeId}	workloads	session+console	30s	-	-	-
+GET /api/v1/namespaces/{ns}/custom-resources/{typeId}/{name}	workloads	session+console	30s	-	-	-
+GET /api/v1/namespaces/{ns}/delivery/{kind}/{name}	gitops	session+console	30s	-	-	-
+GET /api/v1/namespaces/{ns}/disks	disks	session	30s	-	-	-
+GET /api/v1/namespaces/{ns}/disks/{name}/boot-placement	vms,disks	session	30s	-	-	-
+GET /api/v1/namespaces/{ns}/disks/{name}/management	disks	session	30s	-	-	-
+GET /api/v1/namespaces/{ns}/image-deployments/{requestId}	workloads	session+console	30s	-	-	-
+GET /api/v1/namespaces/{ns}/image-registries	workloads	session+console	30s	-	-	-
+GET /api/v1/namespaces/{ns}/image-registries/{id}/tags	workloads	session+console	30s	-	-	-
+GET /api/v1/namespaces/{ns}/image-updates	workloads	session+console	30s	-	-	-
+GET /api/v1/namespaces/{ns}/image-updates/operations/{id}	workloads	session+console	30s	-	-	-
+GET /api/v1/namespaces/{ns}/ingress-options	vms	session+console	30s	-	-	-
+GET /api/v1/namespaces/{ns}/ingresses/{name}	vms	session+console	30s	-	-	-
+GET /api/v1/namespaces/{ns}/instance-types	vms,disks	session	30s	-	-	-
+GET /api/v1/namespaces/{ns}/load-balancer-targets	vms	session+console	30s	-	-	-
+GET /api/v1/namespaces/{ns}/load-balancers/{name}	vms	session+console	30s	-	-	-
+GET /api/v1/namespaces/{ns}/management/app-installs	workloads	session	30s	namespaces	-	-
+GET /api/v1/namespaces/{ns}/management/app-installs/operations/{id}	workloads	session	30s	-	-	-
+GET /api/v1/namespaces/{ns}/management/app-installs/operations/{id}/update-plan	workloads	session	30s	-	-	-
+GET /api/v1/namespaces/{ns}/management/app-installs/{name}	workloads	session	30s	-	-	-
+GET /api/v1/namespaces/{ns}/management/{kind}	workloads	session	30s	-	-	-
+GET /api/v1/namespaces/{ns}/operations/application-trace	workloads	session+console	30s	-	-	-
+GET /api/v1/namespaces/{ns}/operations/config-consumers	workloads	session+console	30s	-	-	-
+GET /api/v1/namespaces/{ns}/operations/config-revisions	workloads	session+console	30s	-	-	-
+GET /api/v1/namespaces/{ns}/operations/config-rollouts/{requestId}	workloads	session+console	30s	-	-	-
+GET /api/v1/namespaces/{ns}/operations/resource-advice	workloads	session+console	30s	-	-	-
+GET /api/v1/namespaces/{ns}/operations/route-diagnosis	workloads	session+console	30s	-	-	-
+GET /api/v1/namespaces/{ns}/operations/timeline	workloads	session+console	30s	-	-	-
+GET /api/v1/namespaces/{ns}/permissions/{action}		session	30s	-	-	-
+GET /api/v1/namespaces/{ns}/pki/certificates/{name}/trace	certificates	session+console	30s	-	-	-
+GET /api/v1/namespaces/{ns}/pki/issuers/{name}	certificates	session+console	30s	-	-	-
+GET /api/v1/namespaces/{ns}/pods/{name}/logs	workloads	session	handler	-	-	-
+GET /api/v1/namespaces/{ns}/pods/{name}/terminal/stream	workloads	session	handler	invalidate	.YY..Y.Y.YY..Y.Y	=@lab
+GET /api/v1/namespaces/{ns}/pools	vms	session	30s	-	-	-
+GET /api/v1/namespaces/{ns}/pools/{name}/placement	vms	session	30s	-	-	-
+GET /api/v1/namespaces/{ns}/promotions/operations/{id}	workloads	session+console	30s	-	-	-
+GET /api/v1/namespaces/{ns}/protection	workloads	session+console	30s	-	-	-
+GET /api/v1/namespaces/{ns}/protection/operations/{id}	workloads	session+console	30s	-	-	-
+GET /api/v1/namespaces/{ns}/stacks	workloads	session+console	30s	-	-	-
+GET /api/v1/namespaces/{ns}/stacks/operations/{id}	workloads	session+console	30s	-	-	-
+GET /api/v1/namespaces/{ns}/storage/claims/{name}	disks	session+console	30s	-	-	-
+GET /api/v1/namespaces/{ns}/storage/snapshots/{name}	disks	session+console	30s	-	-	-
+GET /api/v1/namespaces/{ns}/uploads/{name}	disks	session	30s	-	-	-
+GET /api/v1/namespaces/{ns}/vms	vms	session	30s	-	-	-
+GET /api/v1/namespaces/{ns}/vms/{name}/administration	vms	session	30s	-	-	-
+GET /api/v1/namespaces/{ns}/vms/{name}/consoles/{consoleMode}/stream	vms	session	handler	invalidate	.YY.YY.Y.YY.YY.Y	=@lab
+GET /api/v1/namespaces/{ns}/vms/{name}/diagnostics	vms	session	30s	-	-	-
+GET /api/v1/namespaces/{ns}/vms/{name}/guest	vms	session	30s	-	-	-
+GET /api/v1/namespaces/{ns}/vms/{name}/networks	vms	session	30s	-	-	-
+GET /api/v1/namespaces/{ns}/vms/{name}/recovery	vms	session	30s	-	-	-
+GET /api/v1/namespaces/{ns}/vms/{name}/recovery/{snapshot}	vms	session	30s	-	-	-
+GET /api/v1/namespaces/{ns}/vms/{name}/recovery/{snapshot}/disks	vms	session	30s	-	-	-
+GET /api/v1/namespaces/{ns}/vms/{name}/runtime	vms	session	30s	-	-	-
+GET /api/v1/namespaces/{ns}/vms/{name}/services	vms	session	30s	-	-	-
+GET /api/v1/namespaces/{ns}/vms/{name}/settings	vms	session	30s	-	-	-
+GET /api/v1/namespaces/{ns}/vms/{name}/ssh-access	vms	session	30s	-	-	-
+GET /api/v1/namespaces/{ns}/vms/{name}/template-yaml	vms	session	30s	-	-	-
+GET /api/v1/namespaces/{ns}/workload-proposals/{requestId}	workloads,gitops	session	30s	-	-	-
+GET /api/v1/namespaces/{ns}/workload-publishing/{name}	workloads	session+console	30s	-	-	-
+GET /api/v1/namespaces/{ns}/workloads/{kind}	workloads	session	30s	-	-	-
+GET /api/v1/namespaces/{ns}/workloads/{kind}/{name}	workloads	session	30s	-	-	-
+GET /api/v1/operations/alerts/delivery	workloads	session+console	30s	-	-	-
+GET /api/v1/operations/capacity	workloads	session+console	30s	-	-	-
+GET /api/v1/operations/custom-resource-types	workloads	session+console	30s	-	-	-
+GET /api/v1/operations/evacuations/preview	workloads	session+console	30s	-	-	-
+GET /api/v1/operations/evacuations/{id}	workloads	session+console	30s	-	-	-
+GET /api/v1/operations/events	workloads	session+console	30s	-	-	-
+GET /api/v1/operations/incidents	workloads	session+console	30s	-	-	-
+GET /api/v1/operations/limits	workloads	session+console	30s	-	-	-
+GET /api/v1/operations/nodes	workloads	session+console	30s	-	-	-
+GET /api/v1/operations/nodes/{name}	workloads	session+console	30s	-	-	-
+GET /api/v1/operations/pods	workloads	session+console	30s	-	-	-
+GET /api/v1/operations/pods/{name}	workloads	session+console	30s	-	-	-
+GET /api/v1/operations/resource-history	workloads	session+console	30s	-	-	-
+GET /api/v1/operations/rollouts	workloads	session+console	30s	-	-	-
+GET /api/v1/operations/rollouts/{ns}/{kind}/{name}	workloads	session+console	30s	-	-	-
+GET /api/v1/pki/diagnostics	certificates	session+console	30s	-	-	-
+GET /api/v1/pki/installation	certificates	session+console	30s	-	-	-
+GET /api/v1/pki/issuers	certificates	session+console	30s	-	-	-
+GET /api/v1/pki/issuers/{name}	certificates	session+console	30s	-	-	-
+GET /api/v1/pki/logs	certificates	session+console	handler	-	-	-
+GET /api/v1/pki/requests	certificates	session+console	30s	-	-	-
+GET /api/v1/placement/nodes/{name}	disks	session	30s	-	-	-
+GET /api/v1/private-templates	workloads	session+console	30s	-	-	-
+GET /api/v1/private-templates/{id}/versions/{revision}	workloads	session+console	30s	-	-	-
+GET /api/v1/security-groups	vms	session	30s	-	-	-
+GET /api/v1/session	direct
+GET /api/v1/ssh-keys	vms	session	30s	-	-	-
+GET /api/v1/storage-classes	disks	session	30s	-	-	-
+GET /api/v1/storage/capacity	disks	session+console	30s	-	-	-
+GET /api/v1/storage/claims	disks	session+console	30s	-	-	-
+GET /api/v1/storage/classes	disks	session+console	30s	-	-	-
+GET /api/v1/storage/classes/{name}	disks	session+console	30s	-	-	-
+GET /api/v1/storage/longhorn	disks	session+console	30s	-	-	-
+GET /api/v1/storage/longhorn-ops/{collection}	disks	session+console	30s	-	-	-
+GET /api/v1/storage/longhorn/{name}	disks	session+console	30s	-	-	-
+GET /api/v1/storage/longhorn/{name}/metrics	disks	session+console	30s	-	-	-
+GET /api/v1/storage/snapshot-classes	disks	session+console	30s	-	-	-
+GET /api/v1/storage/snapshots	disks	session+console	30s	-	-	-
+GET /api/v1/storage/volumes	disks	session+console	30s	-	-	-
+GET /api/v1/storage/volumes/{name}	disks	session+console	30s	-	-	-
+GET /api/v1/workload-placement/nodes/{name}	workloads	session	30s	-	-	-
+GET /auth/callback	direct
+GET /auth/login	direct
+GET /branding/{digest}	direct
+GET /healthz	direct
+GET /readyz	direct
+GET /workspace-assets/{package}/{asset}	direct
+PATCH /api/v1/namespaces/{ns}/disks/{name}/management	disks	session	30s	invalidate	.YY..Y.Y.YY..Y.Y	=@lab
+PATCH /api/v1/namespaces/{ns}/load-balancers/{name}	vms	session+console	30s	invalidate	.YY..Y.Y.YY..Y.Y	=/apply@lab
+PATCH /api/v1/namespaces/{ns}/pools/{name}	vms	session	30s	invalidate	.YY..Y.Y.YY..Y.Y	=@lab
+PATCH /api/v1/namespaces/{ns}/vms/{name}/administration	vms	session	30s	invalidate	.YY..Y.Y.YY..Y.Y	=@lab
+PATCH /api/v1/namespaces/{ns}/vms/{name}/networks	vms	session	30s	invalidate	.YY.YY.Y.YY.YY.Y	=@lab
+PATCH /api/v1/namespaces/{ns}/vms/{name}/settings	vms	session	30s	invalidate	.YY.YY.Y.YY.YY.Y	=@lab
+PATCH /api/v1/namespaces/{ns}/vms/{name}/ssh-access	vms	session	30s	invalidate	.YY..Y.Y.YY..Y.Y	=@lab
+PATCH /api/v1/namespaces/{ns}/vms/{name}/template-yaml	vms	session	30s	invalidate	.YY..Y.Y.YY..Y.Y	=@lab
+POST /api/v1/catalog/cert-manager/git-change		session	30s	invalidate	.Y.....Y.Y.....Y	=@lab
+POST /api/v1/catalog/cert-manager/installation		session	30s	invalidate	.Y.....Y.Y.....Y	=@lab
+POST /api/v1/desk/appearance/review		session	30s	invalidate	.Y.....Y.Y.....Y	= review@lab
+POST /api/v1/desk/backups		session	30s	invalidate	.Y.....Y.Y.....Y	=@lab
+POST /api/v1/desk/check		session	30s	invalidate	.Y.....Y.Y.....Y	=@lab
+POST /api/v1/desk/remote/verify		session	30s	invalidate	.Y.....Y.Y.....Y	=@lab
+POST /api/v1/desk/restore/apply		session	30s	invalidate	.Y.....Y.Y.....Y	=@lab
+POST /api/v1/desk/restore/review		session	30s	invalidate	.Y.....Y.Y.....Y	=@lab
+POST /api/v1/desk/tasks		session	30s	invalidate	.Y..YYYY.Y..YYYY	=@lab
+POST /api/v1/desk/updates/apply		session	30s	invalidate+upgrade	.Y.....Y.Y.....Y	=@lab
+POST /api/v1/desk/updates/check		session	30s	invalidate+upgrade	.Y.....Y.Y.....Y	=@lab
+POST /api/v1/desk/updates/review		session	30s	invalidate+upgrade	.Y.....Y.Y.....Y	=@lab
+POST /api/v1/desk/workspaces		session	30s	invalidate	.Y.....Y.Y.....Y	=/review@lab
+POST /api/v1/dns/apply	vms	session+console	30s	invalidate	.Y.....Y.Y.....Y	=/review@reviewed
+POST /api/v1/dns/lookup	vms	session+console	30s	-	-	-
+POST /api/v1/dns/review	vms	session+console	30s	invalidate	YY.....YYY.....Y	=/review@reviewed
+POST /api/v1/dns/setup	vms	session+console	30s	invalidate	.Y.....Y.Y.....Y	=/review@reviewed
+POST /api/v1/drift/compare	gitops	session+console	30s	-	-	-
+POST /api/v1/extensions/review		session	30s	invalidate	.Y.....Y.Y.....Y	=@lab
+POST /api/v1/git/connection		session	30s	invalidate	.Y.....Y.Y.....Y	=@lab
+POST /api/v1/logbook/search	workloads	session+console	30s	-	-	-
+POST /api/v1/managed-namespaces	workloads	session	30s	invalidate	.YY......YY..YYY	=@lab
+POST /api/v1/marketplace/external-dns	vms	session+console	30s	invalidate	.Y.....Y.Y.....Y	=/review@reviewed
+POST /api/v1/namespace-setups/apply	workloads	session+console	30s	invalidate	.YY..YYY.YY..YYY	=@reviewed
+POST /api/v1/namespace-setups/review	workloads	session+console	30s	invalidate	.YY..YYY.YY..YYY	=@reviewed
+POST /api/v1/namespaces/{ns}/autoscalers/apply	workloads	session+console	30s	invalidate	.YY..Y.Y.YY..Y.Y	=/create@lab
+POST /api/v1/namespaces/{ns}/autoscalers/review	workloads	session+console	30s	invalidate	.YY..Y.Y.YY..Y.Y	=/create@lab
+POST /api/v1/namespaces/{ns}/bridge-networks	vms	session	30s	invalidate	.YY..Y.Y.YY..Y.Y	=@lab
+POST /api/v1/namespaces/{ns}/bridge-networks/manifest	vms	session	30s	invalidate	.YY..Y.Y.YY..Y.Y	=@lab
+POST /api/v1/namespaces/{ns}/certificates	certificates	session+console	30s	invalidate	.YY..Y.Y.YY..Y.Y	=/review@lab
+POST /api/v1/namespaces/{ns}/delivery/{kind}/{name}/reconcile	gitops	session+console	30s	invalidate	.........YY..Y.Y	=@lab
+POST /api/v1/namespaces/{ns}/disks	disks	session	30s	invalidate	.YY.YY.Y.YY.YY.Y	=@lab
+POST /api/v1/namespaces/{ns}/disks/{name}/copies	disks	session	30s	invalidate	.YY.YY.Y.YY.YY.Y	=@lab
+POST /api/v1/namespaces/{ns}/image-deployments/apply	workloads	session+console	30s	invalidate	.YY..Y.Y.YY..Y.Y	=@lab
+POST /api/v1/namespaces/{ns}/image-deployments/review	workloads	session+console	30s	invalidate	.YY..Y.Y.YY..Y.Y	=@lab
+POST /api/v1/namespaces/{ns}/image-updates/apply	workloads	session+console	30s	invalidate	.........YY..Y.Y	=@lab
+POST /api/v1/namespaces/{ns}/image-updates/check	workloads	session+console	30s	-	-	-
+POST /api/v1/namespaces/{ns}/image-updates/review	workloads	session+console	30s	invalidate	.........YY..Y.Y	=@lab
+POST /api/v1/namespaces/{ns}/images/resolve	workloads	session+console	30s	-	-	-
+POST /api/v1/namespaces/{ns}/imports	disks	session	30s	invalidate	.YY..Y.Y.YY..Y.Y	=@lab
+POST /api/v1/namespaces/{ns}/ingresses	vms	session+console	30s	invalidate	.YY..Y.Y.YY..Y.Y	=/review@lab
+POST /api/v1/namespaces/{ns}/load-balancers	vms	session+console	30s	invalidate	.YY..Y.Y.YY..Y.Y	=/apply@lab
+POST /api/v1/namespaces/{ns}/management/app-installs/confirm	workloads	session	30s	invalidate	.YY..Y.Y.YY..Y.Y	=@lab
+POST /api/v1/namespaces/{ns}/management/app-installs/operations/{id}/network-policy	workloads	session	30s	invalidate	.YY..Y.Y.YY..Y.Y	=/review@lab
+POST /api/v1/namespaces/{ns}/management/app-installs/plan	workloads	session	30s	-	-	-
+POST /api/v1/namespaces/{ns}/management/app-installs/resources	workloads	session	30s	invalidate	.YY..Y.Y.YY..Y.Y	=@lab
+POST /api/v1/namespaces/{ns}/management/app-installs/review	workloads	session	30s	invalidate	.YY..Y.Y.YY..Y.Y	=@lab
+POST /api/v1/namespaces/{ns}/management/{kind}	workloads	session	30s	invalidate	.YY..Y.Y.YY..Y.Y	=@lab
+POST /api/v1/namespaces/{ns}/operations/capacity/preview	workloads	session+console	30s	-	-	-
+POST /api/v1/namespaces/{ns}/operations/config-rollouts/apply	workloads	session+console	30s	invalidate	.YY..Y.Y.YY..Y.Y	=/review@lab
+POST /api/v1/namespaces/{ns}/operations/config-rollouts/review	workloads	session+console	30s	invalidate	.YY..Y.Y.YY..Y.Y	=/review@lab
+POST /api/v1/namespaces/{ns}/operations/limits/change	workloads	session+console	30s	invalidate	.YY..Y.Y.YY..Y.Y	=/review@lab
+POST /api/v1/namespaces/{ns}/operations/resource-advice/apply	workloads	session+console	30s	invalidate	.........Y.....Y	=/review@lab
+POST /api/v1/namespaces/{ns}/operations/resource-advice/review	workloads	session+console	30s	invalidate	.........Y.....Y	=/review@lab
+POST /api/v1/namespaces/{ns}/operations/rollouts/{kind}/{name}	workloads	session+console	30s	invalidate	.YY..Y.Y.YY..Y.Y	=/review@lab
+POST /api/v1/namespaces/{ns}/operations/route-checks	workloads	session+console	30s	-	-	-
+POST /api/v1/namespaces/{ns}/pki/certificates/{name}/export/download	certificates	session+console	30s	invalidate	.YY..Y.Y.YY..Y.Y	=/review/create/review@lab
+POST /api/v1/namespaces/{ns}/pki/certificates/{name}/export/enroll	certificates	session+console	30s	invalidate	.YY..Y.Y.YY..Y.Y	=/review/create/review@lab
+POST /api/v1/namespaces/{ns}/pki/certificates/{name}/export/inspect	certificates	session+console	30s	invalidate	.YY..Y.Y.YY..Y.Y	=/review/create/review@lab
+POST /api/v1/namespaces/{ns}/pki/certificates/{name}/export/register	certificates	session+console	30s	invalidate	.YY..Y.Y.YY..Y.Y	=/review/create/review@lab
+POST /api/v1/namespaces/{ns}/pki/certificates/{name}/export/review	certificates	session+console	30s	invalidate	.YY..Y.Y.YY..Y.Y	=/review/create/review@lab
+POST /api/v1/namespaces/{ns}/pki/change	certificates	session+console	30s	invalidate	.YY..Y.Y.YY..Y.Y	=/create/review@lab
+POST /api/v1/namespaces/{ns}/pki/issuer-credentials	certificates	session+console	30s	invalidate	.YY..Y.Y.YY..Y.Y	=/create/review@lab
+POST /api/v1/namespaces/{ns}/pki/issuers	certificates	session+console	30s	invalidate	.YY..Y.Y.YY..Y.Y	=/create/review@lab
+POST /api/v1/namespaces/{ns}/pods/{name}/terminal/tickets	workloads	session	30s	invalidate	.YY..Y.Y.YY..Y.Y	=@lab
+POST /api/v1/namespaces/{ns}/pools	vms	session	30s	invalidate	.YY..Y.Y.YY..Y.Y	=@lab
+POST /api/v1/namespaces/{ns}/promotions/apply	workloads	session+console	30s	invalidate	.........Y...Y.Y	=@lab
+POST /api/v1/namespaces/{ns}/promotions/export	workloads	session+console	30s	-	-	-
+POST /api/v1/namespaces/{ns}/promotions/review	workloads	session+console	30s	-	-	-
+POST /api/v1/namespaces/{ns}/protection/apply	workloads	session+console	30s	invalidate	.........YY..Y.Y	=@lab
+POST /api/v1/namespaces/{ns}/protection/review	workloads	session+console	30s	invalidate	.........YY..Y.Y	=@lab
+POST /api/v1/namespaces/{ns}/ssh-keys	vms	session	30s	invalidate	.YY..Y.Y.YY..Y.Y	=@lab
+POST /api/v1/namespaces/{ns}/stacks/apply	workloads	session+console	30s	invalidate	.........YY..Y.Y	=@lab
+POST /api/v1/namespaces/{ns}/stacks/import	workloads	session+console	30s	-	-	-
+POST /api/v1/namespaces/{ns}/stacks/review	workloads	session+console	30s	invalidate	.........YY..Y.Y	=@lab
+POST /api/v1/namespaces/{ns}/storage/claims/change	disks	session+console	30s	invalidate	.YY..Y.Y.YY..Y.Y	=/grow/review@lab
+POST /api/v1/namespaces/{ns}/storage/snapshots	disks	session+console	30s	invalidate	.YY..Y.Y.YY..Y.Y	=/grow/review@lab
+POST /api/v1/namespaces/{ns}/uploads	disks	session	30s	invalidate	.YY.YY.Y.YY.YY.Y	=@lab
+POST /api/v1/namespaces/{ns}/uploads/{name}/bind	disks	session	30s	invalidate	.YY.YY.Y.YY.YY.Y	=@lab
+POST /api/v1/namespaces/{ns}/uploads/{name}/content	disks	session	handler	invalidate	.YY.YY.Y.YY.YY.Y	=@lab
+POST /api/v1/namespaces/{ns}/vms	vms,disks	session	30s	invalidate	.YY.YY.Y.YY.YY.Y	=@lab
+POST /api/v1/namespaces/{ns}/vms/{name}/attachments	vms,disks	session	30s	invalidate	.YY.YY.Y.YY.YY.Y	=@lab
+POST /api/v1/namespaces/{ns}/vms/{name}/consoles/{consoleMode}/tickets	vms	session	30s	invalidate	.YY.YY.Y.YY.YY.Y	=@lab
+POST /api/v1/namespaces/{ns}/vms/{name}/detachments	vms,disks	session	30s	invalidate	.YY.YY.Y.YY.YY.Y	=@lab
+POST /api/v1/namespaces/{ns}/vms/{name}/git-change	vms	session	30s	invalidate	.Y.....Y.Y.....Y	=@lab
+POST /api/v1/namespaces/{ns}/vms/{name}/hotplug	vms,disks	session	30s	invalidate	.YY.YY.Y.YY.YY.Y	=@lab
+POST /api/v1/namespaces/{ns}/vms/{name}/migrate	vms	session	30s	invalidate	.YY.YY.Y.YY.YY.Y	=@lab
+POST /api/v1/namespaces/{ns}/vms/{name}/pause	vms	session	30s	invalidate	.YY.YY.Y.YY.YY.Y	=@lab
+POST /api/v1/namespaces/{ns}/vms/{name}/recovery	vms	session	30s	invalidate	.YY.YY.Y.YY.YY.Y	=@lab
+POST /api/v1/namespaces/{ns}/vms/{name}/recovery/{snapshot}	vms	session	30s	invalidate	.YY..Y.Y.YY..Y.Y	=@lab
+POST /api/v1/namespaces/{ns}/vms/{name}/restart	vms	session	30s	invalidate	.YY.YY.Y.YY.YY.Y	=@lab
+POST /api/v1/namespaces/{ns}/vms/{name}/resume	vms	session	30s	invalidate	.YY.YY.Y.YY.YY.Y	=@lab
+POST /api/v1/namespaces/{ns}/vms/{name}/services	vms	session	30s	invalidate	.YY..Y.Y.YY..Y.Y	=@lab
+POST /api/v1/namespaces/{ns}/vms/{name}/start	vms	session	30s	invalidate	.YY.YY.Y.YY.YY.Y	=@lab
+POST /api/v1/namespaces/{ns}/vms/{name}/stop	vms	session	30s	invalidate	.YY.YY.Y.YY.YY.Y	=@lab
+POST /api/v1/namespaces/{ns}/vms/{name}/template-yaml	vms	session	30s	invalidate	.YY..Y.Y.YY..Y.Y	=@lab
+POST /api/v1/namespaces/{ns}/workload-proposals/apply	workloads,gitops	session	30s	invalidate	.Y.....Y.Y.....Y	=@lab
+POST /api/v1/namespaces/{ns}/workload-proposals/review	workloads,gitops	session	30s	invalidate	.Y.....Y.Y.....Y	=@lab
+POST /api/v1/namespaces/{ns}/workloads/{kind}	workloads	session	30s	invalidate	.YY..Y.Y.YY..Y.Y	POST /api/v1/namespaces/{ns}/workloads/deployments/review@lab
+POST /api/v1/namespaces/{ns}/workloads/{kind}/{name}/actions	workloads	session	30s	invalidate	.YY..Y.Y.YY..Y.Y	POST /api/v1/namespaces/{ns}/workloads/deployments/{name}/actions/review@lab
+POST /api/v1/operations/alerts/rules/preview	workloads	session+console	30s	-	-	-
+POST /api/v1/operations/alerts/silences/apply	workloads	session+console	30s	invalidate	.........Y.....Y	=@reviewed
+POST /api/v1/operations/alerts/silences/receipt	workloads	session+console	30s	invalidate	.........Y.....Y	=@reviewed
+POST /api/v1/operations/alerts/silences/review	workloads	session+console	30s	invalidate	.........Y.....Y	=@reviewed
+POST /api/v1/operations/evacuations/apply	workloads	session+console	30s	invalidate	.........YY....Y	=/review@lab
+POST /api/v1/operations/evacuations/review	workloads	session+console	30s	invalidate	.........YY....Y	=/review@lab
+POST /api/v1/operations/node-scheduling	workloads	session+console	30s	invalidate	.........YY....Y	=/review@lab
+POST /api/v1/pki/installation/review	certificates	session+console	30s	invalidate	.YY....Y.YY....Y	=/create/review@lab
+POST /api/v1/pki/issuer-credentials	certificates	session+console	30s	invalidate	.YY....Y.YY....Y	=/create/review@reviewed
+POST /api/v1/pki/issuers	certificates	session+console	30s	invalidate	.YY....Y.YY....Y	=/create/review@lab
+POST /api/v1/private-templates/apply	workloads	session+console	30s	invalidate	.....YYY.....YYY	=@lab
+POST /api/v1/private-templates/review	workloads	session+console	30s	invalidate	.....YYY.....YYY	=@lab
+POST /api/v1/security-groups	vms	session	30s	invalidate	.YY..YYY.YY..YYY	=/review@lab
+POST /api/v1/storage/classes/change	disks	session+console	30s	invalidate	.........YY....Y	=/grow/review@lab
+POST /api/v1/storage/longhorn-ops/{collection}	disks	session+console	handler	invalidate	.........YY....Y	=/grow/review@lab
+POST /api/v1/storage/volumes/change	disks	session+console	30s	invalidate	.........YY....Y	=/grow/review@lab
+POST /auth/logout	direct
+POST /auth/password	direct
+POST /auth/password/change	direct
+POST /auth/setup	direct
+PUT /api/v1/desk/appearance		session	30s	invalidate	.Y.....Y.Y.....Y	= review@lab
+PUT /api/v1/desk/profile		session	30s	invalidate	YY.YYYYYYY.YYYYY	=@lab
+PUT /api/v1/desk/remote		session	30s	invalidate	.Y.....Y.Y.....Y	=@lab
+PUT /api/v1/desk/settings		session	30s	invalidate	.Y.....Y.Y.....Y	=@lab

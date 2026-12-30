@@ -147,6 +147,9 @@ func (s *Server) fluxReconcile(r *http.Request) bool {
 	return s.writable(r) && os.Getenv("CLUSTERDESK_FLUX_RECONCILE") == "true" && (s.Mode != "managed" || s.principal(r).role == "administrator")
 }
 func (s *Server) permitWrite(r *http.Request, pattern string) bool {
+	if access, ok := domainAccess(pattern); ok {
+		return (routePolicy{access: access, pattern: pattern}).permitsWrite(s, r)
+	}
 	// Namespace setup validates the body target and creation grant in the handler.
 	if strings.HasPrefix(pattern, "POST /api/v1/namespace-setups/") {
 		return s.writable(r) && (s.Mode != "managed" || s.principal(r).role == "administrator")
@@ -156,9 +159,6 @@ func (s *Server) permitWrite(r *http.Request, pattern string) bool {
 	}
 	if pattern == catalogGitRoute {
 		return s.canCatalogGit(r)
-	}
-	if strings.HasPrefix(pattern, "POST /api/v1/namespaces/{ns}/workload-proposals/") {
-		return s.gitAdmin(r)
 	}
 	if strings.HasPrefix(pattern, "POST /api/v1/namespaces/{ns}/autoscalers/") {
 		return s.writable(r) && (s.Mode != "managed" || s.principal(r).role == "administrator" && s.managesNamespace(r, r.PathValue("ns")))
@@ -251,7 +251,7 @@ func (s *Server) permitWrite(r *http.Request, pattern string) bool {
 	if s.principal(r).role == "administrator" {
 		return true
 	}
-	if strings.HasSuffix(pattern, "/ssh-access") || strings.HasSuffix(pattern, "/ssh-keys") || strings.Contains(pattern, "/{ns}/management/") || strings.Contains(pattern, "/{ns}/workloads/") || strings.Contains(pattern, "/terminal/") || r.Method == http.MethodDelete || strings.Contains(pattern, "/{ns}/pools") || strings.Contains(pattern, "/{ns}/load-balancers") || strings.Contains(pattern, "/{ns}/certificates") || strings.Contains(pattern, "/{ns}/ingresses") {
+	if strings.HasSuffix(pattern, "/ssh-access") || strings.HasSuffix(pattern, "/ssh-keys") || strings.Contains(pattern, "/{ns}/management/") || strings.Contains(pattern, "/{ns}/workloads/") || strings.Contains(pattern, "/terminal/") || r.Method == http.MethodDelete || strings.Contains(pattern, "/{ns}/pools") || strings.Contains(pattern, "/{ns}/certificates") || strings.Contains(pattern, "/{ns}/ingresses") {
 		return false
 	}
 	for _, suffix := range []string{"/bridge-networks/manifest", "/bridge-networks", "/services", "/administration", "/template-yaml", "/recovery/{snapshot}", "/imports", "/disks/{name}/management"} {
