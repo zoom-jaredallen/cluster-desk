@@ -2,7 +2,7 @@
 
 [Review](README.md) · [Ten detailed work items](findings.md) · [Scorecard](scorecard.md) · [Measurements](evidence.md)
 
-**Phase 11 has a [local verification record](../phase-11-verification.md). Phases 12–14 remain proposals.** Each phase should produce a releasable checkpoint with unchanged user behavior, supported wire formats and on-disk recovery semantics. A checkpoint does not authorize publication or rollout. Keep unrelated feature development independent. Never use a target score as a reason to weaken a check.
+**[Phase 11](../phase-11-verification.md) is on main. [Phase 12](../phase-12-verification.md) is implemented locally. Phases 13 and 14 remain proposals.** Each phase should produce a releasable checkpoint with unchanged user behavior, supported wire formats and on-disk recovery semantics. A checkpoint does not authorize publication or rollout. Keep unrelated feature development independent. Never use a target score as a reason to weaken a check.
 
 | Phase | Outcome | Work | Added effort | Cumulative days | Target /100 |
 | --- | --- | --- | ---: | ---: | ---: |
@@ -81,7 +81,7 @@ These are **proposed additions and extensions**. Existing limits remain enforcea
 
 ## Acceptance record for each checkpoint
 
-Copy this table into the dated evidence record. The [scorecard](scorecard.md) contains all criterion targets. A phase is complete only with actual results, test links and an explicit disposition for every missed or deferred goal.
+The [Phase 12 evidence record](../phase-12-verification.md#checkpoint) separates results from the targets below. Copy this table into the dated evidence record. The [scorecard](scorecard.md) contains all criterion targets. A phase is complete only with actual results, test links and an explicit disposition for every missed or deferred goal.
 
 | Check | Baseline | P11 | P12 | P13 | P14 |
 | --- | --- | --- | --- | --- | --- |
