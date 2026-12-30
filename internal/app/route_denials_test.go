@@ -1,7 +1,9 @@
 package app
 
 import (
+	"context"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"clusterdesk.local/clusterdesk/internal/modules"
@@ -47,5 +49,25 @@ func TestRouteDenialsBeforeDispatch(t *testing.T) {
 				t.Fatalf("got %d, want %d", w.Code, tc.status)
 			}
 		})
+	}
+}
+
+// Internal callers (for example pool publication) can ask about a route
+// without going through ServeMux. A stale operation must not inherit generic
+// namespace write permission when it no longer has a registrar entry.
+func TestUnregisteredDomainWritesDenied(t *testing.T) {
+	s := Server{Mode: "managed", Writes: true, Managed: &Managed{namespaces: []string{"lab"}}}
+	for _, pattern := range []string{
+		"POST /api/v1/namespaces/{ns}/workload-proposals/removed",
+		"POST /api/v1/namespaces/{ns}/load-balancers/{name}",
+		"PUT /api/v1/namespaces/{ns}/load-balancers",
+	} {
+		method, _, _ := strings.Cut(pattern, " ")
+		r := httptest.NewRequest(method, "/", nil)
+		r.SetPathValue("ns", "lab")
+		r = r.WithContext(context.WithValue(r.Context(), principalKey{}, principal{"user", "operator"}))
+		if s.permitWrite(r, pattern) {
+			t.Error(pattern, "received a fallback grant")
+		}
 	}
 }

@@ -1,6 +1,16 @@
 package app
 
-import "net/http"
+import (
+	"net/http"
+	"strings"
+)
+
+const (
+	proposalPath     = "/api/v1/namespaces/{ns}/workload-proposals/"
+	servicePath      = "/api/v1/namespaces/{ns}/load-balancers"
+	serviceTargets   = "/api/v1/namespaces/{ns}/load-balancer-targets"
+	serviceInventory = "/api/v1/load-balancers"
+)
 
 // Both HTTP registration and in-process permission checks use these definitions.
 type domainRoute struct {
@@ -10,7 +20,7 @@ type domainRoute struct {
 }
 
 func proposalRoutes() []domainRoute {
-	const root = "/api/v1/namespaces/{ns}/workload-proposals/"
+	const root = proposalPath
 	return []domainRoute{
 		{"POST " + root + "review", proposalWrite, (*Server).reviewWorkloadProposal},
 		{"POST " + root + "apply", proposalWrite, (*Server).applyWorkloadProposal},
@@ -19,13 +29,13 @@ func proposalRoutes() []domainRoute {
 }
 
 func loadBalancerRoutes() []domainRoute {
-	const root = "/api/v1/namespaces/{ns}/load-balancers"
+	const root = servicePath
 	return []domainRoute{
-		{"GET /api/v1/namespaces/{ns}/load-balancer-targets", readAccess, (*Server).lbTargets},
+		{"GET " + serviceTargets, readAccess, (*Server).lbTargets},
 		{"POST " + root, serviceWrite, (*Server).lbChange},
 		{"PATCH " + root + "/{name}", serviceWrite, (*Server).lbChange},
 		{"DELETE " + root + "/{name}", serviceWrite, (*Server).lbChange},
-		{"GET /api/v1/load-balancers", readAccess, (*Server).loadBalancers},
+		{"GET " + serviceInventory, readAccess, (*Server).loadBalancers},
 		{"GET " + root + "/{name}", readAccess, (*Server).loadBalancers},
 	}
 }
@@ -45,15 +55,25 @@ func (s *Server) bindDomain(mux routeRegistry, routes []domainRoute, console boo
 	}
 }
 
+// Direct permission checks must resolve the same method and pattern as
+// ServeMux. Never fall through to legacy grants for an unknown domain verb.
 func domainAccess(pattern string) (routeAccess, bool) {
-	for _, routes := range [][]domainRoute{proposalRoutes(), loadBalancerRoutes()} {
-		for _, route := range routes {
-			if pattern == route.pattern {
-				return route.access, true
-			}
+	_, path, _ := strings.Cut(pattern, " ")
+	var routes []domainRoute
+	switch {
+	case strings.HasPrefix(path, proposalPath):
+		routes = proposalRoutes()
+	case path == servicePath || strings.HasPrefix(path, servicePath+"/") || path == serviceInventory || path == serviceTargets:
+		routes = loadBalancerRoutes()
+	default:
+		return 0, false
+	}
+	for _, r := range routes {
+		if r.pattern == pattern && r.access != existingWrite {
+			return r.access, true
 		}
 	}
-	return 0, false
+	return 0, true
 }
 
 func (s *Server) auditRoute(w *activityWriter, r *http.Request, p routePolicy) {
