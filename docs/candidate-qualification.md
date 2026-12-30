@@ -12,7 +12,7 @@ The 1.0 series covers the [0.5–1.0 implementation milestones](superpowers/plan
 
 **Kubelab infrastructure passed.** Kustomize built successfully. The Helm render changed only chart labels and image references. Both changed Flux objects passed strict server-side admission. The Deployment, claim, volume, grants and CronJob schedule retained their identities or settings. The Pod on the ARM64 worker became ready after one refused readiness probe during startup. The service had a ready endpoint, the console had zero restarts and the service account could list Pods but could not create ClusterRoleBindings. The first scheduled verification job on the new image succeeded at 13:05 AEDT. One expired lease in an unrelated namespace predated the rollout and did not change.
 
-**Kubelab browser check blocked.** The ingress returned HTTP 401 for the configured sign-in both before and after the upgrade. Authenticated UI behavior needs a fresh check with valid ingress credentials. Access settings were preserved.
+**Kubelab browser check passed.** After correcting the local sign-in configuration, authenticated session and scoped Deployment reads returned 200 through HTTPS. The live Deployment UID and the frontend asset matched the expected deployment and Pi5 build. Chromium opened and reloaded workload detail, checked the dark Dashboard at a 390 px phone width and reloaded Apps and Marketplace at desktop width. No browser errors or failed requests were observed. The access policy and ingress credentials on the cluster were unchanged.
 
 ## Phase 10 on Pi5
 
