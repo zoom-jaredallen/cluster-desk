@@ -101,7 +101,7 @@ The function drop of 1.52 percentage points required review. All 34 previously m
 
 ## Checkpoint
 
-**30 December 2026 AEDT · code at `a9304b3` · macOS arm64.** Separate QA, shell and settings owners used isolated worktrees. Each implementation received an independent read-only review and a scoped recheck of fixes. The integration branch is `codex/phase-12`.
+**30 December 2026 AEDT · application at `a9304b3`, build checks at `088ff90` · macOS arm64.** Separate QA, shell and settings owners used isolated worktrees. Each implementation received an independent read-only review and a scoped recheck of fixes. The integration branch is `codex/phase-12`.
 
 | Check | Phase 11 | Phase 12 local result |
 | --- | --- | --- |
@@ -122,7 +122,7 @@ On the final implementation, 20 focused Firefox cases passed under the managed w
 
 Revert discovery separately at `ccf6617` if needed, carrying forward any later suites in the explicit list. Revert Operations as a unit from `4092c5b` through `37a3ef3`, including the shell bindings. Roll back the entire settings change from `cac7cf4` through `a9304b3` together. Always check current state before repeating an uncertain operation. No server API, schema, credential, chart or data migration changed. No release, cluster operation, live backup, restore or endurance test was performed for Phase 12. Pi5 revision 47 remains the performance reference.
 
-The complete local command on `a9304b3` was `mise exec -- uv run --managed-python make verify-development FRAMEWORK_PYTHON=python`. It passed on the first run of that revision. The test counts below refer to this run only.
+The full local command on `a9304b3` was `mise exec -- uv run --managed-python make verify-development FRAMEWORK_PYTHON=python`. It passed on the first run of that revision. The test counts below refer to this run only.
 
 | Group | Result |
 | --- | --- |
@@ -133,3 +133,10 @@ The complete local command on `a9304b3` was `mise exec -- uv run --managed-pytho
 | Developer tools | Three SDK viewer cases, SDK type checks, developer build, viewer and preview Go checks passed. |
 
 Vite reported existing lucide-react module directive warnings. Helm recommended a chart icon. Neither changed the result. The build and browser checks are local. The new branch has no GitHub Actions result yet.
+
+
+### Final build review
+
+The independent whole-branch review found that the shell build could not see a cycle confined to an optional package. At `088ff90`, the [build plugin](../../web/scripts/shell-graph.mjs) also runs inside each of the four workspace builds. A [production packager regression](../../web/tests/shell-graph.test.ts) demonstrated that a certificate-only cycle previously passed. The same fixture now rejects the cycle and accepts type-only and deferred references. The reviewer confirmed the correction.
+
+All 131 unit tests, the production build, the paired static checks and eight focused Chrome cases for delivery and SSH passed after this build-only change. The 383 UI artifacts matched the earlier build byte for byte. Of the four additional SSH assets, the generator WASM and its compressed copy differed. The binary embeds the Git revision and build time. The two SSH cases passed on the rebuilt worker. The six measured delivery totals were unchanged. The 650-case suite ran on the application revision above. It was not repeated after this build-only change.
