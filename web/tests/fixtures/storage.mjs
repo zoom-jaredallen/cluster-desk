@@ -1,6 +1,7 @@
+import { immutable } from "./immutable.mjs";
 import { fixture } from "./inventory.mjs";
 
-export const storageReview = {
+export const storageReview = immutable({
   uid: "disk-root",
   resourceVersion: "17",
   claimUid: "claim",
@@ -11,7 +12,7 @@ export const storageReview = {
   allocated: "24Gi",
   className: "longhorn",
   volumeMode: "Filesystem",
-};
+});
 
 export async function storageFixture(
   t,

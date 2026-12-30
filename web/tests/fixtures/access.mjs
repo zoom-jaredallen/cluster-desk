@@ -1,3 +1,4 @@
+import { immutable } from "./immutable.mjs";
 // Shared session and VM administration responses.
 
 export async function access(page, role, writeNamespaces = ["lab"]) {
@@ -15,7 +16,7 @@ export async function access(page, role, writeNamespaces = ["lab"]) {
     }),
   );
 }
-export const adminReport = {
+export const adminReport = immutable({
   resourceVersion: "14",
   instanceUID: "",
   instanceVersion: "",
@@ -30,7 +31,7 @@ export const adminReport = {
   retainedDisks: ["iso"],
   cascadeReason: "",
   deleteReview: "review-14",
-};
+});
 export async function administration(page, report = adminReport) {
   const writes = [];
   await page.route(
@@ -61,11 +62,11 @@ export const accountIdentity = (extra) => ({
   writeNamespaces: [],
   ...extra,
 });
-export const signedInIdentity = accountIdentity({
+export const signedInIdentity = immutable(accountIdentity({
   authenticated: true,
   writable: true,
   uploadConfigured: true,
   username: "admin",
   role: "administrator",
   allNamespaceAdmin: true,
-});
+}));
