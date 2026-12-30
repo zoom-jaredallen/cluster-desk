@@ -2,7 +2,7 @@
 
 [Review](README.md) · [Ten detailed work items](findings.md) · [Scorecard](scorecard.md) · [Measurements](evidence.md)
 
-**[Phase 11](../phase-11-verification.md) is on main. [Phase 12](../phase-12-verification.md) is implemented locally. Phases 13 and 14 remain proposals.** Each phase should produce a releasable checkpoint with unchanged user behavior, supported wire formats and on-disk recovery semantics. A checkpoint does not authorize publication or rollout. Keep unrelated feature development independent. Never use a target score as a reason to weaken a check.
+**[Phase 11](../phase-11-verification.md) and [Phase 12](../phase-12-verification.md) are on main. [Phase 13](../phase-13-verification.md) is implemented locally. Phase 14 remains proposed.** Each phase should produce a releasable checkpoint with unchanged user behavior, supported wire formats and on-disk recovery semantics. A checkpoint does not authorize publication or rollout. Keep unrelated feature development independent. Never use a target score as a reason to weaken a check.
 
 | Phase | Outcome | Work | Added effort | Cumulative days | Target /100 |
 | --- | --- | --- | ---: | ---: | ---: |
@@ -40,6 +40,8 @@ Estimates are engineer-days for an experienced contributor including focused tes
 **Recovery.** Keep serial registration available until parity is demonstrated. Revert a route family or settings transition and its consumers together. An ambiguous settings result always requires readback. No data repair should be necessary.
 
 ## Phase 13 · Separate server policy from domain work
+
+See the [implementation plan](../phase-13-plan.md) and [local results](../phase-13-verification.md). The two pilot registrars cover workload proposals and load balancers.
 
 **Prerequisites.** Phase 11 checks and Phase 12 client traces. The server owner defines a route policy matrix and an independent denied-operation corpus. The recovery owner defines the claim snapshot boundary. Prove behavior under missing optional controllers.
 
@@ -81,7 +83,7 @@ These are **proposed additions and extensions**. Existing limits remain enforcea
 
 ## Acceptance record for each checkpoint
 
-The [Phase 12 evidence record](../phase-12-verification.md#checkpoint) separates results from the targets below. Copy this table into the dated evidence record. The [scorecard](scorecard.md) contains all criterion targets. A phase is complete only with actual results, test links and an explicit disposition for every missed or deferred goal.
+The [Phase 13 evidence record](../phase-13-verification.md#checkpoint) separates results from the targets below. Copy this table into the dated evidence record. The [scorecard](scorecard.md) contains all criterion targets. A phase is complete only with actual results, test links and an explicit disposition for every missed or deferred goal.
 
 | Check | Baseline | P11 | P12 | P13 | P14 |
 | --- | --- | --- | --- | --- | --- |
