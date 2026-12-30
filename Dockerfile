@@ -17,7 +17,7 @@ ARG TARGETARCH
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w" -o /clusterdesk ./cmd/clusterdesk
 
 FROM build AS test
-RUN apk add --no-cache build-base git
+RUN apk add --no-cache build-base git python3
 RUN go test -race ./...
 RUN cd integrations/mcp && go test -race ./...
 

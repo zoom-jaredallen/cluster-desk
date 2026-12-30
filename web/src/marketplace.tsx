@@ -30,7 +30,6 @@ import { useData } from "./use-data";
 import { Drawer, Pair, Status } from "./components";
 import type {
   Catalog,
-  Package as PackageInfo,
   PackagePlan,
   PackageInstallRequest,
 } from "./api/generated";

@@ -9,7 +9,7 @@ import {
   type ControlledPresentation,
 } from "./table-presentation";
 import { Fragment, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { ArrowDown, ArrowUp, ArrowUpDown, Search, X } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, Search } from "lucide-react";
 
 import { collator, orderedRows, statusCounts, type Value } from "./table-order";
 export type Column<T> = {

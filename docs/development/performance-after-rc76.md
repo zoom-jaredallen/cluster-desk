@@ -210,7 +210,8 @@ The lab coordinator supplies a unique private evidence directory, a pinned host 
 ```sh
 node web/scripts/run-endurance.mjs "$ORIGIN" "$RUN" "$LOGIN_FILE" "$EXPECTED_ASSET" "$NAMESPACE"
 # After collecting the completed host window, result and samples in the same directory
-python3 -B scripts/endurance/gate.py "$RUN" "$EXPECTED_COMMIT"
+# Current verifier requires an independent manifest captured before the window.
+python3 -B scripts/endurance/gate.py "$RUN" "$EXPECTED_COMMIT" --manifest "$PREFLIGHT"
 ```
 
 Require 241 consecutive 30-second samples including both endpoints, 25 five-minute checks with HTTP 200 for health and 401 for unauthenticated inventory, and 20 on-time cycles with successful API responses and UI assertions. Stop on an activity gap, changed identity, incorrect build, unexpected write, browser error or invalid response. Require working set below 192 MiB and at most 16 MiB median growth between hours. Keep the 80 °C limit, 512 MiB minimum available memory and 5 GiB minimum free space. Only the live runner qualifies. Fixture smoke results cannot promote a build.

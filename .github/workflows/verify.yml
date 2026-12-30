@@ -22,41 +22,32 @@ jobs:
         with:
           node-version: "24"
           package-manager-cache: false
-      - run: python3 api/generate.py --check
-      - name: Exercise the release verifier
-        run: python3 -B scripts/test_verify_release.py
-      - name: Check optional workstation viewer
-        run: python3 -B -m unittest discover -s integrations/viewer
-      - name: Check lab regression suite configuration
-        run: python3 -B -m unittest discover -s scripts/e2e -p 'test_*.py'
-      - name: Check offline installation evidence
-        run: python3 -B -m unittest discover -s scripts/marketplace
-      - name: Test standalone marketplace recovery and retention
-        run: python3 -B -m unittest discover -s internal/catalog/standalone
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: |
+            go.sum
+            integrations/mcp/go.sum
+            integrations/updater/go.sum
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5
+        with:
+          version: v3.22.1
       - name: Install pinned OpenAPI compatibility checker
         run: |
           make install-oasdiff
           echo "$PWD/bin/tools" >> "$GITHUB_PATH"
-      - name: Test REST compatibility checks
-        run: python3 -B scripts/test_compatibility.py
+      - name: Verify offline suites and compare manifests
+        run: make verify-offline
       - name: Compare REST contract with previous published release
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 scripts/check_compatibility.py
-      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
-        with:
-          go-version-file: go.mod
-      - name: Check development roles, SDK register and isolated workflow
-        run: make framework
       - name: Test UI in Chromium
-        working-directory: web
         env:
           CHROME_BIN: /usr/bin/google-chrome
-        run: |
-          npm ci
-          npm run test:browser
-          npm run build:developer
-          node --test tests/developer.test.mjs
+        run: make verify-browser
+      - name: Vet Go with embedded web assets
+        run: make verify-vet
   dependencies:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
@@ -86,11 +77,10 @@ jobs:
       - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5
         with:
           version: v3.22.1
-      - name: Verify chart and native image
+      - name: Verify chart
+        run: make verify-chart
+      - name: Verify native image
         run: |
-          bash scripts/test-chart.sh
-          helm lint deploy/chart --strict
-          helm template cluster-desk deploy/chart --set tls.secretName=web-tls --set allowWrites=true > /dev/null
           docker buildx build --output type=cacheonly --platform "linux/$ARCH" --target test .
           docker build --provenance=false --platform "linux/$ARCH" -t "$IMAGE" .
           test "$(docker inspect -f '{{.Architecture}}' "$IMAGE")" = "$ARCH"

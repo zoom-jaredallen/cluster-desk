@@ -8,7 +8,7 @@ import { Drawer, Warnings } from "./components";
 import { digestPattern, parseReference } from "./image-deployment";
 import { ExchangeUnavailable } from "./json-request";
 import {
-  LifecycleConflict, LifecycleNotice, LifecycleProblem, LifecycleReview, StackSteps, lifecycleBase, lifecyclePost,
+  LifecycleConflict, LifecycleProblem, LifecycleReview, StackSteps, lifecycleBase, lifecyclePost,
   lifecycleRead, operationPath, useLifecycleSubmit,
 } from "./stack-progress";
 

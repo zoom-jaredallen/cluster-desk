@@ -22,10 +22,14 @@ module-conformance:
 	go run ./cmd/modulecheck -dir examples/modules -public-key examples/module-trust/example.pem
 bench-pi:
 	python3 scripts/bench-pod.py "$(NAMESPACE)" "$(POD)" $(BENCH_ARGS)
-verify-release: contracts module-conformance
-	python3 -B scripts/test_verify_release.py
+.PHONY: verify-release-tools verify-chart
+verify-release: verify-release-tools verify-chart
+verify-release-tools: contracts module-conformance
+	$(FRAMEWORK_PYTHON) -B scripts/test_verify_release.py
+verify-chart:
 	bash scripts/test-chart.sh
 	helm lint deploy/chart --strict
+	helm template cluster-desk deploy/chart --set tls.secretName=web-tls --set allowWrites=true >/dev/null
 	helm template cluster-desk deploy/chart --set modulesConfigMap=modules --set moduleTrustConfigMap=trust >/dev/null
 
 .PHONY: test-e2e
@@ -45,18 +49,39 @@ framework:
 	@test -n "$(FRAMEWORK_PYTHON)" || { echo "Set FRAMEWORK_PYTHON to Python 3.11 or newer" >&2; exit 1; }
 	$(FRAMEWORK_PYTHON) -B -m unittest discover -s scripts/development
 	$(FRAMEWORK_PYTHON) -B -m unittest discover -s scripts/performance
+	$(FRAMEWORK_PYTHON) -B -m unittest discover -s scripts/quality
 	$(FRAMEWORK_PYTHON) -B scripts/development/check.py
 
-verify-development: export PATH := $(CURDIR)/bin/tools:$(PATH)
-verify-development: framework verify-console-updates
+# CI runs the same portable targets. The native Docker jobs provide the race
+# and UI unit tests in 'test' on both architectures. Keep live tests separate.
+.PHONY: verify-vet suite-manifest verify-offline verify-browser verify-updater verify-python
+suite-manifest:
+	@$(FRAMEWORK_PYTHON) -B scripts/development/suites.py
+
+verify-development: verify-offline verify-chart test verify-browser
+	$(MAKE) verify-vet
+
+verify-offline: export PATH := $(CURDIR)/bin/tools:$(PATH)
+verify-offline: suite-manifest framework verify-release-tools verify-python verify-updater
+
+verify-python:
 	@command -v oasdiff >/dev/null || { echo "Run make install-oasdiff first" >&2; exit 1; }
-	$(MAKE) test
-	$(MAKE) lint verify-release
+	$(FRAMEWORK_PYTHON) -B -m unittest discover -s scripts/e2e -p 'test_*.py'
+	$(FRAMEWORK_PYTHON) -B -m unittest discover -s integrations/viewer
+	$(FRAMEWORK_PYTHON) -B -m unittest discover -s scripts/marketplace
+	$(FRAMEWORK_PYTHON) -B -m unittest discover -s scripts/endurance
+	$(FRAMEWORK_PYTHON) -B -m unittest discover -s internal/catalog/standalone
+	$(FRAMEWORK_PYTHON) -B scripts/test_compatibility.py
+
+verify-updater:
+	bash scripts/test-console-updates.sh
+	cd integrations/updater && go test ./... && go vet ./...
+
+verify-vet:
+	$(MAKE) lint
 	cd integrations/mcp && go vet ./...
-	python3 -B -m unittest discover -s scripts/e2e -p 'test_*.py'
-	python3 -B -m unittest discover -s integrations/viewer
-	python3 -B -m unittest discover -s internal/catalog/standalone
-	python3 -B scripts/test_compatibility.py
+
+verify-browser: web
 	cd web && node --test tests/browser.test.mjs
 	cd web && node --test tests/certificate-platform.test.mjs
 	$(MAKE) developer-check
@@ -79,7 +104,5 @@ performance-local:
 	cd web && npm run build:ui && node --test --test-name-pattern='performance budget' tests/browser.test.mjs
 
 .PHONY: verify-console-updates
-verify-console-updates: contracts
-	bash scripts/test-console-updates.sh
+verify-console-updates: contracts verify-updater
 	go test -race ./cmd/console-feed ./internal/selfupdate ./internal/gitvm
-	cd integrations/updater && go test ./... && go vet ./...

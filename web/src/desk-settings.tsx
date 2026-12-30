@@ -13,7 +13,6 @@ import {
   History,
   ShieldCheck,
   SlidersHorizontal,
-  Star,
   Upload,
   Trash2,
 } from "lucide-react";

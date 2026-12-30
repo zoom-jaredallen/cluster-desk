@@ -34,6 +34,12 @@ uses Chromium.
 
 The [workflow](../../.github/workflows/verify.yml) runs contract checks, Chromium and native ARM64 and AMD64 builds. Dependency review applies to pull requests. Publication applies to version tags. A local pass cannot establish the outcome of a remote job.
 
+### Offline suite parity
+
+Run `mise exec -- uv run --managed-python make suite-manifest FRAMEWORK_PYTHON=python` for the expanded local and CI commands. The manifest compares the portable Make targets and the native Docker test stage. It fails on command drift, conditional shared steps or a missing Python prerequisite for the installer protocol. Run `make verify-offline verify-chart` for the fixture, generator, conformance, updater and Helm groups. These include negative tests that deliberately break individual commands inside a disposable directory. A manifest match alone does not establish successful execution or identical case-level coverage.
+
+`make verify-development` adds the native Go race suites, unit tests, browser and developer checks and vet. It builds the common web assets once. GitHub runs race and web unit checks in the native Docker builds, runs the browser and vet on the contracts runner, and performs platform image smoke checks separately. Previous-release lookup, dependency review, publication and lab runs are outside the shared offline list. See [Phase 11](phase-11-verification.md) for the measured baseline and weekly reports.
+
 ## Cases to cover
 
 Select applicable rows in the [feature brief](feature-template.md). State why a row is excluded.
@@ -104,16 +110,17 @@ has a different workload and schedule.
    CPU, warm and peak memory and final idle values. Record coverage and limits
    for each target. Keep the last verified build available for recovery.
 
-**Observer compatibility.** The [Pi5 verifier](../../scripts/endurance/gate.py)
-expects an external observer's `window.json`, `samples.jsonl` and `result.json`
-plus the browser's `browser.jsonl`. It assumes exactly six ready pods.
-The [revision 47 baseline](../candidate-qualification.md#phase-9-on-pi5)
-used a verified seven-Pod observer. Use that same topology for the comparison.
-Confirm the actual baseline and observer schema first. For other topologies,
-use a validated observer matched to the target and document the checks.
-Never drop pods or combine partial runs to obtain a pass. The
-[mixed-hardware review](rc98-post-release-review.md) covers the remaining
-observer work.
+**Pin the target before starting.** The [verifier](../../scripts/endurance/gate.py) uses an independent preflight manifest for schema `pi5/v1`. Select `reference-seven` for comparison with [revision 47](../candidate-qualification.md#phase-9-on-pi5). Use `legacy-six` only for a verified six-Pod target. For any other observer or topology stop and validate a new profile. Never remove extra Pods from a result.
+
+Use [the synthetic example](../../scripts/endurance/expected.example.json) for field names. Save the real manifest in an owner-only private directory outside Git. Confirm the cluster and namespace UIDs, approved image and workload before collecting the preflight independently of the measured run. Record the exact Git build, boot ID, console Pod UID, container ID, bound claim UID, full ordered list of non-completed Pod UIDs in the observer's order, aggregate restart count, ready count, lease count and empty late-lease list. Confirm the timeout and clock settings. Freeze the manifest before sampling. Never generate it from the window being judged.
+
+After the window, supply the observer's `window.json`, `samples.jsonl`, `result.json` and the browser's `browser.jsonl` together in the run directory. Use the expected revision verified independently at deployment.
+
+```sh
+uv run --managed-python python -B scripts/endurance/gate.py "$RUN" "$EXPECTED_COMMIT" --manifest "$PREFLIGHT"
+```
+
+The verifier checks the preflight against the baseline and every five-minute identity observation. Half-minute records include UTC times, resource counters and pressure evidence. Preserve partial or rejected windows privately and investigate mismatches before a fresh run. Never combine partial runs or substitute matching historical metadata for a missing preflight. Sanitized schema replays are useful compatibility tests only.
 
 ## Project lab access
 

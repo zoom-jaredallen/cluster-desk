@@ -10,7 +10,6 @@ import {
   type ReactNode,
 } from "react";
 import {
-  ArrowLeft,
   LayoutDashboard,
   SquareTerminal,
   Cpu,

@@ -4,7 +4,6 @@ import {
   isScalar,
   LineCounter,
   parseDocument,
-  stringify,
 } from "yaml";
 import type {
   ApplicationField,

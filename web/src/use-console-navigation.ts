@@ -34,7 +34,7 @@ export function useConsoleNavigation(brandName: string) {
   );
   const openNav = useRef<HTMLButtonElement>(null),
     closeNav = useRef<HTMLButtonElement>(null);
-  const { page, namespace, group, tab } = route;
+  const { page, namespace, group } = route;
   const [isTemplate, setTemplate] = useState(false);
   const [groupTitle, setGroupTitle] = useState("");
   const dirty = useRef<boolean | "saved" | "busy">(false);

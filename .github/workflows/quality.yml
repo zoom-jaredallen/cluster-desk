@@ -1,0 +1,37 @@
+name: Weekly engineering report
+on:
+  schedule:
+    - cron: "17 3 * * 1"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  inventory:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      CGO_ENABLED: "0"
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: "24"
+          package-manager-cache: false
+      - name: Build embedded assets and install pinned analyzers
+        run: |
+          make web
+          sh scripts/quality/install.sh bin/analysis
+      - name: Collect review candidates and clone fingerprints
+        run: python3 -B scripts/quality/static.py --tools bin/analysis --summary > bin/quality.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: quality-inventory
+          path: bin/quality.json
+          if-no-files-found: error
+          retention-days: 14

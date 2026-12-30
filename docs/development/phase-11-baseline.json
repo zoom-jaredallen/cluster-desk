@@ -1,0 +1,867 @@
+{
+  "G1": {
+    "reviewOnly": {
+      ".": {
+        "clusterdesk.local/clusterdesk/api/client": [
+          "Client.ApplyImageDeployment",
+          "Client.ApplyPrivateTemplate",
+          "Client.Certificate",
+          "Client.Diagnostics",
+          "Client.Disks",
+          "Client.ImageDeploymentProgress",
+          "Client.ImageRegistries",
+          "Client.ImageTags",
+          "Client.ModuleCapabilities",
+          "Client.PrivateTemplateVersion",
+          "Client.PrivateTemplates",
+          "Client.ResolveImage",
+          "Client.ReviewImageDeployment",
+          "Client.ReviewPrivateTemplate",
+          "Client.Session",
+          "Client.VMs",
+          "Client.imageDeployment",
+          "Client.readPage",
+          "imageRegistryPage"
+        ]
+      },
+      "integrations/mcp": {},
+      "integrations/updater": {}
+    },
+    "unusedBindings": 0
+  },
+  "G2": {
+    "matches": {
+      "production": [
+        {
+          "sha256": "01dbc91c587bdd584596d147a626d77496be53da9836524cae820781fdaeb5d4",
+          "sites": [
+            [
+              "web/src/deployment-workspace.tsx",
+              165
+            ],
+            [
+              "web/src/namespace-profiles.tsx",
+              428
+            ]
+          ]
+        },
+        {
+          "sha256": "4cf034edbcb9bc39448601d62c2751782483224c7d10c07f45e0cb6cd36d1d38",
+          "sites": [
+            [
+              "internal/app/ops_diagnostics.go",
+              60
+            ],
+            [
+              "internal/app/storage_core.go",
+              62
+            ]
+          ]
+        },
+        {
+          "sha256": "76a0102da1cc3dd20f6e0ecf0d1adc8e9207ce9e4bd67505ccff224646de84bc",
+          "sites": [
+            [
+              "internal/app/workload_protection_operations.go",
+              687
+            ],
+            [
+              "internal/app/workload_restore.go",
+              149
+            ]
+          ]
+        },
+        {
+          "sha256": "79975d04b8cb38b7302c3b6040734623d1581dd0db09c0afd24919f960587896",
+          "sites": [
+            [
+              "web/src/sign-in.tsx",
+              495
+            ],
+            [
+              "web/src/sign-in.tsx",
+              615
+            ]
+          ]
+        },
+        {
+          "sha256": "e041979021e91fc06bef3154efe00eb9672db86869a00d20bb87c5b254909a6a",
+          "sites": [
+            [
+              "internal/app/ops_diagnostics.go",
+              191
+            ],
+            [
+              "internal/app/ops_diagnostics_events.go",
+              18
+            ]
+          ]
+        },
+        {
+          "sha256": "e6feff949f04c0240ce5aed02ecdc5a799e02aa9f8e3a9c4e00e0a46c2ddc737",
+          "sites": [
+            [
+              "web/src/guest-packages.tsx",
+              27
+            ],
+            [
+              "web/src/guest-packages.tsx",
+              43
+            ]
+          ]
+        }
+      ],
+      "tests": [
+        {
+          "sha256": "298ebc5e2d7005b4ecfa49ee0da09b7f3f338bfe1ef829e1ce9ff882a4d070b2",
+          "sites": [
+            [
+              "internal/app/longhorn_replica_test.go",
+              83
+            ],
+            [
+              "internal/app/longhorn_workspace_test.go",
+              101
+            ]
+          ]
+        },
+        {
+          "sha256": "319bacb46a22b4ff652c35307054270474ec4656608f77499dc1a41eb0c702a8",
+          "sites": [
+            [
+              "internal/app/market_apps_test.go",
+              86
+            ],
+            [
+              "internal/app/market_backup_test.go",
+              95
+            ]
+          ]
+        },
+        {
+          "sha256": "3658f9627c7aee5ad327ec02023ced491dc787702303ff6bb5ce1bc838279ee6",
+          "sites": [
+            [
+              "internal/storage/vm_test.go",
+              100
+            ],
+            [
+              "internal/storage/vm_test.go",
+              272
+            ]
+          ]
+        },
+        {
+          "sha256": "440f8e632d42cdf061785b4d084eb21dde7f50637e52391d274daa8f2b61cf53",
+          "sites": [
+            [
+              "cmd/deskapp/application_test.go",
+              179
+            ],
+            [
+              "cmd/deskapp/application_test.go",
+              239
+            ]
+          ]
+        },
+        {
+          "sha256": "4bd9ce7794c93302ce5140e65e5dc1a6c5d51d1137bdff0eb3a2877de2d02f31",
+          "sites": [
+            [
+              "internal/app/longhorn_snapshot_backup_test.go",
+              94
+            ],
+            [
+              "internal/app/longhorn_workspace_test.go",
+              101
+            ]
+          ]
+        },
+        {
+          "sha256": "4d27cd9fc20c45ed1ba00f409e0a7b0bcd21440c175c3807612374ee1c4ed575",
+          "sites": [
+            [
+              "internal/app/application_inventory_test.go",
+              255
+            ],
+            [
+              "internal/app/application_inventory_test.go",
+              341
+            ]
+          ]
+        },
+        {
+          "sha256": "589cbf1c3dd788dd3516bd3394398117d7f422bbf96e09c1de142ef538ec7ae5",
+          "sites": [
+            [
+              "web/tests/update-regressions.browser.mjs",
+              46
+            ],
+            [
+              "web/tests/viewer-regressions.browser.mjs",
+              19
+            ]
+          ]
+        },
+        {
+          "sha256": "59e2099253bb0b91beb39e40bebdb84a86bdc847bb0cc718cd3f32a4821b9bf1",
+          "sites": [
+            [
+              "web/tests/browser.test.mjs",
+              10245
+            ],
+            [
+              "web/tests/browser.test.mjs",
+              10331
+            ]
+          ]
+        },
+        {
+          "sha256": "5cabbe774bcd5932c39b0b0c7e801bdfd93162c6986bd7c4871eb285029ee094",
+          "sites": [
+            [
+              "internal/app/certificates_test.go",
+              26
+            ],
+            [
+              "internal/app/storage_core_test.go",
+              21
+            ]
+          ]
+        },
+        {
+          "sha256": "6af010481aca3217f3047d83105e98b55a7459cf4631111bb420e50eed3a60a3",
+          "sites": [
+            [
+              "internal/app/longhorn_workspace_test.go",
+              191
+            ],
+            [
+              "internal/app/longhorn_workspace_test.go",
+              85
+            ]
+          ]
+        },
+        {
+          "sha256": "7020669d250edd8d939365e23cf526a50f652576404a9a08c966b1c632aa19c6",
+          "sites": [
+            [
+              "web/tests/browser.test.mjs",
+              13083
+            ],
+            [
+              "web/tests/browser.test.mjs",
+              13310
+            ]
+          ]
+        },
+        {
+          "sha256": "71357cc931f03f917176728ed32d2e1af94ba9ddac4ebf5c2cbd104b7601a1ab",
+          "sites": [
+            [
+              "web/tests/browser.test.mjs",
+              2554
+            ],
+            [
+              "web/tests/browser.test.mjs",
+              2627
+            ]
+          ]
+        },
+        {
+          "sha256": "7ad650f2b4597a2d4f68e8b045679dd86559bc69839f5501f170bb1348d4f430",
+          "sites": [
+            [
+              "web/tests/registry-regressions.browser.mjs",
+              4
+            ],
+            [
+              "web/tests/viewer-regressions.browser.mjs",
+              4
+            ]
+          ]
+        },
+        {
+          "sha256": "7b8f38aeaea0e9e8d0bf95f5ae59864c3ac60a946109b86330e8f80dbcf5715e",
+          "sites": [
+            [
+              "web/tests/registry-regressions.browser.mjs",
+              38
+            ],
+            [
+              "web/tests/update-regressions.browser.mjs",
+              45
+            ]
+          ]
+        },
+        {
+          "sha256": "971b0c23f0b7505fd57f31e96604f7a10f597c569865d81d3c12f355b8f9be5b",
+          "sites": [
+            [
+              "web/tests/browser.test.mjs",
+              13734
+            ],
+            [
+              "web/tests/browser.test.mjs",
+              13782
+            ]
+          ]
+        },
+        {
+          "sha256": "9eec0fedeb194304a82006abce27af0d772484509f6b871655347ea1422df4d8",
+          "sites": [
+            [
+              "internal/app/longhorn_replica_test.go",
+              66
+            ],
+            [
+              "internal/app/longhorn_snapshot_backup_test.go",
+              77
+            ]
+          ]
+        },
+        {
+          "sha256": "9f0b3055270246fd427a75d27277cf847f14ba788b780fc84b40a9b2ec817451",
+          "sites": [
+            [
+              "web/tests/browser.test.mjs",
+              2160
+            ],
+            [
+              "web/tests/browser.test.mjs",
+              5082
+            ]
+          ]
+        },
+        {
+          "sha256": "a4833b9414b03501585970b1942fc5ef8ac88364eac80eb8fef400af013ebd1c",
+          "sites": [
+            [
+              "internal/catalog/discovery_test.go",
+              529
+            ],
+            [
+              "internal/catalog/discovery_test.go",
+              568
+            ]
+          ]
+        },
+        {
+          "sha256": "b896edbb58d854ce0f2aa3658a43d32038d115e8da257885512731c6b02ecab3",
+          "sites": [
+            [
+              "internal/app/operations_test.go",
+              226
+            ],
+            [
+              "internal/app/operations_test.go",
+              271
+            ]
+          ]
+        },
+        {
+          "sha256": "b8e019bfb25eb8cdcacaff741d0b7593a2e30970f57c73ca9f05564b7bff6ada",
+          "sites": [
+            [
+              "internal/app/alert_delivery_test.go",
+              118
+            ],
+            [
+              "internal/app/alert_delivery_test.go",
+              292
+            ]
+          ]
+        },
+        {
+          "sha256": "cc2c9bff0584f20bdfa2a7b334ecc79b0f1ad553323291002261302822486b22",
+          "sites": [
+            [
+              "web/tests/browser.test.mjs",
+              7876
+            ],
+            [
+              "web/tests/browser.test.mjs",
+              7919
+            ]
+          ]
+        },
+        {
+          "sha256": "d244d9efd1e9a6eae03a5e24ac277b71ce366dded905df47f15f6ab08ec83043",
+          "sites": [
+            [
+              "internal/app/fleet_test.go",
+              135
+            ],
+            [
+              "internal/app/fleet_test.go",
+              88
+            ]
+          ]
+        },
+        {
+          "sha256": "d714996dc4aae77feae0be125faf000f3d909b176ce2c5911f0c72b440ced9aa",
+          "sites": [
+            [
+              "web/tests/browser.test.mjs",
+              10329
+            ],
+            [
+              "web/tests/browser.test.mjs",
+              10386
+            ]
+          ]
+        },
+        {
+          "sha256": "e3bf34d2f4a005380f117434fb5d5236de6903098981912e7a147cc4ab78a40d",
+          "sites": [
+            [
+              "internal/app/dns_git_test.go",
+              35
+            ],
+            [
+              "internal/gitvm/dns_test.go",
+              57
+            ]
+          ]
+        },
+        {
+          "sha256": "e74ca79aced92b9a9b6d9491657b97da6dc31d004974cc37abf91b29eeb4a595",
+          "sites": [
+            [
+              "internal/app/market_apps_test.go",
+              73
+            ],
+            [
+              "internal/app/market_backup_test.go",
+              82
+            ]
+          ]
+        },
+        {
+          "sha256": "f59ebfc5ea8b91abfdec08f723f433377c738083f3fe5a4cd5fd0b74a88c7a80",
+          "sites": [
+            [
+              "internal/app/longhorn_snapshot_backup_test.go",
+              78
+            ],
+            [
+              "internal/app/longhorn_workspace_test.go",
+              85
+            ]
+          ]
+        },
+        {
+          "sha256": "f8c8a9558fa4863b218f54b55c5bccf4ba762a0ba234695c2e0d5e7d7c4b13a8",
+          "sites": [
+            [
+              "web/tests/evacuation.browser.mjs",
+              369
+            ],
+            [
+              "web/tests/evacuation.browser.mjs",
+              391
+            ]
+          ]
+        }
+      ]
+    },
+    "minLines": 6,
+    "minTokens": 80,
+    "summary": {
+      "production": 6,
+      "tests": 27
+    }
+  },
+  "G3": {
+    "summary": {
+      "gocognit": {
+        "functions": 2669,
+        "over30": 321,
+        "over50": 124
+      },
+      "gocyclo": {
+        "functions": 3153,
+        "over30": 233,
+        "over50": 63
+      },
+      "web": {
+        "functions": 7293,
+        "over30": 109,
+        "over50": 47
+      }
+    }
+  },
+  "G4": {
+    "dashboard": {
+      "bytes": 148481,
+      "requests": 6
+    },
+    "fallback": {
+      "bytes": 167827,
+      "requests": 15
+    },
+    "hosts-100": {
+      "chrome": "159.0.8154.113",
+      "commits": 44,
+      "heapBytes": 4192188,
+      "p50": 19.099999964237213,
+      "p95": 21.099999964237213
+    },
+    "hosts-1000": {
+      "chrome": "159.0.8154.113",
+      "commits": 44,
+      "heapBytes": 4258684,
+      "p50": 17.80000001192093,
+      "p95": 20.80000001192093
+    },
+    "hosts-5000": {
+      "chrome": "159.0.8154.113",
+      "commits": 44,
+      "heapBytes": 4551136,
+      "p50": 17.899999976158142,
+      "p95": 21.30000001192093
+    },
+    "installed": {
+      "bytes": 184330,
+      "requests": 24
+    },
+    "signed": {
+      "bytes": 175925,
+      "requests": 21
+    }
+  },
+  "G5": {
+    "host": {
+      "cpu": "Apple M5 Max",
+      "goarch": "arm64",
+      "goos": "darwin",
+      "pkg": "clusterdesk.local/clusterdesk/internal/app"
+    },
+    "iterations": 3,
+    "samples": {
+      "BenchmarkManagedWorkloads/parallelism=1-2": [
+        {
+          "B/op": 613549.0,
+          "allocs/op": 7848.0,
+          "lists/op": 60.0,
+          "ns/op": 68950722.0
+        },
+        {
+          "B/op": 573618.0,
+          "allocs/op": 7753.0,
+          "lists/op": 60.0,
+          "ns/op": 68549153.0
+        },
+        {
+          "B/op": 573640.0,
+          "allocs/op": 7754.0,
+          "lists/op": 60.0,
+          "ns/op": 69716125.0
+        }
+      ],
+      "BenchmarkManagedWorkloads/parallelism=2-2": [
+        {
+          "B/op": 573618.0,
+          "allocs/op": 7753.0,
+          "lists/op": 60.0,
+          "ns/op": 34840958.0
+        },
+        {
+          "B/op": 573650.0,
+          "allocs/op": 7754.0,
+          "lists/op": 60.0,
+          "ns/op": 35408306.0
+        },
+        {
+          "B/op": 573640.0,
+          "allocs/op": 7754.0,
+          "lists/op": 60.0,
+          "ns/op": 36167986.0
+        }
+      ],
+      "BenchmarkManagedWorkloads/parallelism=2/Deployment-2": [
+        {
+          "B/op": 124018.0,
+          "allocs/op": 1813.0,
+          "lists/op": 10.0,
+          "ns/op": 5892389.0
+        },
+        {
+          "B/op": 124018.0,
+          "allocs/op": 1813.0,
+          "lists/op": 10.0,
+          "ns/op": 5878875.0
+        },
+        {
+          "B/op": 124018.0,
+          "allocs/op": 1813.0,
+          "lists/op": 10.0,
+          "ns/op": 6049056.0
+        }
+      ],
+      "BenchmarkRemoteS3Sync/10001-2": [
+        {
+          "B/op": 38240256.0,
+          "allocs/op": 511321.0,
+          "ns/op": 94307861.0
+        },
+        {
+          "B/op": 38130749.0,
+          "allocs/op": 509355.0,
+          "ns/op": 89351806.0
+        },
+        {
+          "B/op": 38146677.0,
+          "allocs/op": 509362.0,
+          "ns/op": 86958403.0
+        }
+      ],
+      "BenchmarkRemoteS3Sync/87600-2": [
+        {
+          "B/op": 333396000.0,
+          "allocs/op": 4432523.0,
+          "ns/op": 414990347.0
+        },
+        {
+          "B/op": 333316130.0,
+          "allocs/op": 4432471.0,
+          "ns/op": 399455264.0
+        },
+        {
+          "B/op": 333326709.0,
+          "allocs/op": 4432464.0,
+          "ns/op": 409154500.0
+        }
+      ],
+      "BenchmarkSettingsPoll/activity-10000-2": [
+        {
+          "B/op": 10184.0,
+          "allocs/op": 90.0,
+          "ns/op": 158306.0
+        },
+        {
+          "B/op": 7634.0,
+          "allocs/op": 58.0,
+          "ns/op": 133278.0
+        },
+        {
+          "B/op": 7634.0,
+          "allocs/op": 58.0,
+          "ns/op": 124111.0
+        }
+      ],
+      "BenchmarkSettingsPoll/remote-100-2": [
+        {
+          "B/op": 5136.0,
+          "allocs/op": 18.0,
+          "ns/op": 13181.0
+        },
+        {
+          "B/op": 5136.0,
+          "allocs/op": 18.0,
+          "ns/op": 16972.0
+        },
+        {
+          "B/op": 5136.0,
+          "allocs/op": 18.0,
+          "ns/op": 17722.0
+        }
+      ],
+      "BenchmarkSettingsPoll/remote-10001-2": [
+        {
+          "B/op": 5136.0,
+          "allocs/op": 18.0,
+          "ns/op": 435292.0
+        },
+        {
+          "B/op": 5136.0,
+          "allocs/op": 18.0,
+          "ns/op": 270500.0
+        },
+        {
+          "B/op": 5136.0,
+          "allocs/op": 18.0,
+          "ns/op": 297667.0
+        }
+      ],
+      "BenchmarkSettingsPoll/remote-87600-2": [
+        {
+          "B/op": 5136.0,
+          "allocs/op": 18.0,
+          "ns/op": 1958639.0
+        },
+        {
+          "B/op": 5136.0,
+          "allocs/op": 18.0,
+          "ns/op": 1740722.0
+        },
+        {
+          "B/op": 5136.0,
+          "allocs/op": 18.0,
+          "ns/op": 1750611.0
+        }
+      ]
+    }
+  },
+  "G6": {
+    "base": "1a4df305bc34b2ca69b6c20e0c2e63955b9948f3",
+    "compatibility": "passed",
+    "generated": "clean"
+  },
+  "G7": {
+    ".": {
+      "covered": 39526,
+      "packages": 28,
+      "passed": 1083,
+      "percent": 73.08,
+      "skipped": 10,
+      "statements": 54088
+    },
+    "integrations/mcp": {
+      "covered": 298,
+      "packages": 1,
+      "passed": 12,
+      "percent": 79.05,
+      "skipped": 0,
+      "statements": 377
+    },
+    "integrations/updater": {
+      "covered": 205,
+      "packages": 1,
+      "passed": 3,
+      "percent": 67.88,
+      "skipped": 0,
+      "statements": 302
+    }
+  },
+  "G8": {
+    "summary": {
+      "cycleMembers": [],
+      "goImports": 61,
+      "goPackages": 31,
+      "webEdges": {
+        "dynamic": 78,
+        "static": 911,
+        "type": 247
+      },
+      "webFiles": 260
+    }
+  },
+  "G9": {
+    "branch": "main",
+    "event": "push",
+    "median_seconds": {
+      "contracts_seconds": 1281.5,
+      "ui_seconds": 1238.5
+    },
+    "runner": "ubuntu-24.04",
+    "samples": [
+      {
+        "attempt": 1,
+        "contracts_seconds": 1335,
+        "go_cache": "restored",
+        "id": 52661157831,
+        "revision": "ca603885853be6b1d968474eb98b46db00873a42",
+        "ui_seconds": 1296
+      },
+      {
+        "attempt": 1,
+        "contracts_seconds": 1252,
+        "go_cache": "restored",
+        "id": 52659948885,
+        "revision": "e3f80b819dce4be6aba647528ba68ecf53928ed5",
+        "ui_seconds": 1207
+      },
+      {
+        "attempt": 1,
+        "contracts_seconds": 1252,
+        "go_cache": "restored",
+        "id": 52652233135,
+        "revision": "1a4df305bc34b2ca69b6c20e0c2e63955b9948f3",
+        "ui_seconds": 1206
+      },
+      {
+        "attempt": 1,
+        "contracts_seconds": 1297,
+        "go_cache": "restored",
+        "id": 52648062744,
+        "revision": "f75d3cd00194287ea91db38ed1465c36e3301801",
+        "ui_seconds": 1258
+      },
+      {
+        "attempt": 1,
+        "contracts_seconds": 1299,
+        "go_cache": "restored",
+        "id": 52624809605,
+        "revision": "7c2c04180421d85c6a36f9f6bc68c3d91842202d",
+        "ui_seconds": 1252
+      },
+      {
+        "attempt": 1,
+        "contracts_seconds": 1296,
+        "go_cache": "restored",
+        "id": 52493310196,
+        "revision": "9cb9df6058c83ebab968a72f76463aade4a7b9c6",
+        "ui_seconds": 1258
+      },
+      {
+        "attempt": 1,
+        "contracts_seconds": 1246,
+        "go_cache": "restored",
+        "id": 52471225973,
+        "revision": "2a4693627d2bca47cb9140105ebc715c11f60624",
+        "ui_seconds": 1210
+      },
+      {
+        "attempt": 1,
+        "contracts_seconds": 1301,
+        "go_cache": "restored",
+        "id": 52445551544,
+        "revision": "ceb1faca0773db553987be41a5b3c3d667ea5b8d",
+        "ui_seconds": 1266
+      },
+      {
+        "attempt": 1,
+        "contracts_seconds": 1267,
+        "go_cache": "restored",
+        "id": 52442737648,
+        "revision": "5ebd32671bac460f8187abd008341e43140c6aac",
+        "ui_seconds": 1225
+      },
+      {
+        "attempt": 2,
+        "contracts_seconds": 1195,
+        "go_cache": "restored",
+        "id": 52442659708,
+        "revision": "2b1e33da3351b92ff394c39fb45fd3a44bbbf72a",
+        "ui_seconds": 1161
+      }
+    ],
+    "workflow": "verify.yml"
+  },
+  "schema": 1,
+  "source": {
+    "files": {
+      "generatedGraphOnly": 3,
+      "production": 782,
+      "tests": 430
+    },
+    "revision": "ca603885853be6b1d968474eb98b46db00873a42",
+    "sha256": "017e115b995f8966840c2e9a83682a2791727147a9b66620a2c6aa3a1b23f557",
+    "trackedEdits": true
+  },
+  "tools": {
+    "@jscpd/tokenizer": "4.0.4",
+    "compiler": "Version 7.0.2",
+    "deadcode": "v0.42.0",
+    "go": "go version go1.27.5 darwin/arm64",
+    "gocognit": "v1.2.0",
+    "gocyclo": "v0.6.0",
+    "jscpd": "4.0.8",
+    "node": "v24.24.0",
+    "npm": "11.21.3",
+    "oasdiff": "oasdiff version 1.41.0",
+    "python": "3.14.11",
+    "typescript": "5.9.3"
+  }
+}

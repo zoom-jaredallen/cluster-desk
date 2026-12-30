@@ -1,0 +1,24 @@
+{
+  "schema": "pi5/v1",
+  "topology": "reference-seven",
+  "build": "fixture-build",
+  "identity": {
+    "boot": "fixture-boot",
+    "pod": "fixture-console",
+    "container": "fixture-container",
+    "claim": "fixture-claim",
+    "pods": [
+      "fixture-console",
+      "fixture-a",
+      "fixture-b",
+      "fixture-c",
+      "fixture-d",
+      "fixture-e",
+      "fixture-f"
+    ],
+    "restarts": 1,
+    "ready": 7,
+    "leases": 2,
+    "late": []
+  }
+}

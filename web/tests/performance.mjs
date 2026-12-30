@@ -135,6 +135,8 @@ export function performanceTests(test, fixture, base, directory) {
       );
       const bytes = sizes.reduce((sum, f) => sum + f.size, 0);
       t.diagnostic(name + " gzip bytes " + bytes + " requests " + paths.length);
+      if (process.env.DESK_QUALITY_PROFILE === "1")
+        t.diagnostic("desk-profile " + JSON.stringify({ name, bytes, requests: paths.length }));
       if (captures && (name === "signed" || name === "fallback")) {
         await mkdir(captures, { recursive: true });
         for (const width of [390, 1440, 2880]) {
@@ -576,6 +578,20 @@ function tableProfile(test, fixture, base) {
   for (const count of [100, 1000, 5000]) {
     test("table profile " + count, async (t) => {
       const { page, nodes } = await fixture(t);
+      const instrument = process.env.DESK_QUALITY_PROFILE === "1";
+      if (instrument)
+        await page.addInitScript(() => {
+          // Root commits include background updates. Count only this disposable page.
+          let commits = 0;
+          window.__REACT_DEVTOOLS_GLOBAL_HOOK__ = {
+            supportsFiber: true,
+            inject: () => 1,
+            onCommitFiberRoot: () => commits++,
+            onCommitFiberUnmount() {},
+            checkDCE() {},
+          };
+          window.profileCommits = () => commits;
+        });
       for (let i = 1; i < count; i++)
         nodes.push({ ...nodes[0], name: "host-" + i, cpuUsedCores: i });
       const cdp = await page.context().newCDPSession(page);
@@ -598,6 +614,7 @@ function tableProfile(test, fixture, base) {
       const { usedSize } = await cdp.send("Runtime.getHeapUsage");
       t.diagnostic(`elements=${await page.locator("*").count()} heapBytes=${usedSize}`);
       const samples = [];
+      const before = instrument ? await page.evaluate(() => window.profileCommits()) : 0;
       for (let i = 0; i < 22; i++) {
         await search.evaluate((el) => {
           window.tableUpdated = new Promise((resolve) => {
@@ -622,6 +639,18 @@ function tableProfile(test, fixture, base) {
         if (i >= 2) samples.push(ms);
       }
       samples.sort((a, b) => a - b);
+      if (instrument) {
+        const commits = (await page.evaluate(() => window.profileCommits())) - before;
+        assert.ok(commits > 0, "React root instrumentation unavailable");
+        t.diagnostic("desk-profile " + JSON.stringify({
+          name: "hosts-" + count,
+          commits,
+          heapBytes: usedSize,
+          p50: samples[9],
+          p95: samples[18],
+          chrome: page.context().browser().version(),
+        }));
+      }
       t.diagnostic(
         "4x CPU, 20 inputs, ms p50 " +
           samples[9].toFixed(1) +
