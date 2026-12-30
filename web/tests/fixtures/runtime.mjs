@@ -74,7 +74,9 @@ export async function stopBrowser() {
 
 export async function newContext(t, options) {
   t.signal.throwIfAborted();
-  const pending = browser.newContext({ ...options, serviceWorkers: "block" });
+  // Leave the proxy unset so pages and context.request both inherit the
+  // rejecting launch proxy, even if the caller supplied a different one.
+  const pending = browser.newContext({ ...options, proxy: undefined, serviceWorkers: "block" });
   // Own the context before awaiting creation. Abort can arrive during
   // setup and a timed-out test need not reach its own cleanup code.
   let closing;

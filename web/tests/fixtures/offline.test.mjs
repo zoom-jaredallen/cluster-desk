@@ -117,7 +117,9 @@ test("normal cleanup closes pages even when setup stops before navigation", asyn
   assert.ok(page.isClosed());
 });
 
-test("cancelling pending context creation still releases it", async () => {
+test("cancelling pending context creation still releases it", async t => {
+  const browser = (await newPage(t)).context().browser();
+  const initial = browser.contexts().length;
   const controller = new AbortController();
   const cleanup = [];
   const pending = newContext({ signal: controller.signal, after: fn => cleanup.push(fn) });
@@ -125,4 +127,21 @@ test("cancelling pending context creation still releases it", async () => {
   await assert.rejects(pending, /abort/i);
   assert.equal(cleanup.length, 1);
   await cleanup[0]();
+  assert.equal(browser.contexts().length, initial);
+});
+
+test("custom context and page options cannot replace the offline proxy", async t => {
+  let requests = 0;
+  const other = createServer((_req, res) => { requests++; res.end("unexpected"); });
+  other.on("connect", (_req, socket) => { requests++; socket.destroy(); });
+  await new Promise(resolve => other.listen(0, "127.0.0.1", resolve));
+  t.after(() => new Promise(resolve => other.close(resolve)));
+  const origin = "http://127.0.0.1:" + other.address().port;
+  const options = { proxy: { server: origin, bypass: "<-loopback>" } };
+  const context = await newContext(t, options);
+  const page = await newPage(t, options);
+  await assert.rejects(context.request.get(origin + "/request"), /proxy|socket|connect/i);
+  await page.route(origin + "/continued", route => route.continue());
+  await page.goto(origin + "/continued").catch(() => {});
+  assert.equal(requests, 0);
 });
