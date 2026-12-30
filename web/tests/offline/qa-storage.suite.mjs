@@ -61,15 +61,21 @@ function storageRecoveryTests(deskBrowser, base) {
   });
 
   test("CD-BUG-0011 a rejected restore requires a new review and fresh confirmation", async (t) => {
-    const page = await settings(t, "backups");
-    let count = 0;
+    const page = await settings(t, "backups", 1440);
+    let count = 0, reads = 0;
+    const reply = Promise.withResolvers();
+    const focused = locator => locator.evaluate(el => el === document.activeElement);
     const tickets = [];
     await page.route("**/desk/restore/review", r => r.fulfill({ json: summary(++count) }));
+    await page.route("**/desk/settings", route => {
+      if (tickets.length === 2 && ++reads === 1) return route.abort("connectionreset");
+      return route.fallback();
+    });
     await page.route("**/desk/restore/apply", r => {
       tickets.push(r.request().headers()["x-desk-review"]);
       return tickets.length === 1
         ? r.fulfill({ status: 409, json: { message: "Review the same archive again." } })
-        : r.abort("connectionreset");
+        : reply.promise.then(() => r.abort("connectionreset"));
     });
     const dialog = await openRestore(page);
     const confirm = dialog.getByLabel(/Type RESTORE/);
@@ -82,16 +88,37 @@ function storageRecoveryTests(deskBrowser, base) {
     assert.equal(await apply.count(), 0);
     const verify = button(dialog, "Verify and review");
     assert.ok(await verify.isEnabled());
-    assert.equal(await dialog.getByLabel("Encrypted archive").evaluate(input => input.files[0].name), "accounts.cdesk");
+    const file = dialog.getByLabel("Encrypted archive");
+    assert.ok(await focused(file));
+    assert.equal(await file.evaluate(input => input.files[0].name), "accounts.cdesk");
     await verify.press("Enter");
     await confirm.waitFor();
     assert.equal(await confirm.inputValue(), "");
     assert.ok(await apply.isDisabled());
     await confirm.fill("RESTORE");
-    await apply.click();
-    await alert.waitFor();
+    try {
+      await apply.press("Enter");
+      await page.keyboard.press("Enter");
+      assert.ok(await verify.isDisabled());
+    } finally {
+      reply.resolve();
+    }
+    const retry = button(dialog, "Check again");
+    await retry.waitFor({ timeout: 5000 });
     assert.match(await alert.innerText(), /outcome unknown/i);
+    assert.ok(await focused(retry));
+    assert.ok(await verify.isDisabled());
     assert.equal(await apply.count(), 0);
+    await retry.press("Enter");
+    await alert.filter({ hasText: /Check current settings and sign-in access/ }).waitFor();
+    assert.ok(await focused(file));
+    assert.ok(await verify.isEnabled());
+    assert.equal(reads, 2);
+    assert.equal(count, 2);
+    await verify.press("Enter");
+    await confirm.waitFor();
+    assert.equal(await confirm.inputValue(), "");
+    assert.ok(await apply.isDisabled());
     assert.deepEqual(tickets, ["review-1", "review-2"]);
   });
 

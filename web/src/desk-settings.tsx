@@ -18,17 +18,15 @@ import {
 } from "lucide-react";
 import type {
   Identity,
-  DeskStatus,
   RemotePolicy,
   RemoteStatus,
   DeskPolicy,
   DeskBackup,
-  DeskResult,
-  RestoreReview,
   PowerTasks,
   DeskProfile,
 } from "./api/generated";
-import { DeskResponseError, deskRequest, useProfile } from "./desk-profile";
+import { deskRequest, useProfile } from "./desk-profile";
+import { useSettingsWorkflow } from "./use-settings-workflow";
 import { Drawer, PageActions } from "./components";
 import { RowTable, useRows } from "./resource-table";
 import { useData } from "./use-data";
@@ -562,12 +560,6 @@ function RemoteStorage({
   );
 }
 
-function samePolicy(a: DeskPolicy, b: DeskPolicy) {
-  return a.activityDays === b.activityDays && a.taskDays === b.taskDays &&
-    a.backupDays === b.backupDays && a.scheduled === b.scheduled &&
-    a.schedule === b.schedule;
-}
-
 function Administration({
   section,
   revision,
@@ -575,14 +567,12 @@ function Administration({
   section: string;
   revision: number;
 }) {
-  // Change the read scope after an uncertain write. A pending older poll
-  // cannot establish what happened to the request we just sent.
-  const [scope, recheck] = useState(0);
-  const [checking, check] = useState<{ last: DeskStatus; policy?: DeskPolicy }>();
-  const [tick, bump] = useState(0),
-    r = useData<DeskStatus>("/api/v1/desk/settings", revision + tick, String(scope)),
-    d = r.data ?? checking?.last;
-  const [showRemote, selectRemote] = useState(false);
+  const {
+    state, send, data: d, result: r, refresh, locked, checking,
+    showRemote, selectRemote, saveEnabled,
+  } = useSettingsWorkflow(revision);
+  const { draft, review, error, notice } = state;
+  const busy = state.phase === "submitting";
   const remote = d?.remote;
   // Leave active verifications responsive. Back off only while the
   // remote inventory stays idle, resetting on a change or manual refresh.
@@ -594,90 +584,33 @@ function Administration({
   useVisibleRefresh(watching ? (remote.busy ? 2000 : interval) : 0, () => {
     if (r.busy) return;
     if (!remote?.busy) setIntervalMs((ms) => Math.min(60000, ms * 2));
-    bump((x) => x + 1);
+    refresh();
   });
-  const [draft, edit] = useState<DeskPolicy>(),
-    [restore, open] = useState(false),
+  const edit = (draft: DeskPolicy) => send({ type: "edit", draft });
+  const [restore, open] = useState(false),
     [file, pick] = useState<File>(),
-    [review, setReview] = useState<RestoreReview>(),
     [confirm, type] = useState("");
   const summary = useRef<HTMLHeadingElement>(null);
   const archive = useRef<HTMLInputElement>(null);
-  const [busy, setBusy] = useState(false),
-    [error, fail] = useState(""),
-    [notice, say] = useState(
-      () => sessionStorage.getItem("desk.restore.notice") || "",
-    );
+  const retry = useRef<HTMLButtonElement>(null);
   useLayoutEffect(() => {
     if (review) summary.current?.focus();
+    else if (state.phase === "unknown") retry.current?.focus();
     else if (restore && error) archive.current?.focus();
-  }, [review, restore, error]);
-  useEffect(() => {
-    sessionStorage.removeItem("desk.restore.notice");
-  }, []);
-  const locked = busy || !!checking;
-  useEffect(() => {
-    if (!checking || !r.data) return;
-    check(undefined);
-    const current = r.data.policy;
-    if (!checking.policy) {
-      selectRemote(false);
-      fail("Backup outcome unknown. Check the refreshed local history before creating another archive.");
-    } else if (samePolicy(current, checking.policy)) {
-      edit(undefined);
-      say("Save outcome unknown. Current settings match your request.");
-    } else if (!draft) {
-      fail("Save outcome unknown. Check the refreshed policy before making further changes.");
-    } else if (draft.revision === current.revision) {
-      fail("Save outcome unknown. The stored policy is unchanged. Review your draft before saving again.");
-    } else {
-      fail("Save outcome unknown. Settings changed. Close this draft and review the latest policy.");
-    }
-  }, [checking, r.data, draft]);
+  }, [review, restore, error, state.phase]);
   const close = () => {
     if (busy) return;
     open(false);
-    edit(undefined);
+    send({ type: "reset" });
     pick(undefined);
-    setReview(undefined);
     type("");
-    fail("");
   };
-  async function run(fn: () => Promise<string>, verifyOnLoss = false) {
-    setBusy(true);
-    fail("");
-    say("");
-    try {
-      say(await fn());
-      bump((x) => x + 1);
-    } catch (e) {
-      const uncertain = !(e instanceof DeskResponseError) || e.status >= 500;
-      if (verifyOnLoss && uncertain && d) {
-        check({ last: d, policy: draft });
-        recheck(x => x + 1);
-        return;
-      }
-      // Each apply attempt can consume its ticket, including a rejected one.
-      if (restore && review) {
-        setReview(undefined);
-        type("");
-        if (uncertain) {
-          fail("Restore outcome unknown. Check current settings and sign-in access before verifying the archive again.");
-          bump((x) => x + 1);
-          return;
-        }
-      }
-      fail(String(e));
-    } finally {
-      setBusy(false);
-    }
-  }
   const alert = checking ? (
     <p role="alert" className="ds-alert">
-      Outcome unknown. {r.error ? (
+      Outcome unknown. {state.phase === "unknown" ? (
         <>
           Could not refresh application storage.{" "}
-          <button onClick={() => recheck(x => x + 1)}>Check again</button>
+          <button ref={retry} onClick={() => send({ type: "retry" })}>Check again</button>
         </>
       ) : "Checking current settings and backup history…"}
     </p>
@@ -691,10 +624,7 @@ function Administration({
   const backup = section === "backups",
     disk = d.driver === "bbolt",
     p = d.policy;
-  const configure = () => {
-    fail("");
-    edit({ ...p });
-  };
+  const configure = () => edit({ ...p });
   return (
     <>
       <PageActions>
@@ -703,7 +633,7 @@ function Administration({
             <button
               disabled={locked || !d.keyReady}
               onClick={() => {
-                fail("");
+                send({ type: "reset" });
                 open(true);
               }}
             >
@@ -713,14 +643,7 @@ function Administration({
             <button
               className="primary"
               disabled={locked || !d.keyReady}
-              onClick={() =>
-                run(async () => {
-                  await deskRequest("backups", "POST");
-                  return remote
-                    ? "Local archive created. Remote sync runs separately."
-                    : "Encrypted local archive created.";
-                }, true)
-              }
+              onClick={() => send({ type: "backup", remote: !!remote })}
             >
               <Archive size={16} />
               Create backup
@@ -729,12 +652,7 @@ function Administration({
         ) : (
           <button
             disabled={locked}
-            onClick={() =>
-              run(
-                async () =>
-                  (await deskRequest<DeskResult>("check", "POST")).message,
-              )
-            }
+            onClick={() => send({ type: "integrity" })}
           >
             <ShieldCheck size={16} />
             Check integrity
@@ -774,7 +692,7 @@ function Administration({
             </Line>
           </div>
           {remote ? (
-            <RemoteStorage remote={remote} refresh={() => bump((x) => x + 1)} />
+            <RemoteStorage remote={remote} refresh={refresh} />
           ) : (
             <p>
               Off-cluster storage is disabled. Configure <code>backup.s3</code>{" "}
@@ -872,14 +790,8 @@ function Administration({
           footer={
             <button
               className="primary"
-              disabled={locked || draft.revision !== p.revision}
-              onClick={() =>
-                run(async () => {
-                  await deskRequest("settings", "PUT", draft);
-                  edit(undefined);
-                  return "Application settings saved.";
-                }, true)
-              }
+              disabled={!saveEnabled}
+              onClick={() => send({ type: "save", revision: p.revision })}
             >
               Save settings
             </button>
@@ -942,51 +854,25 @@ function Administration({
       {restore && (
         <Drawer
           title="Restore application settings"
+          dismissible={!busy}
           onClose={close}
           footer={
             review ? (
               <button
                 className="danger"
-                disabled={busy || confirm !== "RESTORE"}
-                onClick={() =>
-                  run(async () => {
-                    const result = await deskRequest<DeskResult>(
-                      "restore/apply",
-                      "POST",
-                      file,
-                      {
-                        "X-Desk-Review": review.ticket,
-                        "X-Desk-Confirm": confirm,
-                      },
-                    );
-                    close();
-                    sessionStorage.setItem(
-                      "desk.restore.notice",
-                      result.message,
-                    );
-                    location.reload();
-                    return result.message;
-                  })
-                }
+                disabled={locked || confirm !== "RESTORE"}
+                onClick={() => {
+                  send({ type: "apply", ticket: review.ticket }, file, confirm);
+                  type("");
+                }}
               >
                 Restore configuration
               </button>
             ) : (
               <button
                 className="primary"
-                disabled={busy || !file}
-                onClick={() =>
-                  run(async () => {
-                    setReview(
-                      await deskRequest<RestoreReview>(
-                        "restore/review",
-                        "POST",
-                        file,
-                      ),
-                    );
-                    return "";
-                  })
-                }
+                disabled={locked || !file}
+                onClick={() => send({ type: "review" }, file)}
               >
                 Verify and review
               </button>
@@ -1001,11 +887,10 @@ function Administration({
                 ref={archive}
                 type="file"
                 accept=".cdesk"
-                disabled={busy}
+                disabled={locked}
                 onChange={(e) => {
-                  fail("");
+                  send({ type: "reset" });
                   pick(e.target.files?.[0]);
-                  setReview(undefined);
                   type("");
                 }}
               />

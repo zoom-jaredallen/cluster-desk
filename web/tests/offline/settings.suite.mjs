@@ -37,6 +37,12 @@ export default function register() {
         () => document.documentElement.scrollWidth <= innerWidth,
       ),
     );
+    const applies = [];
+    await page.route("**/desk/restore/apply", route => {
+      const headers = route.request().headers();
+      applies.push([headers["x-desk-review"], headers["x-desk-confirm"]]);
+      return route.fulfill({ json: { message: "Configuration restored." } });
+    });
     await page.getByRole("button", { name: "Restore", exact: true }).click();
     await page.getByLabel("Encrypted archive").setInputFiles({
       name: "sample.cdesk",
@@ -49,6 +55,10 @@ export default function register() {
     assert.ok(await confirm.isDisabled());
     await page.getByLabel(/Type RESTORE/).fill("RESTORE");
     assert.ok(await confirm.isEnabled());
+    await Promise.all([page.waitForEvent("load"), confirm.press("Enter")]);
+    await page.getByText("Configuration restored.", { exact: true }).waitFor();
+    assert.equal(await page.getByRole("dialog").count(), 0);
+    assert.deepEqual(applies, [["review", "RESTORE"]]);
   });
   test("RC20 submits a single background batch and reads the server task after reload", async (t) => {
     const { page, writes } = await deskBrowser(t);
