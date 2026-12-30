@@ -31,7 +31,6 @@ const evacuationCordonAnnotation = "clusterdesk.local/evacuation-run"
 type evacuationLive struct {
 	sourceRetired bool
 	claimUsers    map[string]int
-	protection    func(string, string, string, int64) bool
 	s             *Server
 	ctx           context.Context
 	c             *kube.Clients
@@ -47,7 +46,7 @@ type evacuationLive struct {
 }
 
 func newEvacuationLive(ctx context.Context, s *Server, h *http.Client, name, uid string) (*evacuationLive, error) {
-	q := &evacuationLive{protection: s.verifiedProtection, s: s, ctx: ctx, c: kube.NewClients(s.Cluster.Base, h), h: h,
+	q := &evacuationLive{s: s, ctx: ctx, c: kube.NewClients(s.Cluster.Base, h), h: h,
 		namespaces: map[string]*core.Namespace{}, controllers: map[[4]string]evacuationOwner{}, policies: map[string]diagnosticList[policy.PodDisruptionBudget]{}, services: map[string]diagnosticList[core.Service]{}}
 	api, err := q.c.CoreV1()
 	if err != nil {
@@ -425,8 +424,9 @@ func (q *evacuationLive) podEvidence(p *core.Pod, owner evacuationOwner) evacuat
 		e.findings = append(e.findings, evacuationFinding("volume-limit", "More than eight distinct claims require verification.", "Review this workload's storage separately."))
 		return e
 	}
+	evidence := q.s.protectionFor(owner.namespaceUID, owner.workloadUID, owner.generation, len(volumes))
 	for _, name := range volumes {
-		v, f := q.volume(p.Namespace, name, owner)
+		v, f := q.volume(p.Namespace, name, &evidence)
 		if f.Code != "" {
 			e.findings = append(e.findings, f)
 			continue
@@ -535,7 +535,7 @@ func (q *evacuationLive) selectedServices(p *core.Pod) ([]evacuationService, cli
 	return out, client.OperationFinding{}
 }
 
-func (q *evacuationLive) volume(ns, name string, owner evacuationOwner) (evacuationVolume, client.OperationFinding) {
+func (q *evacuationLive) volume(ns, name string, evidence *protectionDecision) (evacuationVolume, client.OperationFinding) {
 	v := evacuationVolume{Claim: name}
 	binding := evacuationFinding("storage-binding", "A claim does not have the expected live bound volume identity.", "Inspect claim and volume binding before continuing.")
 	claim, err := q.api.PersistentVolumeClaims(ns).Get(q.ctx, name, meta.GetOptions{})
@@ -562,7 +562,7 @@ func (q *evacuationLive) volume(ns, name string, owner evacuationOwner) (evacuat
 	if claim.Spec.VolumeMode != nil && *claim.Spec.VolumeMode != core.PersistentVolumeFilesystem {
 		return v, evacuationFinding("storage-mode", "This claim uses an unqualified volume mode.", "Verify filesystem storage and recovery before evacuation.")
 	}
-	if owner.generation <= 0 || !q.protection(owner.namespaceUID, owner.workloadUID, string(claim.UID), owner.generation) {
+	if !evidence.verified(q.ctx, string(claim.UID)) {
 		return v, evacuationFinding("restore-evidence", "The current workload generation and claim have no recent verified recovery point.", "Run and verify a restore for this workload and claim before evacuation.")
 	}
 	v.ClaimUID, v.Volume, v.VolumeUID = string(claim.UID), pv.Name, string(pv.UID)

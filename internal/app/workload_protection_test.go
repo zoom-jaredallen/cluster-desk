@@ -511,10 +511,11 @@ func TestProtectionVerifiedFreshness(t *testing.T) {
 			if err := protectionSave(db, rec, false); err != nil {
 				t.Fatal(err)
 			}
-			if got := s.verifiedProtection("ns", "deployment", "claim", 8); got != tc.eligible {
+			decision := s.protectionFor("ns", "deployment", 8, 2)
+			if got := decision.verified(t.Context(), "claim"); got != tc.eligible {
 				t.Fatalf("verified = %t, want %t", got, tc.eligible)
 			}
-			if s.verifiedProtection("ns", "deployment", "other", 8) {
+			if decision.verified(t.Context(), "other") {
 				t.Fatal("unrelated claim accepted")
 			}
 		})

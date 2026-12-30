@@ -297,27 +297,6 @@ func protectionClaimUID(c *protectionClaim) string {
 	return c.UID
 }
 
-func (s *Server) verifiedProtection(namespaceUID, workloadUID, claimUID string, workloadGeneration int64) bool {
-	if s.Desk == nil || s.Desk.db == nil || s.Cluster == nil || namespaceUID == "" || workloadUID == "" || claimUID == "" || workloadGeneration <= 0 {
-		return false
-	}
-	now := protectionNow()
-	found := false
-	err := s.Desk.db.View(func(tx state.Tx) error {
-		return tx.EachPrefix(state.Meta, protectionPrefix, func(_ string, b []byte) error {
-			var rec protectionRecord
-			if json.Unmarshal(b, &rec) == nil && rec.Scope.Cluster == s.Cluster.Base && rec.Scope.NamespaceUID == namespaceUID && rec.Manifest.Workload.UID == workloadUID &&
-				rec.Manifest.Claim != nil && rec.Manifest.Claim.UID == claimUID && rec.Request.Action == "restore" && rec.State == "complete" && rec.Bytes.valid() && rec.RehearsalPodUID != "" &&
-				rec.SourceGeneration == workloadGeneration && !rec.PointAt.IsZero() && !rec.PointAt.After(rec.Finished) && now.Sub(rec.PointAt) <= protectionEvidenceAge &&
-				!rec.Finished.After(now) && now.Sub(rec.Finished) <= protectionEvidenceAge {
-				found = true
-			}
-			return nil
-		})
-	})
-	return err == nil && found
-}
-
 func (rec protectionRecord) isBackupPoint() bool {
 	return rec.State == "complete" && rec.Bytes.valid() && (rec.Request.Action == "backup" || rec.Request.Action == "scheduled-backup")
 }

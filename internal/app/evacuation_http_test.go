@@ -512,17 +512,18 @@ func TestEvacuationStoragePending(t *testing.T) {
 				{Step: client.EvacuationStep{UID: "app-2-uid", Status: "pending"}},
 			},
 		}
+		proof := evidenceRecord(protectionNow(), "claim")
+		proof.Scope = applicationScope{Cluster: s.Cluster.Base, Namespace: "test", NamespaceUID: "namespace"}
+		proof.Manifest.Workload.UID = "owner"
+		proof.SourceGeneration = 1
+		proof.Request.RequestID = strings.Repeat("a", 32)
+		if err := protectionSave(s.Desk.db, proof, false); err != nil {
+			t.Fatal(err)
+		}
 		observe := func() {
 			q, err := newEvacuationLive(context.Background(), s, h, "source", "source-uid")
 			if err != nil {
 				t.Fatal(err)
-			}
-			q.protection = func(namespace, workload, claim string, generation int64) bool {
-				if namespace != "namespace" || workload != "owner" || claim != "claim" || generation != 1 {
-					t.Errorf("unexpected verified protection inputs %q %q %q", namespace, workload, claim)
-					return false
-				}
-				return true
 			}
 			q.observe(&rec)
 		}

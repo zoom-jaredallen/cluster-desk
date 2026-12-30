@@ -117,8 +117,9 @@ func (q *evacuationLive) observe(rec *evacuationRecord) {
 		rec.wait("paused", "The replacement landed on a node that does not pass current identity and readiness checks.", "replacement-node", "Inspect replacement placement before continuing.")
 		return
 	}
+	evidence := q.s.protectionFor(move.NamespaceUID, move.WorkloadUID, move.WorkloadGeneration, len(move.Volumes))
 	for _, v := range move.Volumes {
-		if finding := q.verifyAttachment(move, v, p); finding.Code != "" {
+		if finding := q.verifyAttachment(move, v, p, &evidence); finding.Code != "" {
 			rec.wait("waiting-for-storage", finding.Message, finding.Code, finding.NextStep)
 			return
 		}
@@ -182,7 +183,7 @@ func (q *evacuationLive) controllerPods(move *evacuationMove) diagnosticList[cor
 	})
 }
 
-func (q *evacuationLive) verifyAttachment(move *evacuationMove, v evacuationVolume, p *core.Pod) client.OperationFinding {
+func (q *evacuationLive) verifyAttachment(move *evacuationMove, v evacuationVolume, p *core.Pod, evidence *protectionDecision) client.OperationFinding {
 	identity := evacuationFinding("storage-identity", "The replacement volume cannot be tied to the reviewed claim and bound volume.", "Inspect PVC identity and binding before continuing.")
 	if !slices.ContainsFunc(p.Spec.Volumes, func(m core.Volume) bool {
 		return m.PersistentVolumeClaim != nil && m.PersistentVolumeClaim.ClaimName == v.Claim
@@ -203,7 +204,7 @@ func (q *evacuationLive) verifyAttachment(move *evacuationMove, v evacuationVolu
 	if !diagnosticIdentity(pv, "", v.Volume) || string(pv.UID) != v.VolumeUID || pv.DeletionTimestamp != nil || pv.Status.Phase != core.VolumeBound || pv.Spec.CSI == nil || pv.Spec.CSI.Driver != v.Driver || pv.Spec.CSI.VolumeHandle != v.Handle || pv.Spec.ClaimRef == nil || pv.Spec.ClaimRef.Namespace != move.Step.Namespace || pv.Spec.ClaimRef.Name != v.Claim || string(pv.Spec.ClaimRef.UID) != v.ClaimUID {
 		return identity
 	}
-	if move.WorkloadGeneration <= 0 || !q.protection(move.NamespaceUID, move.WorkloadUID, v.ClaimUID, move.WorkloadGeneration) {
+	if !evidence.verified(q.ctx, v.ClaimUID) {
 		return evacuationFinding("restore-evidence", "Verified recovery evidence is no longer available for this claim.", "Recheck the application's tested recovery point.")
 	}
 	_, attached, finding := q.longhorn(v, p.Spec.NodeName)

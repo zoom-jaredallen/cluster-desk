@@ -77,8 +77,9 @@ func (q *evacuationLive) completedPlacement(m *evacuationMove, p *core.Pod, owne
 	if !diagnosticIdentity(dst, "", p.Spec.NodeName) || dst.Name == m.Step.Destination && string(dst.UID) != m.DestinationUID || dst.Name == q.source.Name || len(evacuationNodeFindings(q.source, dst)) > 0 {
 		return proof, evacuationFinding("completed-node-health", "An earlier workload's destination changed or became unavailable.", "Verify the destination node identity and readiness before continuing.")
 	}
+	evidence := q.s.protectionFor(m.NamespaceUID, m.WorkloadUID, m.WorkloadGeneration, len(m.Volumes))
 	for _, v := range m.Volumes {
-		if f := q.verifyAttachment(m, v, p); f.Code != "" {
+		if f := q.verifyAttachment(m, v, p, &evidence); f.Code != "" {
 			return proof, f
 		}
 	}

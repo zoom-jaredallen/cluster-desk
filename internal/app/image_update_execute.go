@@ -255,6 +255,7 @@ func (q *imageUpdateSession) validateUpdateRoute(dep *apps.Deployment, name stri
 }
 
 func (q *imageUpdateSession) updateDataRecovery(dep *apps.Deployment, generation int64) error {
+	evidence := q.server.protectionFor(q.namespaceID, string(dep.UID), generation, len(dep.Spec.Template.Spec.Volumes))
 	for _, v := range dep.Spec.Template.Spec.Volumes {
 		if v.ConfigMap != nil || v.Secret != nil || v.Projected != nil || v.DownwardAPI != nil || v.EmptyDir != nil {
 			continue
@@ -268,7 +269,7 @@ func (q *imageUpdateSession) updateDataRecovery(dep *apps.Deployment, generation
 			return diagnosticReadError(err, "Could not verify the persistent claim and Recovery evidence.")
 		}
 		if !diagnosticIdentity(claim, q.ns, v.PersistentVolumeClaim.ClaimName) || claim.DeletionTimestamp != nil ||
-			!q.server.verifiedProtection(q.namespaceID, string(dep.UID), string(claim.UID), generation) {
+			!evidence.verified(q.ctx, string(claim.UID)) {
 			return recovery
 		}
 	}

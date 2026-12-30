@@ -444,9 +444,10 @@ func (q *stackRequest) patchImage(step *stackStep, dep *apps.Deployment, dry boo
 	if len(dep.Spec.Template.Spec.Containers) != 1 || dep.Spec.Template.Spec.Containers[0].Image != q.run.PreviousImage {
 		return stackConflict()
 	}
+	evidence := q.s.protectionFor(q.nsUID, string(dep.UID), dep.Generation, len(dep.Spec.Template.Spec.Volumes))
 	for _, volume := range dep.Spec.Template.Spec.Volumes {
 		ref := volume.PersistentVolumeClaim
-		if ref == nil || !q.s.verifiedProtection(q.nsUID, string(dep.UID), q.run.Bindings["claim/"+ref.ClaimName], dep.Generation) {
+		if ref == nil || !evidence.verified(q.ctx, q.run.Bindings["claim/"+ref.ClaimName]) {
 			return kube.E(409, "Verify a recovery point for each attached claim before changing this image.")
 		}
 	}
