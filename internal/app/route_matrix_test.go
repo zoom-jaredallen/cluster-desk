@@ -2,15 +2,19 @@ package app
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"strings"
 	"testing"
 	"testing/fstest"
+	"testing/synctest"
+	"time"
 
 	"clusterdesk.local/clusterdesk/internal/accounts"
 	"clusterdesk.local/clusterdesk/internal/auth"
+	"clusterdesk.local/clusterdesk/internal/kube"
 	"clusterdesk.local/clusterdesk/internal/modules"
 )
 
@@ -143,5 +147,72 @@ func TestUnknownRoutePolicyRejected(t *testing.T) {
 		if p.valid() {
 			t.Errorf("invalid policy accepted %+v", p)
 		}
+	}
+}
+
+func TestConsoleStreamStopsWhenSessionDisappears(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		s := Server{Sessions: &auth.Sessions{}}
+		r := httptest.NewRequest("GET", "/", nil)
+		r.AddCookie(&http.Cookie{Name: "__Host-cd-session", Value: "expired"})
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		go s.watchConsoleSession(ctx, cancel, r, "previous")
+		synctest.Wait()
+		if ctx.Err() != nil {
+			t.Fatal("session checked before first tick")
+		}
+		time.Sleep(time.Second)
+		synctest.Wait()
+		if !errors.Is(ctx.Err(), context.Canceled) {
+			t.Fatal("stream survived an expired session")
+		}
+	})
+}
+
+func TestExecutorScopeAndServiceActions(t *testing.T) {
+	s := &Server{Mode: "cluster", Cluster: &kube.Connection{}, Writes: true, Activity: &Activity{}}
+	mux := &apiExecutor{ServeMux: http.NewServeMux(), server: s, reviews: newReviews(), allowedMethods: map[string][]string{}}
+	var scopes []readScope
+	existingRoutes(mux, false)("GET /api/v1/inventory", false, func(w http.ResponseWriter, r *http.Request, _ *http.Client) error {
+		if _, ok := r.Context().Deadline(); !ok {
+			t.Fatal("unbounded inventory read")
+		}
+		scopes = append(scopes, r.Context().Value(inventoryScopeKey{}).(readScope))
+		return nil
+	})
+	const pattern = "POST /api/v1/namespaces/{ns}/load-balancers"
+	action := "review Service"
+	mux.bind(routePolicy{pattern: pattern, access: serviceWrite, lifetime: requestDeadline, cache: noSharedRead}, func(w http.ResponseWriter, r *http.Request, _ *http.Client) error {
+		w.(*activityWriter).action = action
+		return nil
+	})
+	call := func(method, path, token string) {
+		r := httptest.NewRequest(method, path, nil)
+		r.Header.Set("Authorization", "Bearer "+token)
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, r)
+		if w.Code != 200 {
+			t.Fatal(w.Code)
+		}
+	}
+	const read = "/api/v1/inventory?namespace=lab&section=pods"
+	const write = "/api/v1/namespaces/lab/load-balancers"
+	call("GET", read, "one")
+	call("GET", read, "two")
+	call("POST", write, "two")
+	call("GET", read, "two")
+	action = "POST Service"
+	call("POST", write, "two")
+	if len(scopes) != 3 || scopes[0].credential == scopes[1].credential || scopes[1].generation != 0 || scopes[2].generation != 1 {
+		t.Fatal("cache identity or invalidation drift")
+	}
+	scopes[1].generation++
+	if scopes[1] != scopes[2] || scopes[2].namespace != "lab" || scopes[2].section != "pods" {
+		t.Fatal("cache scope changed across a write")
+	}
+	events := s.Activity.items
+	if len(events) != 2 || events[1].Action != pattern+"/review" || events[0].Action != pattern+"/apply" {
+		t.Fatal("service audit action mismatch")
 	}
 }
