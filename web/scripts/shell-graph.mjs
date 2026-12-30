@@ -1,7 +1,7 @@
-import { relative, sep } from "node:path";
+import { relative, resolve, sep } from "node:path";
 
 // Rollup's importedIds excludes dynamic imports and erased TypeScript types.
-export function sourceGraph(context, directory) {
+function sourceGraph(context, directory) {
   const graph = new Map();
   for (const id of context.getModuleIds()) {
     const name = relative(directory, id);
@@ -13,8 +13,8 @@ export function sourceGraph(context, directory) {
   return graph;
 }
 
-export function checkShellGraph(graph, optionalEntries) {
-  if (!graph.has("main.tsx")) throw Error("Missing shell entry main.tsx");
+export function checkSourceGraph(graph, entry, optionalEntries = []) {
+  if (!graph.has(entry)) throw Error("Missing build entry " + entry);
   const visited = new Set(), path = new Set();
   function walk(name, eager) {
     if (!graph.has(name) || visited.has(name)) return;
@@ -27,6 +27,15 @@ export function checkShellGraph(graph, optionalEntries) {
     path.delete(name);
     visited.add(name);
   }
-  walk("main.tsx", true);
+  walk(entry, true);
   for (const name of graph.keys()) walk(name, false);
+}
+
+export function sourceGraphPlugin(entry, optionalEntries = []) {
+  return {
+    name: "cluster-desk-source-graph",
+    generateBundle() {
+      checkSourceGraph(sourceGraph(this, resolve("src")), entry, optionalEntries);
+    },
+  };
 }

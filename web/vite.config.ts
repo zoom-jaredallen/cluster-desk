@@ -1,7 +1,6 @@
 import { quickCreate } from "./scripts/route53.mjs";
 import { defineConfig } from "vite";
-import { resolve } from "node:path";
-import { checkShellGraph, sourceGraph } from "./scripts/shell-graph.mjs";
+import { sourceGraphPlugin } from "./scripts/shell-graph.mjs";
 import { entries, packages, writePackages } from "./scripts/workspaces.mjs";
 
 export default defineConfig(async ({ command }) => {
@@ -14,16 +13,14 @@ export default defineConfig(async ({ command }) => {
       ),
       __WORKSPACES__: JSON.stringify(index),
     },
-    // Write exact library bytes after the shell CSS pipeline. A second minification breaks SRI.
     plugins: [
+      sourceGraphPlugin(
+        "main.tsx",
+        Object.values(entries).map(([file]) => file + ".tsx"),
+      ),
+      // Write exact library bytes after the shell CSS pipeline. A second minification breaks SRI.
       {
         name: "cluster-desk-workspaces",
-        generateBundle() {
-          checkShellGraph(
-            sourceGraph(this, resolve("src")),
-            Object.values(entries).map(([file]) => file + ".tsx"),
-          );
-        },
         async writeBundle(options) {
           await writePackages(options.dir!, assets);
         },

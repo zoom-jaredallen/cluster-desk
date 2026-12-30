@@ -1,3 +1,4 @@
+import { sourceGraphPlugin } from "./shell-graph.mjs";
 import { globals, vmImports } from "./workspace-abi.mjs";
 import { releaseVersion } from "./workspace-codec.mjs";
 import { build } from "vite";
@@ -19,14 +20,16 @@ export async function packages(only, sequence) {
   for (const [id, [file, component]] of Object.entries(entries)) {
     if (only && only !== id) continue;
     const name = "ClusterDesk" + component;
+    const entry = file + ".tsx";
     const result = await build({
       configFile: false,
+      plugins: [sourceGraphPlugin(entry)],
       logLevel: "error",
       publicDir: false,
       build: {
         write: false,
         lib: {
-          entry: resolve("src/" + file + ".tsx"),
+          entry: resolve("src", entry),
           name,
           formats: ["iife"],
         },
