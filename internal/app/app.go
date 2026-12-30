@@ -65,9 +65,7 @@ type Server struct {
 }
 
 func output(w http.ResponseWriter, status int, v any) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(v)
+	jsonFailures.send(w, status, v)
 }
 func fail(w http.ResponseWriter, err error) {
 	code, msg := 502, "Cluster request failed"
