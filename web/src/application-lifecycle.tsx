@@ -1,3 +1,4 @@
+import { tabDestination } from "./tab-navigation";
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import {
   Archive, Boxes, ChevronRight, Clock3, Container, FileCode2, Layers3, Network, Plus, RefreshCw,
@@ -244,14 +245,8 @@ function Lifecycle({ namespace, writable, revision, onDirty }: Props) {
   }
 
   function keyboard(event: KeyboardEvent<HTMLButtonElement>, index: number) {
-    let next: number;
-    switch (event.key) {
-      case "ArrowLeft": next = (index + tabs.length - 1) % tabs.length; break;
-      case "ArrowRight": next = (index + 1) % tabs.length; break;
-      case "Home": next = 0; break;
-      case "End": next = tabs.length - 1; break;
-      default: return;
-    }
+    const next = tabDestination(event.key, index, tabs.length);
+    if (next === undefined) return;
     event.preventDefault();
     tabRefs.current[next]?.focus();
     choose(tabs[next][0]);

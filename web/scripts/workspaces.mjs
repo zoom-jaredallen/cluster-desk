@@ -5,7 +5,7 @@ import { createHash } from "node:crypto";
 import { mkdir, writeFile, readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 const version = JSON.parse(await readFile("package.json", "utf8")).version;
-const entries = {
+export const entries = {
   kubevirt: ["kubevirt-package", "VMWorkspace"],
   cdi: ["cdi-package", "UploadDrawer"],
   longhorn: ["longhorn", "Longhorn"],

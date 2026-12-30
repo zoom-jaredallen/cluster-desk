@@ -1,3 +1,4 @@
+import { tabDestination } from "./tab-navigation";
 import {
   Activity, ArchiveRestore, ChartNoAxesCombined, FileSliders, ArrowLeft, Boxes, Container, FileCode2, GitBranch, GitPullRequest, Globe, History,
   RefreshCw, SlidersHorizontal,
@@ -164,10 +165,10 @@ export default function DeploymentWorkspace({ item, actions, initial, inventoryR
         return <button key={tab} id={"deployment-" + tab} role="tab" aria-controls="deployment-panel"
           aria-selected={tab === section} tabIndex={tab === section ? 0 : -1}
           onClick={() => go(tab)} onKeyDown={event => {
-            const next = { ArrowLeft: index - 1, ArrowRight: index + 1, Home: 0, End: tabs.length - 1 }[event.key];
+            const next = tabDestination(event.key, index, tabs.length);
             if (next === undefined) return;
             event.preventDefault();
-            go(tabs[(next + tabs.length) % tabs.length]);
+            go(tabs[next]);
           }}><Icon size={16} aria-hidden="true" />{tab}</button>;
       })}
     </div>

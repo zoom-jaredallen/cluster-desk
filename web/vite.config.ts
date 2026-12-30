@@ -1,6 +1,8 @@
 import { quickCreate } from "./scripts/route53.mjs";
 import { defineConfig } from "vite";
-import { packages, writePackages } from "./scripts/workspaces.mjs";
+import { resolve } from "node:path";
+import { checkShellGraph, sourceGraph } from "./scripts/shell-graph.mjs";
+import { entries, packages, writePackages } from "./scripts/workspaces.mjs";
 
 export default defineConfig(async ({ command }) => {
   const { index, assets } =
@@ -16,6 +18,12 @@ export default defineConfig(async ({ command }) => {
     plugins: [
       {
         name: "cluster-desk-workspaces",
+        generateBundle() {
+          checkShellGraph(
+            sourceGraph(this, resolve("src")),
+            Object.values(entries).map(([file]) => file + ".tsx"),
+          );
+        },
         async writeBundle(options) {
           await writePackages(options.dir!, assets);
         },

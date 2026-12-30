@@ -1,4 +1,4 @@
-# Phase 12 · Keep a change in one place
+# Keep a change in one place · Phase 12
 
 Spec for this phase is the [engineering roadmap](engineering-review/roadmap.md#phase-12--make-one-feature-change-local) and [findings](engineering-review/findings.md). Start from the verified Phase 11 main revision. Compare with its 641 primary browser cases plus the independent certificate and developer checks.
 

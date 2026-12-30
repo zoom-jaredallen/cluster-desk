@@ -1,3 +1,4 @@
+import { tabDestination } from "./tab-navigation";
 import { Box, ChevronRight, CircleCheck, House, ListChecks, SlidersHorizontal, TriangleAlert } from "lucide-react";
 import { Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type {
@@ -427,10 +428,10 @@ export function NamespaceProfiles({ item, policyAccess = true, receiptScope, rev
           return <button key={tab} id={"namespace-" + tab} role="tab" aria-controls="namespace-section"
             aria-selected={section === tab} tabIndex={section === tab ? 0 : -1}
             onClick={() => go(tab)} onKeyDown={event => {
-              const next = { ArrowLeft: index - 1, ArrowRight: index + 1, Home: 0, End: tabs.length - 1 }[event.key];
+              const next = tabDestination(event.key, index, tabs.length);
               if (next === undefined) return;
               event.preventDefault();
-              go(tabs[(next + tabs.length) % tabs.length]);
+              go(tabs[next]);
             }}><Icon size={16} aria-hidden />{tab}</button>;
         })}
       </div>

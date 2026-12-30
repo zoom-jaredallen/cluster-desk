@@ -18,6 +18,10 @@ Record commands, results and skipped checks. Distinguish browser fixtures, nativ
 | Denial, conflict or failure recovery | | |
 | Regression and cleanup | | |
 
+### Engineering review
+
+Compare like-for-like [quality reports](../docs/development/phase-12-verification.md) for affected areas. Record a disposition for each new clone of at least 80 tokens and six lines, new complexity score above 30 or increase above that threshold, Dashboard gzip growth of 1,000 bytes or more, and coverage drop over 0.5 percentage points. Explain any retry or missing case.
+
 ## Rollout and recovery
 
 List configuration changes, persistent effects, verification steps and rollback. Keep credentials and private lab details out of this report.
