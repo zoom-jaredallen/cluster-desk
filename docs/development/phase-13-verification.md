@@ -2,7 +2,9 @@
 
 30 December 2026 AEDT · [Plan](phase-13-plan.md) · [Review and phase targets](engineering-review/roadmap.md) · [Phase 12 baseline](phase-12-verification.md)
 
-The local candidate on `codex/phase-13` starts at [GitHub main e8a302b](https://github.com/zoom-jaredallen/cluster-desk/commit/e8a302b46f72f27e695f583939f3cb0dc518f6c6). Phase 12 fast-forwarded from `1cfad02`. [Verification and packaging](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/52738849779), [CodeQL](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/52738846869) and [signed workspaces](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/52738849745) passed. The two skipped jobs are for pull requests and version tags. Local and remote main matched with zero divergence. All 18 remote branch tips matched their tracking refs and all 158 tags matched, including `workspace-v1.5.0-rc.99.70`.
+**31 December 2026 AEDT.** Phase 13 fast-forwarded into [main at `e903a5f`](https://github.com/zoom-jaredallen/cluster-desk/commit/e903a5f1d273502c064005581b03d08d50a42376). [Verification and packaging](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/52828029518) and [CodeQL](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/52828027852) passed. [RC100](../validation.md#rc100-on-pi5-and-kubelab) adds the release version changes. See [Pi5 endurance and both rollouts](../candidate-qualification.md#rc100-on-pi5-and-kubelab).
+
+The development branch started at [GitHub main e8a302b](https://github.com/zoom-jaredallen/cluster-desk/commit/e8a302b46f72f27e695f583939f3cb0dc518f6c6). Phase 12 fast-forwarded from `1cfad02`. [Verification and packaging](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/52738849779), [CodeQL](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/52738846869) and [signed workspaces](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/52738849745) passed. The two skipped jobs are for pull requests and version tags. Local and remote main matched with zero divergence. All 18 remote branch tips matched their tracking refs and all 158 tags matched, including `workspace-v1.5.0-rc.99.70`.
 
 ## R2 · Route registration
 
@@ -35,7 +37,7 @@ Five trials on the same Apple M5 Max, Go 1.27.5, in-memory store and 256 valid f
 
 ## Checkpoint
 
-The implementation is local. The server at `8eb25ec` adds the final fallback rejection to `4911036`. Commit `b7a7ed1` adds tests for console expiry, caller credentials, invalidation and Service actions. No web, generated client, API, RBAC, Helm, dependency or persistence format changed.
+The server at `8eb25ec` adds the final fallback rejection to `4911036`. Commit `b7a7ed1` adds tests for console expiry, caller credentials, invalidation and Service actions. No web, generated client, API, RBAC, Helm, dependency or persistence format changed.
 
 | Check | Phase 12 | Phase 13 |
 | --- | --- | --- |
@@ -56,7 +58,7 @@ The paired reports used clean checkouts of `e8a302b` and `8eb25ec` on the same M
 - **G1–G3.** No unused web bindings. Go reachability remains advisory. Five production and 27 test clone matches on both revisions, with zero new fingerprints. Handler fell from 159 to 2 cyclomatic and 318 to 1 cognitive. The registrar scores 10 and 11, the binder 17 and 29. Six extracted bodies initially exceeded the cognitive review threshold. Further splits left no new or growing score over 30. The paired [review command](../../scripts/quality/review.py) now exits nonzero for that growth. A regression test demonstrated its previous zero exit. It requires full reports and does not change GitHub job triggers.
 - **G4–G5.** Dashboard, fallback, signed Discover and Installed stayed at 148,639 / 167,988 / 176,081 / 184,486 gzip bytes with 6 / 15 / 21 / 24 requests. Managed workload list counts remain 60 for all kinds and 10 for one kind. Remote settings polls retained 18 allocations. Large sync remains above the Phase 14 goal of 300 MB. Wall times may vary with concurrent tests.
 - **G6–G8.** REST and TypeScript generation checks and compatibility with RC99 passed. No contract or module dependency change. Statement coverage rose from 73.08% to 73.17% in the root, with MCP at 79.05% and updater at 67.88%. Both profiles skipped the same number of optional cases. The graph retains 31 Go packages, 61 local import edges and no web cycle members. The journal reader imports context, JSON, time and the existing store. It has no HTTP handler dependency.
-- **G9.** Ten successful hosted main pushes through Phase 12 had median contracts duration 1,298 seconds, including 1,255 seconds in Chromium. Phase 12 took 1,357 and 1,312 seconds on attempt one. Nine runs reported restored Go cache, one unknown. Phase 13 has no hosted timing yet.
+- **G9.** Ten successful hosted main pushes through Phase 12 had median contracts duration 1,298 seconds, including 1,255 seconds in Chromium. Phase 12 took 1,357 and 1,312 seconds on attempt one. Nine runs reported restored Go cache, one unknown. Phase 13 took 1,297 seconds overall and 1,239 seconds in Chromium on attempt one.
 
 ### Assessment
 
@@ -83,7 +85,7 @@ The combined offline run started on `4911036` and passed. The later direct permi
 | Certificate and developer browser checks, SDK tests | 1, 1 and 3 passed |
 | Separate opt-in checks with Go handlers | Appearance publishing, certificate export and a 64 MiB TLS upload relay passed |
 
-The other seven optional cases need a pinned Jellyfin archive, a public registry, disposable certificate, application planning and install fixtures, MinIO or an admission fixture. No shared cluster, production service, new Firefox run, hosted Phase 13 job or Pi endurance measurement was part of this server-only change. Hosted native builds above refer to Phase 12.
+The other seven optional cases need a pinned Jellyfin archive, a public registry, disposable certificate, application planning and install fixtures, MinIO or an admission fixture. Local implementation checks excluded shared clusters, production services and a new Firefox run. The subsequent main and release checks are linked above.
 
 Run in a clean checkout with the pinned [local tools](testing.md#local-checks). Use the [Phase 12 procedure](phase-12-verification.md#review-method) to create matched static reports. For coverage, bundles, compatibility and allocation samples, run the baseline command once per revision with a fresh output directory and the same pinned analyzer installation. Compare both full reports with the Phase 13 review script. Keep private diagnostics under ignored bin and keep temporary Go source overlays outside package discovery.
 

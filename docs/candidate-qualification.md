@@ -2,6 +2,40 @@
 
 The 1.0 series covers the [0.5–1.0 implementation milestones](superpowers/plans/2026-12-03-release-roadmap.md). Use the [release record](validation.md) for published digests. Treat migration on heterogeneous-core RK3588 hosts as experimental.
 
+## RC100 on Pi5 and Kubelab
+
+31 December 2026 AEDT · [Publication, digests and recovery](validation.md#rc100-on-pi5-and-kubelab)
+
+**Build.** The combined development suite on `2a2fa8f` passed, including Go race and vet, API and SDK checks, chart validation, 131 web unit tests and 650 Chromium tests. GitHub verified native ARM64 and AMD64 images. Both lab consoles ran on ARM64. No live AMD64 deployment or Firefox run was part of this release.
+
+**Pi5 endurance.** Private Helm revision 50 used the release source and ARM64 manifest `sha256:8074430079b94565ce55d15e17ccf987f6e8c5813a8527b363d80cc1746c456e`. The independent seven-Pod preflight matched the complete 07:20:54–09:20:54 AEDT window. All 241 samples, 25 health and anonymous inventory probe pairs and 20 authenticated browser cycles passed. Pagination ran in every cycle. All seven Pods stayed ready. Aggregate restarts held at 27 with zero for the console. Both leases stayed current. There were no observer alerts, OOM events, slow SQL messages or lost leases.
+
+| Measure | [Revision 47](#phase-9-on-pi5) | RC100 revision 50 |
+| --- | ---: | ---: |
+| Mean CPU (mCPU) | 0.669 | 0.716 |
+| Peak working set (MiB) | 65.531 | 63.641 |
+| Active median working set (MiB) | 19.094 | 18.652 |
+| Median change between hours (MiB) | −0.330 | −0.232 |
+| Initial / final idle median (MiB) | 16.707 / 16.563 | 17.020 / 17.016 |
+| API reads | 595 | 593 |
+| Browser step median / p95 (ms) | 48.5 / 64 | 49 / 69 |
+| Dashboard median / p95 (ms) | 53 / 56 | 47 / 63 |
+| Refresh median / p95 (ms) | 51 / 60 | 52 / 61 |
+| Scoped workloads median / p95 (ms) | 41 / 46 | 42 / 48 |
+| All workloads median / p95 (ms) | 49 / 54 | 52 / 55 |
+| Reconnect median / p95 (ms) | 60.5 / 68 | 63.5 / 72 |
+| Discover median / p95 (ms) | 19 / 25 | 19.5 / 31 |
+
+Keep revision 47 as the baseline. Dashboard and Discover p95 rose by more than 10% in this window. Each has only 20 observations. Repeat both measurements under comparable conditions before attributing the difference to code. The local signed and fallback Discover performance checks passed.
+
+**Pi5 rollout.** The public chart matched the private chart after extraction. Revision 51 used the verified GHCR index. Both upgrades preserved the Deployment, six other Pods, NVMe-backed claim, grant identities and effective settings apart from the image. Promotion writes stayed off. During the single-replica switches, five homepage probes returned 503 on the private rollout and seven returned 503 and one 502 on the public rollout. Both recovered to 200 for home, health and readiness, with 401 for anonymous inventory. The console account could list and patch Deployments. The namespace default account could not patch them.
+
+Both Pi5 builds passed desktop and phone checks for the live workload, storage, keyboard navigation, search, comparison, recovery, history, Apps and Marketplace reloads and sign-out. Each separate smoke cycle made 41 API reads. The published image received smoke checks only.
+
+**Kubelab.** Kustomize, the Helm comparison and strict admission passed. Only the rendered image and chart labels changed. All seven nodes were ready. The console on ARM64 worker `radxa-cm5-4` had one refused startup readiness probe, then a ready endpoint and zero restarts. The Deployment, storage, grants and schedule retained their identities or settings. The console account could list Pods and could not create ClusterRoleBindings. One unrelated expired lease predated this upgrade and stayed unchanged. The scheduled verification job using the new digest succeeded at 09:55 AEDT.
+
+The protected ingress returned 401 anonymously and 200 for authenticated health, readiness and home. The browser verified the managed session, live Deployment UID, detail reload, dark phone Dashboard, desktop Apps and Marketplace reloads and the same application asset as Pi5. Neither lab reported browser errors or unexpected request failures. No installed application was upgraded.
+
 ## RC99 on Pi5 and Kubelab
 
 30 December 2026 AEDT · [Publication, digests and recovery](validation.md#rc99-on-pi5-and-kubelab)

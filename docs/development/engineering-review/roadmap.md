@@ -2,7 +2,7 @@
 
 [Review](README.md) · [Ten detailed work items](findings.md) · [Scorecard](scorecard.md) · [Measurements](evidence.md)
 
-**[Phase 11](../phase-11-verification.md) and [Phase 12](../phase-12-verification.md) are on main. [Phase 13](../phase-13-verification.md) is implemented locally. Phase 14 remains proposed.** Each phase should produce a releasable checkpoint with unchanged user behavior, supported wire formats and on-disk recovery semantics. A checkpoint does not authorize publication or rollout. Keep unrelated feature development independent. Never use a target score as a reason to weaken a check.
+**[Phase 11](../phase-11-verification.md) and [Phase 12](../phase-12-verification.md) are on main. [Phase 13](../phase-13-verification.md) joined them in [RC100](../../validation.md#rc100-on-pi5-and-kubelab). Phase 14 remains proposed.** Each phase should produce a releasable checkpoint with unchanged user behavior, supported wire formats and on-disk recovery semantics. A checkpoint does not authorize publication or rollout. Keep unrelated feature development independent. Never use a target score as a reason to weaken a check.
 
 | Phase | Outcome | Work | Added effort | Cumulative days | Target /100 |
 | --- | --- | --- | ---: | ---: | ---: |
@@ -41,7 +41,7 @@ Estimates are engineer-days for an experienced contributor including focused tes
 
 ## Phase 13 · Separate server policy from domain work
 
-See the [implementation plan](../phase-13-plan.md) and [local results](../phase-13-verification.md). The two pilot registrars cover workload proposals and load balancers.
+See the [implementation plan](../phase-13-plan.md) and [verification results](../phase-13-verification.md). The two pilot registrars cover workload proposals and load balancers.
 
 **Prerequisites.** Phase 11 checks and Phase 12 client traces. The server owner defines a route policy matrix and an independent denied-operation corpus. The recovery owner defines the claim snapshot boundary. Prove behavior under missing optional controllers.
 

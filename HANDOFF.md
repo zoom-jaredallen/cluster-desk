@@ -1,6 +1,6 @@
 # Cluster Desk handoff
 
-**Snapshot · 30 December 2026 AEDT.** Start with [AGENTS.md](AGENTS.md).
+**Snapshot · 31 December 2026 AEDT.** Start with [AGENTS.md](AGENTS.md).
 Check `git status --short --branch`, `git log -5 --oneline` and
 `git worktree list` before resuming. These records describe the last
 documented results. Verify live state before testing or deploying.
@@ -9,15 +9,15 @@ documented results. Verify live state before testing or deploying.
 
 | Scope | Last documented state |
 | --- | --- |
-| Phase 13 | [Server policy, recovery and delivery](docs/development/phase-13-verification.md) on local `codex/phase-13`. Production code at `8eb25ec`, additional tests at `b7a7ed1`. Preserve the [route matrix](internal/app/testdata/routes.tsv) and create a new claim decision at each apply or observation. Merge, hosted verification and rollout remain separate. |
-| Phase 12 | [Implementation and evidence](docs/development/phase-12-verification.md) reached [GitHub main at `e8a302b`](https://github.com/zoom-jaredallen/cluster-desk/commit/e8a302b46f72f27e695f583939f3cb0dc518f6c6). Verify and package, CodeQL and signed workspace publication passed. New offline browser cases belong in [the discovery directory](web/tests/offline/README.md). Keep Operations policy in [console-routes.ts](web/src/console-routes.ts) and settings recovery in [settings-workflow.ts](web/src/settings-workflow.ts). No lab rollout. |
+| Phase 13 | [Server policy, recovery and delivery](docs/development/phase-13-verification.md) reached main at `e903a5f`. Verification and CodeQL passed. Preserve the [route matrix](internal/app/testdata/routes.tsv) and create a new claim decision at each apply or observation. Phase 14 remains proposed. |
+| Phase 12 | [Implementation and evidence](docs/development/phase-12-verification.md) reached [GitHub main at `e8a302b`](https://github.com/zoom-jaredallen/cluster-desk/commit/e8a302b46f72f27e695f583939f3cb0dc518f6c6). Verify and package, CodeQL and signed workspace publication passed. New offline browser cases belong in [the discovery directory](web/tests/offline/README.md). Keep Operations policy in [console-routes.ts](web/src/console-routes.ts) and settings recovery in [settings-workflow.ts](web/src/settings-workflow.ts). Included in RC100. |
 | Phase 11 | [Verification and code hygiene](docs/development/phase-11-verification.md) reached [GitHub main at `1cfad02`](https://github.com/zoom-jaredallen/cluster-desk/commit/1cfad02dde90d2e34208aecd41f7284e6eef37f2). Verification, CodeQL and signed workspace publication passed. Endurance checks now require a separately captured [preflight manifest](docs/development/testing.md#two-hour-endurance). Revision 47 remains the comparison baseline. |
 | Phase 10 | [Polling and settings reads](docs/development/phase-10-performance.md) reached [GitHub main at `7c2c041`](https://github.com/zoom-jaredallen/cluster-desk/commit/7c2c04180421d85c6a36f9f6bc68c3d91842202d). All three workflows passed. Retain [Pi5 revision 47](docs/candidate-qualification.md#phase-9-on-pi5) as the baseline. Recheck workload and reconnect p95 and final idle memory in the next matched window. |
 | Phase 9 | [Dashboard and inventory performance](docs/development/phase-9-performance.md) reached [GitHub main at `2a46936`](https://github.com/zoom-jaredallen/cluster-desk/commit/2a4693627d2bca47cb9140105ebc715c11f60624) on top of the QA fixes through `ceb1fac`. Verification, CodeQL and signed workspace publication passed. |
 | Development | Milestone 8 reached [GitHub main at `554aa69`](https://github.com/zoom-jaredallen/cluster-desk/commit/554aa691fa23786f6d4a92484c8fa5053587a40b). Verification, CodeQL and signed workspace publication passed. Milestone 7 reached [GitHub main at `db459ae`](https://github.com/zoom-jaredallen/cluster-desk/commit/db459ae08699a3d0b4ce41f2cb29f21b1a11258e). Verification, CodeQL and workspace publication passed. Milestone 6 reached [GitHub main at `11b4e27`](https://github.com/zoom-jaredallen/cluster-desk/commit/11b4e2700457f3af6f9d9438e2178f90806d2ede). Verification, CodeQL and workspace publication passed. Read the [operator guide](docs/resilience-and-infrastructure.md) and [acceptance evidence](docs/evidence/resilience-and-infrastructure.md) before enabling writes. Milestone 5 reached [GitHub main at `979764e`](https://github.com/zoom-jaredallen/cluster-desk/commit/979764e9a9f5fea73de197a6c6a5107b71667d65). Both push workflows passed. See [feature evidence](docs/evidence/application-intelligence.md) and the [operator guide](docs/application-intelligence.md). |
 | Roadmap | [Milestones 1–4](docs/development/roadmap.md#completed-foundation) and Milestones 5–7 are integrated. The owner approved [integrated Design A](docs/development/resilience-and-infrastructure/README.md) for Milestone 6. Its three write switches default off. The owner approved [B with A for batches and C for incidents](docs/development/application-lifecycle/README.md). See the [operator guide](docs/application-lifecycle.md) and [qualification record](docs/evidence/application-lifecycle.md). Neither write switch is enabled by default. Milestone 8 is integrated on main. The owner chose [A for Clusters and D for recovery](docs/development/multi-cluster-management/README.md). F16 adds optional read-only federation. F20 adds reviewed promotion and reversal at the destination. See the [operator guide](docs/multi-cluster-management.md) and [qualification limits](docs/evidence/multi-cluster-management.md#limits). |
-| Published | [RC99](docs/validation.md#rc99-on-pi5-and-kubelab) · `v1.5.0-rc.99` at `1a4df30`. Verified GHCR multi-architecture index and eight distribution files. No separate console GitHub Release. Later documentation commits are outside this tag. |
-| Deployed | [Both installations run RC99](docs/candidate-qualification.md#rc99-on-pi5-and-kubelab). Pi5 Helm revision 49 passed authenticated smoke checks. Kubelab revision 195 reconciled through Flux at `432c54ff` and the scheduled job passed. Authenticated browser checks passed on both installations. Promotion writes remain off. |
+| Published | [RC100](docs/validation.md#rc100-on-pi5-and-kubelab) · `v1.5.0-rc.100` at `2a2fa8f`. Verified the GHCR index and eight distribution files. No separate console GitHub Release. Keep the chart pinned to this source after documentation updates. |
+| Deployed | [Both installations run RC100](docs/candidate-qualification.md#rc100-on-pi5-and-kubelab). Pi5 Helm revision 51 and Kubelab revision 197 passed authenticated checks. Flux reconciled `0ca48c9d`. Promotion writes remain off. |
 
 ## Next work
 
@@ -43,12 +43,12 @@ Before wider promotion of Milestone 7, review [remaining qualification](docs/evi
   [Coverage limits](docs/evidence/operational-intelligence.md#limits) include
   external ingress, public DNS and TLS trust. No release or persistent lab
   rollout was part of that exercise.
-- The [Phase 10 Pi5 window](docs/candidate-qualification.md#phase-10-on-pi5)
-  passed at revision 48. The observer stopped. The RC99 rollout used smoke
-  checks. Retain revision 47 as the baseline for the next matched comparison.
-- Use the [RC99 recovery record](docs/validation.md#rc99-on-pi5-and-kubelab).
-  The previous matched pairs were Pi5 revision 48 and Kubelab revision 193.
-  Kubelab revision 194 briefly paired the previous chart with the new image.
+- The [private RC100 window](docs/candidate-qualification.md#rc100-on-pi5-and-kubelab)
+  passed at Pi5 revision 50. Retain revision 47 as the baseline and recheck
+  Dashboard and Discover p95 in the next matched window.
+- Use the [RC100 recovery record](docs/validation.md#rc100-on-pi5-and-kubelab).
+  The previous public RC99 pairs were Pi5 revision 49 and Kubelab revision 195.
+  Kubelab revision 196 temporarily combined the previous chart with the new image.
 - [Standing test access](docs/development/testing.md#project-lab-access)
   and [release authority](docs/development/release.md) are separate. This
   handoff carries no new publication, promotion or host policy authorization.
