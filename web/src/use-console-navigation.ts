@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
+import { operationsRoute } from "./console-routes";
 import { routeFor } from "./group-route";
 import { lbLocation } from "./load-balancer-route";
 import { inventoryURL, resourceURL } from "./resource-route";
@@ -40,9 +41,7 @@ export function useConsoleNavigation(brandName: string) {
   const dirty = useRef<boolean | "saved" | "busy">(false);
   const networkQuery = new URLSearchParams(location.hash.split("?")[1]);
   const networkScope = networkQuery.get("scope") || namespace;
-  const operationsPage =
-    page === "clusters" || page === "stacks" || page === "deploy" || page === "capacity" || page === "alerts" || page === "application-trace" ||
-    page === "custom-resources" || page === "diagnostics" || page === "limits" || page === "rollouts";
+  const operations = operationsRoute(page);
   const operationsDetail =
     page === "diagnostics"
       ? networkQuery.get("node") || networkQuery.get("pod")
@@ -83,7 +82,7 @@ export function useConsoleNavigation(brandName: string) {
           networkQuery.get("node") ||
           networkQuery.get("scope") ||
           ""
-        : operationsPage
+        : operations
           ? operationsDetail || ""
           : storagePage
             ? storageDetail || ""
@@ -205,7 +204,7 @@ export function useConsoleNavigation(brandName: string) {
   return {
     route, sheet, setSheet, menu, setMenu, notice, setNotice,
     openNav, closeNav, isTemplate, setTemplate, setGroupTitle, dirty,
-    networkQuery, networkScope, operationsPage, storagePage, storageDetail,
+    networkQuery, networkScope, operations, storagePage, storageDetail,
     observePage, itemPage, parentURL, detail, navigate, go, pick, intent, returnRow,
   };
 }

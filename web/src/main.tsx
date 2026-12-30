@@ -77,6 +77,7 @@ import {
   resolveResource,
   operationsLink,
 } from "./resource-route";
+import { CustomResources } from "./console-routes";
 import { useConsoleNavigation, useReturnFocus, type Sheet } from "./use-console-navigation";
 import { CreateVM } from "./guest-packages";
 import { PoolsDrawer } from "./guest-packages";
@@ -153,9 +154,6 @@ const SecurityGroups = onDemand<
 >(() =>
   import("./security-groups").then((m) => ({ default: m.SecurityGroups })),
 );
-const CustomResources = onDemand<
-  Parameters<typeof import("./custom-resources").CustomResources>[0]
->(() => import("./custom-resources").then((m) => ({ default: m.CustomResources })));
 const Namespaces = onDemand<
   Parameters<typeof import("./namespaces").Namespaces>[0]
 >(() => import("./namespaces").then((m) => ({ default: m.Namespaces })));
@@ -184,26 +182,8 @@ const Certificates = import.meta.env.DEV
     );
 const DNS = lazy(() => import("./dns"));
 const ArchivedDeployments = lazy(() => import("./workload-protection").then(m => ({ default: m.ArchivedDeployments })));
-const FleetWorkspace = lazy(() => import("./fleet-overview"));
-const ApplicationLifecycle = lazy(() =>
-  import("./application-lifecycle").then((m) => ({ default: m.ApplicationLifecycle })),
-);
-const ImageDeployment = lazy(() => import("./image-deployment-view"));
-const Intelligence = lazy(() => import("./operational-intelligence"));
 const Ingresses = lazy(() =>
   import("./ingresses").then((m) => ({ default: m.Ingresses })),
-);
-const OperationsDiagnostics = lazy(() =>
-  import("./diagnostics-operations").then((m) => ({ default: m.Diagnostics })),
-);
-const NodeMaintenance = lazy(() =>
-  import("./node-maintenance").then((m) => ({ default: m.NodeMaintenance })),
-);
-const Limits = lazy(() =>
-  import("./limits").then((m) => ({ default: m.Limits })),
-);
-const Rollouts = lazy(() =>
-  import("./rollouts").then((m) => ({ default: m.Rollouts })),
 );
 function operationsBack(page: Page) {
   if (page === "diagnostics") return diagnosticBack(location.hash);
@@ -336,7 +316,7 @@ function Console({ loginState, revision, setRev }: {
   const {
     route, sheet, setSheet, menu, setMenu, notice, setNotice,
     openNav, closeNav, isTemplate, setTemplate, setGroupTitle, dirty,
-    networkQuery, networkScope, operationsPage, storagePage, storageDetail,
+    networkQuery, networkScope, operations, storagePage, storageDetail,
     observePage, itemPage, parentURL, detail, navigate, go, pick, intent, returnRow,
   } = useConsoleNavigation(brand.name);
   const { page, namespace, group, tab } = route;
@@ -523,7 +503,7 @@ function Console({ loginState, revision, setRev }: {
   const needsInventory =
     enabled &&
     !observePage &&
-    !operationsPage &&
+    (operations?.inventory ?? true) &&
     !storagePage &&
     page !== "load-balancers" &&
     page !== "dns" &&
@@ -939,7 +919,7 @@ function Console({ loginState, revision, setRev }: {
                             ? operationsBack(page)
                             : observePage
                               ? operationsLink(page, namespace, {})
-                              : operationsPage
+                              : operations
                                 ? operationsBack(page)
                                 : storagePage
                                   ? storageBack(page)
@@ -1039,9 +1019,7 @@ function Console({ loginState, revision, setRev }: {
                 <ChevronDown size={14} />
               </button>
             )}{" "}
-            {page !== "diagnostics" &&
-              page !== "deploy" && page !== "capacity" && page !== "alerts" && page !== "application-trace" &&
-              page !== "rollouts" &&
+            {operations?.refresh !== "screen" &&
               page !== "monitoring" &&
               !(page === "gitops" && deliveryEnabled) && (
                 <ToolButton
@@ -1313,64 +1291,24 @@ function Console({ loginState, revision, setRev }: {
                       : "This workspace requires the corresponding module in a full console session."}
                   </p>
                 )
-              ) : enabled && operationsPage ? (
+              ) : enabled && operations ? (
                 operationsEnabled ? (
                   <Suspense
                     fallback={<p role="status">Loading cluster operations…</p>}
                   >
-                    {page === "custom-resources" ? (
-                      <CustomResources key={sessionKey + ":" + namespace} namespace={namespace} revision={revision} />
-                    ) : page === "clusters" ? (
-                      <FleetWorkspace key={JSON.stringify([namespace, readScope])} namespace={namespace} revision={revision} sessionKey={sessionKey} />
-                    ) : page === "stacks" ? (
-                      <ApplicationLifecycle
-                        key={sessionKey + ":" + namespace}
-                        namespace={namespace}
-                        revision={revision}
-                        writable={admin && writable}
-                        onDirty={(value) => { dirty.current = value; }}
-                      />
-                    ) : page === "deploy" ? (
-                      <ImageDeployment key={sessionKey + route.navKey} dirty={dirty} namespace={namespace} allowed={allowed} admin={admin} writable={!!session.data?.writable} query={networkQuery} />
-                    ) : page === "capacity" || page === "alerts" || page === "application-trace" ? (
-                      <Intelligence
-                        key={sessionKey + (page === "alerts" ? namespace : route.navKey)}
-                        page={page}
-                        namespace={namespace}
-                        query={networkQuery}
-                        revision={revision}
-                      />
-                    ) : page === "diagnostics" ? (
-                      <OperationsDiagnostics
-                        namespace={namespace}
-                        revision={revision}
-                        writable={admin && canWrite(session.data, networkScope)}
-                        nodeActions={
-                          session.data?.nodeMaintenance
-                            ? (node, refresh) => (
-                                <NodeMaintenance
-                                  key={node.uid}
-                                  node={node}
-                                  refresh={refresh}
-                                />
-                              )
-                            : undefined
-                        }
-                      />
-                    ) : page === "limits" ? (
-                      <Limits
-                        chooseNamespace={() => setSheet({ type: "scope" })}
-                        namespace={namespace}
-                        revision={revision}
-                        writable={admin && canWrite(session.data, networkScope)}
-                      />
-                    ) : (
-                      <Rollouts
-                        namespace={namespace}
-                        revision={revision}
-                        writable={admin && canWrite(session.data, networkScope)}
-                      />
-                    )}
+                    <operations.Screen
+                      key={operations.scope({ namespace, readScope, sessionKey, navKey: route.navKey })}
+                      namespace={namespace}
+                      sessionKey={sessionKey}
+                      revision={revision}
+                      query={networkQuery}
+                      session={session.data}
+                      admin={admin}
+                      namespaceWritable={admin && writable}
+                      scopeWritable={admin && canWrite(session.data, networkScope)}
+                      dirty={dirty}
+                      chooseNamespace={() => setSheet({ type: "scope" })}
+                    />
                   </Suspense>
                 ) : (
                   <p role="status">
