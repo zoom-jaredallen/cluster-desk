@@ -1,10 +1,11 @@
 package app
 
 import (
-	"clusterdesk.local/clusterdesk/internal/kube"
 	"net/http"
 	"net/http/httptest"
 	"testing"
+
+	"clusterdesk.local/clusterdesk/internal/kube"
 )
 
 type responseSink struct {
@@ -12,8 +13,10 @@ type responseSink struct {
 	status int
 }
 
-func (w *responseSink) Header() http.Header         { return w.header }
-func (w *responseSink) WriteHeader(n int)           { w.status = n }
+func (w *responseSink) Header() http.Header { return w.header }
+
+func (w *responseSink) WriteHeader(n int) { w.status = n }
+
 func (w *responseSink) Write(p []byte) (int, error) { return len(p), nil }
 
 func BenchmarkJSONDelivery(b *testing.B) {

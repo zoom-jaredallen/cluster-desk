@@ -73,13 +73,10 @@ func (e *apiExecutor) bind(p routePolicy, a apiAction) {
 			fail(w, kube.E(403, "This operation is not permitted for the current role or namespace"))
 			return
 		}
-		for _, key := range []string{"ns", "name"} {
-			if val := r.PathValue(key); val != "" && ((key == "ns" && !kube.Label(val)) || (key == "name" && !validRouteName(pattern, val))) {
-				fail(w, kube.E(400, "Invalid resource path"))
-				return
-			}
+		if !validResourcePath(r, pattern) {
+			fail(w, kube.E(400, "Invalid resource path"))
+			return
 		}
-
 		e.execute(p, a, w, r, token)
 	})
 }
@@ -121,4 +118,9 @@ func (e *apiExecutor) execute(p routePolicy, a apiAction, w http.ResponseWriter,
 		}
 		fail(w, err)
 	}
+}
+
+func validResourcePath(r *http.Request, pattern string) bool {
+	ns, name := r.PathValue("ns"), r.PathValue("name")
+	return (ns == "" || kube.Label(ns)) && (name == "" || validRouteName(pattern, name))
 }

@@ -3,7 +3,6 @@ package app
 import (
 	"bufio"
 	"bytes"
-	"clusterdesk.local/clusterdesk/internal/kube"
 	"context"
 	"errors"
 	"log"
@@ -12,6 +11,8 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"clusterdesk.local/clusterdesk/internal/kube"
 )
 
 type deliveryWriter struct {
@@ -20,8 +21,10 @@ type deliveryWriter struct {
 	err                     error
 }
 
-func (w *deliveryWriter) Header() http.Header  { return w.header }
+func (w *deliveryWriter) Header() http.Header { return w.header }
+
 func (w *deliveryWriter) WriteHeader(code int) { w.headers++; w.status = code }
+
 func (w *deliveryWriter) Write(b []byte) (int, error) {
 	w.writes++
 	if w.err != nil {

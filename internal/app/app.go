@@ -118,6 +118,7 @@ func localHost(host string) bool {
 func (s *Server) authenticated(token string) bool {
 	return s.Mode == "local" || s.Mode == "proxy-viewer" || s.Mode == "managed" || token != ""
 }
+
 func (s *Server) Handler() http.Handler {
 	if s.Activity == nil {
 		s.Activity = &Activity{}
@@ -300,47 +301,51 @@ func (s *Server) registerVMRuntime(vmRoute, vmDiskRoute registerAction) {
 	vmRoute("GET /api/v1/namespaces/{ns}/vms/{name}/settings", false, s.vmSettings)
 	vmRoute("PATCH /api/v1/namespaces/{ns}/vms/{name}/settings", true, s.vmSettings)
 	for _, op := range []string{"start", "stop"} {
-		vmRoute("POST /api/v1/namespaces/{ns}/vms/{name}/"+op, true, func(w http.ResponseWriter, r *http.Request, c *http.Client) error {
-			core, err := kube.Core(s.Cluster.Base, c)
-			if err != nil {
+		vmRoute("POST /api/v1/namespaces/{ns}/vms/{name}/"+op, true, s.powerAction(op))
+	}
+}
+
+func (s *Server) powerAction(op string) apiAction {
+	return func(w http.ResponseWriter, r *http.Request, c *http.Client) error {
+		core, err := kube.Core(s.Cluster.Base, c)
+		if err != nil {
+			return err
+		}
+		vms := core.VirtualMachines(r.PathValue("ns"))
+		name := r.PathValue("name")
+		expected := r.Header.Get("X-ClusterDesk-VM-UID")
+		current, err := vms.Get(r.Context(), name, metav1.GetOptions{})
+		if err != nil {
+			return kube.SDKError(err)
+		}
+		if expected != "" && string(current.UID) != expected {
+			return kube.E(409, "VM was replaced. Reopen it before changing power.")
+		}
+		if fluxOwner(current.Labels) != "" {
+			return kube.E(409, "Flux manages this VM. Review its run strategy in Git.")
+		}
+		revision := r.Header.Get("X-ClusterDesk-VM-Version")
+		if op == "stop" && (current.Status.PrintableStatus == "Provisioning" || current.Status.PrintableStatus == "ErrorUnschedulable" || revision != "") {
+			a := &adminReview{}
+			q := &a.q
+			q.base, q.ns, q.name, q.uid, q.http, q.core = s.Cluster.Base, r.PathValue("ns"), name, expected, c, core
+			if err := a.read(r.Context()); err != nil {
 				return err
 			}
-			vms := core.VirtualMachines(r.PathValue("ns"))
-			name := r.PathValue("name")
-			expected := r.Header.Get("X-ClusterDesk-VM-UID")
-			current, err := vms.Get(r.Context(), name, metav1.GetOptions{})
-			if err != nil {
-				return kube.SDKError(err)
+			if !provisioningStop(a, revision, r.Header.Get("X-ClusterDesk-Instance-UID"), r.Header.Get("X-ClusterDesk-Instance-Version")) {
+				return kube.E(409, "Review the current pending instance before stopping it.")
 			}
-			if expected != "" && string(current.UID) != expected {
-				return kube.E(409, "VM was replaced. Reopen it before changing power.")
-			}
-			if fluxOwner(current.Labels) != "" {
-				return kube.E(409, "Flux manages this VM. Review its run strategy in Git.")
-			}
-			revision := r.Header.Get("X-ClusterDesk-VM-Version")
-			if op == "stop" && (current.Status.PrintableStatus == "Provisioning" || current.Status.PrintableStatus == "ErrorUnschedulable" || revision != "") {
-				a := &adminReview{}
-				q := &a.q
-				q.base, q.ns, q.name, q.uid, q.http, q.core = s.Cluster.Base, r.PathValue("ns"), name, expected, c, core
-				if err := a.read(r.Context()); err != nil {
-					return err
-				}
-				if !provisioningStop(a, revision, r.Header.Get("X-ClusterDesk-Instance-UID"), r.Header.Get("X-ClusterDesk-Instance-Version")) {
-					return kube.E(409, "Review the current pending instance before stopping it.")
-				}
-			}
-			if op == "start" {
-				err = vms.Start(r.Context(), name, &virt.StartOptions{})
-			} else {
-				err = vms.Stop(r.Context(), name, &virt.StopOptions{})
-			}
-			if err != nil {
-				return kube.SDKError(err)
-			}
-			w.WriteHeader(202)
-			return nil
-		})
+		}
+		if op == "start" {
+			err = vms.Start(r.Context(), name, &virt.StartOptions{})
+		} else {
+			err = vms.Stop(r.Context(), name, &virt.StopOptions{})
+		}
+		if err != nil {
+			return kube.SDKError(err)
+		}
+		w.WriteHeader(202)
+		return nil
 	}
 }
 
@@ -355,50 +360,7 @@ func (s *Server) registerSessions(vmRoute, work, operations registerAction) {
 		output(w, 201, ticket)
 		return nil
 	})
-	stream := func(service *console.Service, pod bool) func(http.ResponseWriter, *http.Request, *http.Client) error {
-		return func(w http.ResponseWriter, r *http.Request, c *http.Client) error {
-			expected := strings.TrimRight(s.PublicURL, "/")
-			if expected == "" {
-				scheme := "http"
-				if r.TLS != nil {
-					scheme = "https"
-				}
-				expected = scheme + "://" + r.Host
-			}
-			if r.Header.Get("Origin") != expected {
-				return kube.E(403, "Console origin denied")
-			}
-			if s.Mode == "cluster" && r.Header.Get("Authorization") == "" {
-				token := s.Sessions.Token(r)
-				ctx, cancel := context.WithCancel(r.Context())
-				defer cancel()
-				originalRequest := r
-				go func() {
-					tick := time.NewTicker(time.Second)
-					defer tick.Stop()
-					for {
-						select {
-						case <-ctx.Done():
-							return
-						case <-tick.C:
-							if s.Sessions.Token(originalRequest) != token {
-								cancel()
-								return
-							}
-						}
-					}
-				}()
-				r = r.WithContext(ctx)
-			}
-			mode := r.PathValue("consoleMode")
-			if pod {
-				mode = "pod/" + r.URL.Query().Get("container")
-			}
-			service.Serve(w, r, s.Sessions.Token(r), r.PathValue("ns"), r.PathValue("name"), mode, r.URL.Query().Get("ticket"))
-			return nil
-		}
-	}
-	vmRoute("GET /api/v1/namespaces/{ns}/vms/{name}/consoles/{consoleMode}/stream", true, stream(consoles, false))
+	vmRoute("GET /api/v1/namespaces/{ns}/vms/{name}/consoles/{consoleMode}/stream", true, s.consoleStream(consoles, false))
 	operations("GET /api/v1/launcher", false, s.launcher)
 	for _, path := range []string{"/api/v1/namespaces/{ns}/management/{kind}", "/api/v1/managed-namespaces"} {
 		work("GET "+path, false, s.platform)
@@ -420,7 +382,7 @@ func (s *Server) registerSessions(vmRoute, work, operations registerAction) {
 		output(w, 201, client.PodTerminalTicket{Ticket: key})
 		return nil
 	})
-	work("GET /api/v1/namespaces/{ns}/pods/{name}/terminal/stream", true, stream(terminals, true))
+	work("GET /api/v1/namespaces/{ns}/pods/{name}/terminal/stream", true, s.consoleStream(terminals, true))
 	work("GET /api/v1/workload-placement/nodes/{name}", false, func(w http.ResponseWriter, r *http.Request, c *http.Client) error {
 		result, err := storage.ReviewWorkloadNode(r.Context(), c, s.Cluster.Base, r.PathValue("name"))
 		if err == nil {
@@ -474,10 +436,54 @@ func (s *Server) registerInventory(register, vmRoute, diskRoute registerAction, 
 	})
 	s.registerSectionReads(register, reviews)
 }
+
+func (s *Server) consoleStream(service *console.Service, pod bool) apiAction {
+	return func(w http.ResponseWriter, r *http.Request, c *http.Client) error {
+		expected := strings.TrimRight(s.PublicURL, "/")
+		if expected == "" {
+			scheme := "http"
+			if r.TLS != nil {
+				scheme = "https"
+			}
+			expected = scheme + "://" + r.Host
+		}
+		if r.Header.Get("Origin") != expected {
+			return kube.E(403, "Console origin denied")
+		}
+		if s.Mode == "cluster" && r.Header.Get("Authorization") == "" {
+			token := s.Sessions.Token(r)
+			ctx, cancel := context.WithCancel(r.Context())
+			defer cancel()
+			go s.watchConsoleSession(ctx, cancel, r, token)
+			r = r.WithContext(ctx)
+		}
+		mode := r.PathValue("consoleMode")
+		if pod {
+			mode = "pod/" + r.URL.Query().Get("container")
+		}
+		service.Serve(w, r, s.Sessions.Token(r), r.PathValue("ns"), r.PathValue("name"), mode, r.URL.Query().Get("ticket"))
+		return nil
+	}
+}
+
+func (s *Server) watchConsoleSession(ctx context.Context, cancel context.CancelFunc, originalRequest *http.Request, token string) {
+	tick := time.NewTicker(time.Second)
+	defer tick.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+			if s.Sessions.Token(originalRequest) != token {
+				cancel()
+				return
+			}
+		}
+	}
+}
+
 func (s *Server) registerSectionReads(register registerAction, reviews *reviews) {
 	reads := newInventoryReads()
-	var moduleReads activeReads[modules.Result]
-	workloadSlots := make(chan struct{}, 2)
 	register("GET /api/v1/inventory", false, func(w http.ResponseWriter, r *http.Request, c *http.Client) error {
 		key := r.Context().Value(inventoryScopeKey{}).(readScope)
 		snapshot, err := reads.load(r.Context(), key, func(ctx context.Context) (inventory.Snapshot, error) {
@@ -492,6 +498,12 @@ func (s *Server) registerSectionReads(register registerAction, reviews *reviews)
 		}
 		return err
 	})
+	s.registerModuleReads(register, reviews)
+}
+
+func (s *Server) registerModuleReads(register registerAction, reviews *reviews) {
+	var moduleReads activeReads[modules.Result]
+	workloadSlots := make(chan struct{}, 2)
 	register("GET /api/v1/modules/{module}/capabilities", false, s.moduleCapabilities(reviews))
 	register("GET /api/v1/modules/{module}", false, func(w http.ResponseWriter, r *http.Request, c *http.Client) error {
 		module := r.PathValue("module")
@@ -508,12 +520,8 @@ func (s *Server) registerSectionReads(register registerAction, reviews *reviews)
 		restricted := module == "workloads" && key.namespace == "" && s.Mode == "managed" && !s.allNamespaceAdmin(r)
 		page, cursor := query.Get("page"), query.Get("cursor")
 		if query.Has("name") {
-			if module != "certificates" || len(query["name"]) != 1 || len(query["namespace"]) != 1 ||
-				query.Has("kind") || query.Has("page") || query.Has("cursor") || !kube.Label(key.namespace) || !kube.Name(query.Get("name")) {
-				return kube.E(400, "Select one certificate by namespace and name")
-			}
-			if s.Mode == "managed" && (s.Managed == nil || !s.managesNamespace(r, key.namespace)) {
-				return kube.E(403, "This namespace is outside the managed scope")
+			if err := s.checkCertificateQuery(r, module, query, key.namespace); err != nil {
+				return err
 			}
 		}
 		if !restricted && (page != "" && page != "viewer" || cursor != "" && page == "") {
@@ -536,6 +544,17 @@ func (s *Server) registerSectionReads(register registerAction, reviews *reviews)
 		}
 		return err
 	})
+}
+
+func (s *Server) checkCertificateQuery(r *http.Request, module string, query url.Values, namespace string) error {
+	if module != "certificates" || len(query["name"]) != 1 || len(query["namespace"]) != 1 ||
+		query.Has("kind") || query.Has("page") || query.Has("cursor") || !kube.Label(namespace) || !kube.Name(query.Get("name")) {
+		return kube.E(400, "Select one certificate by namespace and name")
+	}
+	if s.Mode == "managed" && (s.Managed == nil || !s.managesNamespace(r, namespace)) {
+		return kube.E(403, "This namespace is outside the managed scope")
+	}
+	return nil
 }
 
 func (s *Server) registerDiskTransfers(diskRoute, vmDiskRoute registerAction) {
@@ -617,7 +636,30 @@ func (s *Server) registerDiskTransfers(diskRoute, vmDiskRoute registerAction) {
 		w.WriteHeader(http.StatusAccepted)
 		return nil
 	})
-	diskRoute("POST /api/v1/namespaces/{ns}/uploads/{name}/content", true, func(w http.ResponseWriter, r *http.Request, c *http.Client) error {
+	diskRoute("POST /api/v1/namespaces/{ns}/uploads/{name}/content", true, s.uploadContent(slot))
+	diskRoute("GET /api/v1/storage-classes", false, s.storageClasses)
+	diskRoute("POST /api/v1/namespaces/{ns}/imports", true, s.importDisk)
+	diskRoute("GET /api/v1/namespaces/{ns}/disks/{name}/management", false, s.manageDisk)
+	diskRoute("PATCH /api/v1/namespaces/{ns}/disks/{name}/management", true, s.manageDisk)
+	diskRoute("DELETE /api/v1/namespaces/{ns}/disks/{name}/management", true, s.manageDisk)
+	diskRoute("POST /api/v1/namespaces/{ns}/disks/{name}/copies", true, s.manageDisk)
+	diskRoute("POST /api/v1/namespaces/{ns}/disks", true, s.createBlank)
+	vmDiskRoute("POST /api/v1/namespaces/{ns}/vms/{name}/detachments", true, s.detachDisk)
+	vmDiskRoute("POST /api/v1/namespaces/{ns}/vms/{name}/attachments", true, func(w http.ResponseWriter, r *http.Request, c *http.Client) error {
+		var in storage.Attachment
+		if err := decode(w, r, &in); err != nil {
+			return err
+		}
+		if err := storage.Attach(r.Context(), c, s.Cluster.Base, r.PathValue("ns"), r.PathValue("name"), in); err != nil {
+			return err
+		}
+		w.WriteHeader(204)
+		return nil
+	})
+}
+
+func (s *Server) uploadContent(slot chan struct{}) apiAction {
+	return func(w http.ResponseWriter, r *http.Request, c *http.Client) error {
 		select {
 		case slot <- struct{}{}:
 			defer func() { <-slot }()
@@ -640,26 +682,7 @@ func (s *Server) registerDiskTransfers(diskRoute, vmDiskRoute registerAction) {
 		}
 		output(w, 202, map[string]string{"status": "Accepted"})
 		return nil
-	})
-	diskRoute("GET /api/v1/storage-classes", false, s.storageClasses)
-	diskRoute("POST /api/v1/namespaces/{ns}/imports", true, s.importDisk)
-	diskRoute("GET /api/v1/namespaces/{ns}/disks/{name}/management", false, s.manageDisk)
-	diskRoute("PATCH /api/v1/namespaces/{ns}/disks/{name}/management", true, s.manageDisk)
-	diskRoute("DELETE /api/v1/namespaces/{ns}/disks/{name}/management", true, s.manageDisk)
-	diskRoute("POST /api/v1/namespaces/{ns}/disks/{name}/copies", true, s.manageDisk)
-	diskRoute("POST /api/v1/namespaces/{ns}/disks", true, s.createBlank)
-	vmDiskRoute("POST /api/v1/namespaces/{ns}/vms/{name}/detachments", true, s.detachDisk)
-	vmDiskRoute("POST /api/v1/namespaces/{ns}/vms/{name}/attachments", true, func(w http.ResponseWriter, r *http.Request, c *http.Client) error {
-		var in storage.Attachment
-		if err := decode(w, r, &in); err != nil {
-			return err
-		}
-		if err := storage.Attach(r.Context(), c, s.Cluster.Base, r.PathValue("ns"), r.PathValue("name"), in); err != nil {
-			return err
-		}
-		w.WriteHeader(204)
-		return nil
-	})
+	}
 }
 
 func responseHeaders(w http.ResponseWriter, r *http.Request) {
@@ -702,18 +725,8 @@ func (s *Server) requestHandler(mux http.Handler) http.Handler {
 			}
 			r = console.WithActor(r, s.principal(r).actor)
 		}
-		if s.Mode == "proxy-viewer" && !probe {
-			// Only the authenticating ingress may reach this listener. It replaces
-			// the identity header and strips Basic credentials before forwarding.
-			users := r.Header.Values("X-ClusterDesk-User")
-			if s.ViewerUser == "" || len(users) != 1 || users[0] != s.ViewerUser || len(r.Header.Values("Authorization")) != 0 {
-				fail(w, kube.E(401, "Authenticated proxy identity required"))
-				return
-			}
-			if s.Writes || s.Sessions != nil || s.PublicURL != "https://"+r.Host || (r.Method != http.MethodGet && r.Method != http.MethodHead) {
-				fail(w, kube.E(403, "Read-only proxy access required"))
-				return
-			}
+		if s.Mode == "proxy-viewer" && !probe && !s.validViewerRequest(w, r) {
+			return
 		}
 		if s.Mode == "local" && !localHost(r.Host) {
 			fail(w, kube.E(403, "Local mode requires a loopback Host"))
@@ -724,6 +737,21 @@ func (s *Server) requestHandler(mux http.Handler) http.Handler {
 		}
 		mux.ServeHTTP(w, r)
 	})
+}
+
+func (s *Server) validViewerRequest(w http.ResponseWriter, r *http.Request) bool {
+	// Only the authenticating ingress may reach this listener. It replaces
+	// the identity header and strips Basic credentials before forwarding.
+	users := r.Header.Values("X-ClusterDesk-User")
+	if s.ViewerUser == "" || len(users) != 1 || users[0] != s.ViewerUser || len(r.Header.Values("Authorization")) != 0 {
+		fail(w, kube.E(401, "Authenticated proxy identity required"))
+		return false
+	}
+	if s.Writes || s.Sessions != nil || s.PublicURL != "https://"+r.Host || (r.Method != http.MethodGet && r.Method != http.MethodHead) {
+		fail(w, kube.E(403, "Read-only proxy access required"))
+		return false
+	}
+	return true
 }
 
 func (s *Server) allowedOrigin(w http.ResponseWriter, r *http.Request) bool {

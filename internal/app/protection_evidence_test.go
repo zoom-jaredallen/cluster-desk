@@ -1,14 +1,15 @@
 package app
 
 import (
-	"clusterdesk.local/clusterdesk/internal/kube"
-	"clusterdesk.local/clusterdesk/internal/state"
 	"context"
 	"encoding/json"
 	"fmt"
 	"strings"
 	"testing"
 	"time"
+
+	"clusterdesk.local/clusterdesk/internal/kube"
+	"clusterdesk.local/clusterdesk/internal/state"
 )
 
 func evidenceRecord(now time.Time, claim string) protectionRecord {
@@ -17,6 +18,7 @@ func evidenceRecord(now time.Time, claim string) protectionRecord {
 		Manifest:         protectionManifest{Workload: protectionRef{UID: "work"}, Claim: &protectionClaim{UID: claim}},
 		SourceGeneration: 8, Request: protectionRequest{Action: "restore"}, State: "complete", RehearsalPodUID: "pod", PointAt: now.Add(-time.Hour), Finished: now.Add(-time.Minute), Bytes: protectionBytes{Snapshot: strings.Repeat("a", 64), Tree: strings.Repeat("b", 64)}}
 }
+
 func receiptFixture(t testing.TB) (*Server, []string) {
 	t.Helper()
 	db, err := state.Open("")
@@ -46,6 +48,7 @@ func receiptFixture(t testing.TB) (*Server, []string) {
 	}
 	return &Server{Desk: &Desk{db: db}, Cluster: &kube.Connection{Base: "cluster"}}, ids
 }
+
 func BenchmarkProtectionEvidence(b *testing.B) {
 	s, ids := receiptFixture(b)
 	for _, n := range []int{1, 8, 32} {
