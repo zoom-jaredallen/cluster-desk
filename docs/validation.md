@@ -1,5 +1,31 @@
 # Cluster Desk qualification · 30 December 2026
 
+## RC99 on Pi5 and Kubelab
+
+30 December 2026 AEDT · [RC99 source](https://github.com/zoom-jaredallen/cluster-desk/commit/1a4df305bc34b2ca69b6c20e0c2e63955b9948f3) · [Qualification](candidate-qualification.md#rc99-on-pi5-and-kubelab)
+
+Tag `v1.5.0-rc.99` points to `1a4df30`. Relative to the private Phase 10 build, the application changes are the aligned chart, API, self-update and web versions. [Main verification](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/52652233135), [CodeQL](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/52652232719), [signed workspaces](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/52652233152) and the [tag build](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/52655442001) passed. The tag published the GHCR image. The independent release verifier checked the provenance, both platforms and all eight distribution files against the workflow report. No separate console GitHub Release was created.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| Image index | `78899af4686b81969b8b6c15ca7168c1038d4db5e657278f8d9a40c5e64ed013` |
+| linux/amd64 | `dcb52ea126449363c33184fea5918f3b2f0dc01dbf8afb3f3de3f211063a88fe` |
+| linux/arm64 | `285b4567ca39193c92f10c04091f38c573c7ab0b96010438f81511dea5be1d84` |
+| cluster-desk-1.5.0-rc.99.tgz | `ef21521847d52bdbe394d0be8e155f9e219929fdc48bb121764ccb415082e17c` |
+| cluster-desk-values.yaml | `4599f193b4c37a47263654e4367104304450699e4b98372b19d1f0da87a9dfcd` |
+| deskapp-darwin-amd64.tar.gz | `ad6056001de66cf4d785e9f4c75840902793e821ef863af3e686cd1988a0264f` |
+| deskapp-darwin-arm64.tar.gz | `6c889bd69351106b08eb58e877f5afec89705bef5e76993b072a88ac00c022bd` |
+| deskapp-linux-amd64.tar.gz | `f5a0423b815c793a8aeaced3ad35bfb9f2b19a4e628cb8ca6c796fe9199a41a8` |
+| deskapp-linux-arm64.tar.gz | `ef5dca0322a92da7f4661f295de71cf393c2f14d334516e9f347c121d07e595e` |
+| offline-amd64.tar.gz | `07406bae440ee683264e4c54f0099d12a4be42271e9bd158b88ba322c5538528` |
+| offline-arm64.tar.gz | `1968a63397dfdfc9eac84c0752d7d3e8155ae6b3f6f86abf33a2b78ebbc6badb` |
+
+**Pi5.** Standalone Helm upgraded revision 48 to **49**. The old chart label on the ClusterRoleBinding belonged to Helm's update manager. A separate server-side apply preview flagged this field. A strict admission dry run and Helm's client-side update preview matched the intended manifest. Only chart labels and the image reference changed. The live upgrade used Helm without forced conflicts. The pulled ARM64 configuration matched the verified manifest.
+
+**Kubelab.** [GitOps commit `432c54ff`](https://github.com/zoom-jaredallen/kubelab/commit/432c54ff2b9d96a2f1aeede6fcbb8237e710f754) pinned the chart commit and GHCR index. Helm revision 194 briefly paired the RC98 chart with the RC99 image. Revision **195** reconciled chart `1.5.0-rc.99+1a4df305bc34` and the RC99 image. The HelmRelease reported no drift. The parent and both Cluster Desk Kustomizations reached the requested GitOps revision.
+
+**Recovery.** Check current ownership, retained claims, application state and outstanding operations first. Back up state before reverting. On Pi5 the previous pair is [private revision 48](#phase-10-on-pi5). Verify the local image is still available. On Kubelab revert both pins through GitOps to [revision 193](#15-rc98-mixed-architecture-qualification), the last matched pair at `dbea8efd`. Avoid intermediate revision 194. Verify both the chart and live digest after reconciliation, then recheck access, storage and the verification job.
+
 ## Phase 10 on Pi5
 
 30 December 2026 AEDT · [Source `7c2c041`](https://github.com/zoom-jaredallen/cluster-desk/commit/7c2c04180421d85c6a36f9f6bc68c3d91842202d) · [Endurance results](candidate-qualification.md#phase-10-on-pi5) · [Local measurements](development/phase-10-performance.md)

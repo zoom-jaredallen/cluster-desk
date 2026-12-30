@@ -2,6 +2,18 @@
 
 The 1.0 series covers the [0.5–1.0 implementation milestones](superpowers/plans/2026-12-03-release-roadmap.md). Use the [release record](validation.md) for published digests. Treat migration on heterogeneous-core RK3588 hosts as experimental.
 
+## RC99 on Pi5 and Kubelab
+
+30 December 2026 AEDT · [Publication, digests and recovery](validation.md#rc99-on-pi5-and-kubelab)
+
+**Build passed.** On `1a4df30`, `make verify-development` passed Go race and vet, API generation and compatibility, Python fixtures, module conformance, Helm checks, 109 web unit tests, three TypeScript SDK tests and 643 Chromium tests. A local OCI rebuild verified both architectures, the source label, layer hashes and non-root configuration. The labs used the independently verified GHCR index from the tag workflow. Both live Pods ran on ARM64. No AMD64 lab rollout or new endurance comparison was performed.
+
+**Pi5 passed.** The verified chart and image retained the Deployment UID, permissions, six other running Pods, NVMe-backed claim and previous effective settings. Promotion writes remained off and no peers were configured. Five homepage samples returned HTTP 503 during the single-replica switch. Health, readiness and homepage recovered to 200. Anonymous inventory returned 401. Authenticated desktop and phone checks covered the live Deployment, storage, keyboard controls, fleet navigation and search, recovery, history, Apps and Marketplace reloads and sign-out. A fresh browser smoke cycle completed 41 API reads without failure. Keep [revision 47](#phase-9-on-pi5) as the performance reference. The [two-hour Phase 10 comparison](#phase-10-on-pi5) used revision 48.
+
+**Kubelab infrastructure passed.** Kustomize built successfully. The Helm render changed only chart labels and image references. Both changed Flux objects passed strict server-side admission. The Deployment, claim, volume, grants and CronJob schedule retained their identities or settings. The Pod on the ARM64 worker became ready after one refused readiness probe during startup. The service had a ready endpoint, the console had zero restarts and the service account could list Pods but could not create ClusterRoleBindings. The first scheduled verification job on the new image succeeded at 13:05 AEDT. One expired lease in an unrelated namespace predated the rollout and did not change.
+
+**Kubelab browser check blocked.** The ingress returned HTTP 401 for the configured sign-in both before and after the upgrade. Authenticated UI behavior needs a fresh check with valid ingress credentials. Access settings were preserved.
+
 ## Phase 10 on Pi5
 
 30 December 2026, 09:35:59–11:35:59 AEDT · [Build and recovery](validation.md#phase-10-on-pi5) · [Local comparisons](development/phase-10-performance.md)

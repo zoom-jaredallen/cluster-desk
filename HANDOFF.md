@@ -13,8 +13,8 @@ documented results. Verify live state before testing or deploying.
 | Phase 9 | [Dashboard and inventory performance](docs/development/phase-9-performance.md) reached [GitHub main at `2a46936`](https://github.com/zoom-jaredallen/cluster-desk/commit/2a4693627d2bca47cb9140105ebc715c11f60624) on top of the QA fixes through `ceb1fac`. Verification, CodeQL and signed workspace publication passed. |
 | Development | Milestone 8 reached [GitHub main at `554aa69`](https://github.com/zoom-jaredallen/cluster-desk/commit/554aa691fa23786f6d4a92484c8fa5053587a40b). Verification, CodeQL and signed workspace publication passed. Milestone 7 reached [GitHub main at `db459ae`](https://github.com/zoom-jaredallen/cluster-desk/commit/db459ae08699a3d0b4ce41f2cb29f21b1a11258e). Verification, CodeQL and workspace publication passed. Milestone 6 reached [GitHub main at `11b4e27`](https://github.com/zoom-jaredallen/cluster-desk/commit/11b4e2700457f3af6f9d9438e2178f90806d2ede). Verification, CodeQL and workspace publication passed. Read the [operator guide](docs/resilience-and-infrastructure.md) and [acceptance evidence](docs/evidence/resilience-and-infrastructure.md) before enabling writes. Milestone 5 reached [GitHub main at `979764e`](https://github.com/zoom-jaredallen/cluster-desk/commit/979764e9a9f5fea73de197a6c6a5107b71667d65). Both push workflows passed. See [feature evidence](docs/evidence/application-intelligence.md) and the [operator guide](docs/application-intelligence.md). |
 | Roadmap | [Milestones 1–4](docs/development/roadmap.md#completed-foundation) and Milestones 5–7 are integrated. The owner approved [integrated Design A](docs/development/resilience-and-infrastructure/README.md) for Milestone 6. Its three write switches default off. The owner approved [B with A for batches and C for incidents](docs/development/application-lifecycle/README.md). See the [operator guide](docs/application-lifecycle.md) and [qualification record](docs/evidence/application-lifecycle.md). Neither write switch is enabled by default. Milestone 8 is integrated on main. The owner chose [A for Clusters and D for recovery](docs/development/multi-cluster-management/README.md). F16 adds optional read-only federation. F20 adds reviewed promotion and reversal at the destination. See the [operator guide](docs/multi-cluster-management.md) and [qualification limits](docs/evidence/multi-cluster-management.md#limits). |
-| Published | [RC98](docs/validation.md#15-rc98-mixed-architecture-qualification) · `v1.5.0-rc.98` at `a009d18`. Verified GHCR index and artifacts. No separate GitHub Release. Later main commits are outside this tag. |
-| Deployed | Pi5 runs the [private Phase 10 ARM64 build](docs/validation.md#phase-10-on-pi5) at Helm revision 48. [Two-hour endurance](docs/candidate-qualification.md#phase-10-on-pi5) passed with promotions off and no peers. Keep revision 47 available for recovery. Kubelab was unchanged. Last recorded there was RC98 revision 193 via Flux commit `dbea8ef`. [Native AMD64 evidence](docs/candidate-qualification.md#15-rc98-mixed-architecture-qualification) came from an isolated deployment. |
+| Published | [RC99](docs/validation.md#rc99-on-pi5-and-kubelab) · `v1.5.0-rc.99` at `1a4df30`. Verified GHCR multi-architecture index and eight distribution files. No separate console GitHub Release. Later documentation commits are outside this tag. |
+| Deployed | [Both installations run RC99](docs/candidate-qualification.md#rc99-on-pi5-and-kubelab). Pi5 Helm revision 49 passed authenticated smoke checks. Kubelab revision 195 reconciled through Flux at `432c54ff` and the scheduled job passed. Recheck authenticated Kubelab access once the ingress credentials are available. Promotion writes remain off. |
 
 ## Next work
 
@@ -26,13 +26,10 @@ Before wider promotion of Milestone 7, review [remaining qualification](docs/evi
 
    The owner chose revised A for the Deployment workspace, including Git proposals, CPU autoscaling and networking. See [Pi5 qualification](docs/candidate-qualification.md#milestone-3-on-pi5).
    The standalone Pi has no Flux controllers or Git integration. Keep drafts disabled unless a repository, credential and explicit workload root are approved. External GitHub and live Flux qualification still needs a disposable repository and a reviewer. The owner approved [Design D](docs/development/governance/impact.html) for Milestone 4. Before enabling the optional features, review the installation’s resource allowlist and profile source. Discovery defaults off. A persistent database is required for setup writes. Keep enablement and Kubernetes grants separate.
-2. Before wider deployment, qualify a build containing the fixes from
-   `9707cf7`. The five [regression tests](internal/app/security_regression_test.go)
-   for clone sources, installer restore, Ingress evidence, pending VM tasks
-   and Longhorn disk evidence passed locally on `fcdc6e0` during this handoff.
-   The published RC98 image predates those fixes. Items 6–10 in the
-   [RC98 review](docs/development/rc98-post-release-review.md) remain
-   follow-up candidates.
+2. RC99 includes the fixes from `9707cf7` and passed the
+   [regression tests](internal/app/security_regression_test.go). Items 6–10
+   in the [RC98 review](docs/development/rc98-post-release-review.md)
+   remain follow-up candidates.
 3. Preserve Marketplace Discover and keep automatic app upgrades disabled.
    **Plex remains pending** for private claim and playback. Do not collect
    account credentials or claim qualification from a chart install.
@@ -43,12 +40,12 @@ Before wider promotion of Milestone 7, review [remaining qualification](docs/evi
   [Coverage limits](docs/evidence/operational-intelligence.md#limits) include
   external ingress, public DNS and TLS trust. No release or persistent lab
   rollout was part of that exercise.
-- The [Pi5 endurance run](docs/candidate-qualification.md#milestone-4-on-pi5) passed on revision 42 with 241 samples, 25 probe pairs and 20 browser cycles. The observer stopped. The AMD64 power trial ended and the
-  original policy was restored. Confirm [observer compatibility](docs/development/testing.md#two-hour-endurance)
-  before a new window.
-- For RC98 recovery use the [recorded chart and image pairs](docs/validation.md#15-rc98-mixed-architecture-qualification).
-  Kubelab revision 192 had a mixed pair. The previous known pair was 191.
-  For Pi5, check [revision 41 and retained state](docs/validation.md#milestone-4-on-pi5) before any recovery.
+- The [Phase 10 Pi5 window](docs/candidate-qualification.md#phase-10-on-pi5)
+  passed at revision 48. The observer stopped. The RC99 rollout used smoke
+  checks. Retain revision 47 as the baseline for the next matched comparison.
+- Use the [RC99 recovery record](docs/validation.md#rc99-on-pi5-and-kubelab).
+  The previous matched pairs were Pi5 revision 48 and Kubelab revision 193.
+  Kubelab revision 194 briefly paired the previous chart with the new image.
 - [Standing test access](docs/development/testing.md#project-lab-access)
   and [release authority](docs/development/release.md) are separate. This
   handoff carries no new publication, promotion or host policy authorization.
