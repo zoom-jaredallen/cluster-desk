@@ -96,6 +96,45 @@ export default function register() {
     assert.deepEqual(reads, ["screen", "lab"]);
   });
 
+  test("Operations diagnostics loads node maintenance only with both grants", async t => {
+    const page = await operationsFixture(t);
+    const detail = "**/operations/nodes/worker?uid=node-1";
+    const identity = {
+      mode: "managed", authenticated: true, username: "operator", role: "administrator",
+      writable: true, writeNamespaces: ["other"], nodeMaintenance: true,
+    };
+    const chunks = [];
+    page.on("request", request => {
+      if (/\/assets\/node-maintenance-.*\.js$/.test(request.url())) chunks.push(request.url());
+    });
+    await page.route("**/api/v1/session", route => route.fulfill({ json: identity }));
+    await page.route(detail, route => route.fulfill({ json: {
+      node: { name: "worker", uid: "node-1", architecture: "arm64", ready: "Ready", unschedulable: false },
+      conditions: [], taints: [], capacity: [], podsState: "available", podCoverage: "cluster",
+      pods: [], budgetsState: "available", budgets: [],
+    } }));
+    const status = page.getByRole("heading", { name: "Node status" });
+    const cordon = page.getByRole("button", { name: "Cordon node", exact: true });
+    async function recheck(grants) {
+      Object.assign(identity, grants);
+      const read = page.waitForResponse(detail);
+      await page.evaluate(() => window.dispatchEvent(new Event("clusterdesk-session-expired")));
+      await (await read).finished();
+      await status.waitFor();
+    }
+    await page.goto(base + "/#/diagnostics?namespace=lab&node=worker&uid=node-1");
+    await status.waitFor();
+    assert.equal(await cordon.count(), 0);
+    await recheck({ writeNamespaces: ["lab"], nodeMaintenance: false });
+    assert.equal(await cordon.count(), 0);
+    assert.deepEqual(chunks, []);
+    await recheck({ nodeMaintenance: true });
+    await cordon.waitFor();
+    assert.equal(chunks.length, 1);
+    await recheck({ nodeMaintenance: false });
+    await cordon.waitFor({ state: "detached" });
+  });
+
   test("Operations routes open no screen or shell inventory while Workloads is disabled", async t => {
     const page = await operationsFixture(t);
     await page.setViewportSize({ width: 320, height: 720 });

@@ -1,6 +1,16 @@
-import { createElement, lazy, Suspense, type ComponentType, type ComponentProps, type ReactElement, type RefObject } from "react";
-import type { Identity } from "./api/generated";
+import { createElement, lazy, Suspense, type ComponentType, type ComponentProps, type RefObject } from "react";
 import type { Page } from "./model";
+
+export function onDemand<T extends object>(
+  load: () => Promise<{ default: ComponentType<T> }>,
+) {
+  const Page = lazy(load);
+  return function Section(props: T) {
+    return createElement(Suspense, {
+      fallback: createElement("p", { role: "status" }, "Loading workspace…"),
+    }, createElement(Page, props));
+  };
+}
 
 type Scope = { readScope: string; sessionKey: string; namespace: string; navKey: string };
 type ScreenProps = {
@@ -8,10 +18,12 @@ type ScreenProps = {
   sessionKey: string;
   revision: number;
   query: URLSearchParams;
-  session?: Pick<Identity, "writeNamespaces" | "writable" | "nodeMaintenance">;
+  allowed?: string[];
+  sessionWritable: boolean;
+  nodeMaintenance?: boolean;
   admin: boolean;
   namespaceWritable: boolean;
-  scopeWritable: boolean;
+  writable: boolean;
   dirty: RefObject<boolean | "saved" | "busy">;
   chooseNamespace: () => void;
 };
@@ -20,7 +32,7 @@ type OperationsRoute = {
   scope: (scope: Scope) => string | undefined;
   inventory: boolean;
   refresh: "shell" | "screen";
-  Screen: (props: ScreenProps) => ReactElement;
+  Screen: ComponentType<ScreenProps>;
 };
 
 // Console and WorkspaceBoundary already remount for changed grants and pages.
@@ -29,26 +41,13 @@ const pageScope = () => undefined;
 const namespaceScope = ({ sessionKey, namespace }: Scope) => sessionKey + ":" + namespace;
 const navigationScope = ({ sessionKey, navKey }: Scope) => sessionKey + navKey;
 
-// Construct each lazy component once when the route is declared. Only pass
-// the props its workspace expects, even when the shell changes identity.
-function screen<P extends object>(
-  load: () => Promise<{ default: ComponentType<P> }>,
-  props: (context: ScreenProps) => NoInfer<P>,
-): OperationsRoute["Screen"] {
-  const Workspace = lazy(load);
-  return context => createElement(Workspace, props(context));
-}
-
+const Stacks = lazy(() => import("./application-lifecycle").then(m => ({ default: m.ApplicationLifecycle })));
+const Deploy = lazy(() => import("./image-deployment-view"));
 const Intelligence = lazy(() => import("./operational-intelligence"));
-const Resources = lazy(() => import("./custom-resources").then(m => ({ default: m.CustomResources })));
-const NodeMaintenance = lazy(() => import("./node-maintenance").then(m => ({ default: m.NodeMaintenance })));
-
 // The namespace inspector embeds the same lazy workspace with its own fallback.
-export function CustomResources(props: ComponentProps<typeof Resources>) {
-  return createElement(Suspense, {
-    fallback: createElement("p", { role: "status" }, "Loading workspace…"),
-  }, createElement(Resources, props));
-}
+export const CustomResources = onDemand(
+  async () => ({ default: (await import("./custom-resources")).CustomResources }),
+);
 
 function intelligence(page: ComponentProps<typeof Intelligence>["page"]): OperationsRoute["Screen"] {
   return ({ namespace, revision, query }) => createElement(Intelligence, { page, namespace, revision, query });
@@ -59,33 +58,24 @@ const routes: Partial<Record<Page, OperationsRoute>> = {
     scope: ({ namespace, readScope }) => JSON.stringify([namespace, readScope]),
     inventory: false,
     refresh: "shell",
-    Screen: screen(
-      () => import("./fleet-overview"),
-      ({ namespace, revision, sessionKey }) => ({ namespace, revision, sessionKey }),
-    ),
+    Screen: lazy(() => import("./fleet-overview")),
   },
   stacks: {
     scope: namespaceScope,
     inventory: false,
     refresh: "shell",
-    Screen: screen(
-      async () => ({ default: (await import("./application-lifecycle")).ApplicationLifecycle }),
-      ({ namespace, revision, namespaceWritable, dirty }) => ({
-        namespace, revision, writable: namespaceWritable,
-        onDirty: value => { dirty.current = value; },
-      }),
-    ),
+    Screen: ({ namespace, revision, namespaceWritable, dirty }) => createElement(Stacks, {
+      namespace, revision, writable: namespaceWritable,
+      onDirty: value => { dirty.current = value; },
+    }),
   },
   deploy: {
     scope: navigationScope,
     inventory: false,
     refresh: "screen",
-    Screen: screen(
-      () => import("./image-deployment-view"),
-      ({ namespace, query, session, admin, dirty }) => ({
-        namespace, query, admin, dirty, allowed: session?.writeNamespaces, writable: !!session?.writable,
-      }),
-    ),
+    Screen: ({ namespace, query, allowed, admin, dirty, sessionWritable }) => createElement(Deploy, {
+      namespace, query, admin, dirty, allowed, writable: sessionWritable,
+    }),
   },
   capacity: {
     scope: navigationScope,
@@ -109,41 +99,25 @@ const routes: Partial<Record<Page, OperationsRoute>> = {
     scope: namespaceScope,
     inventory: false,
     refresh: "shell",
-    Screen: ({ namespace, revision }) => createElement(CustomResources, { namespace, revision }),
+    Screen: CustomResources,
   },
   diagnostics: {
     scope: pageScope,
     inventory: false,
     refresh: "screen",
-    Screen: screen(
-      async () => ({ default: (await import("./diagnostics-operations")).Diagnostics }),
-      ({ namespace, revision, scopeWritable, session }) => ({
-        namespace, revision, writable: scopeWritable,
-        nodeActions: session?.nodeMaintenance
-          ? (node, refresh) => createElement(NodeMaintenance, { key: node.uid, node, refresh })
-          : undefined,
-      }),
-    ),
+    Screen: lazy(() => import("./diagnostics-operations").then(m => ({ default: m.Diagnostics }))),
   },
   limits: {
     scope: pageScope,
     inventory: false,
     refresh: "shell",
-    Screen: screen(
-      async () => ({ default: (await import("./limits")).Limits }),
-      ({ namespace, revision, scopeWritable, chooseNamespace }) => ({
-        namespace, revision, writable: scopeWritable, chooseNamespace,
-      }),
-    ),
+    Screen: lazy(() => import("./limits").then(m => ({ default: m.Limits }))),
   },
   rollouts: {
     scope: pageScope,
     inventory: false,
     refresh: "screen",
-    Screen: screen(
-      async () => ({ default: (await import("./rollouts")).Rollouts }),
-      ({ namespace, revision, scopeWritable }) => ({ namespace, revision, writable: scopeWritable }),
-    ),
+    Screen: lazy(() => import("./rollouts").then(m => ({ default: m.Rollouts }))),
   },
 };
 

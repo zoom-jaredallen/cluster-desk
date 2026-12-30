@@ -24,7 +24,7 @@ test("Operations preserves each page's remount key, shell inventory and refresh 
     const route = operationsRoute(page);
     assert.ok(route, page);
     assert.deepEqual([route.scope(scope), route.inventory, route.refresh], [key, inventory, refresh], page);
-    assert.equal(typeof route.Screen, "function", page);
+    assert.ok(route.Screen, page);
   }
 });
 
@@ -38,16 +38,16 @@ test("all other console pages keep their existing shell policy", () => {
 test("Operations screen adapters preserve scoped access, drafts and navigation without loading workspaces", () => {
   const query = new URLSearchParams("scope=external");
   const dirty = { current: false };
-  const chooseNamespace = () => {};
-  const session = { writable: true, writeNamespaces: ["lab"], nodeMaintenance: false };
   const context = {
-    namespace: "lab", sessionKey: "actor", revision: 3, admin: true, session, query,
-    namespaceWritable: true, scopeWritable: false, dirty, chooseNamespace,
+    namespace: "lab", sessionKey: "actor", revision: 3, admin: true, query, dirty,
+    allowed: ["lab"], namespaceWritable: true, sessionWritable: false, writable: false,
+    chooseNamespace: () => {},
   };
-  const props = (page: Page) => operationsRoute(page)!.Screen(context).props;
+  const props = (page: Page) => {
+    const adapter = operationsRoute(page)!.Screen as (input: typeof context) => { props: unknown };
+    return adapter(context).props;
+  };
   const common = { namespace: "lab", revision: 3 };
-  assert.deepEqual(props("clusters"), { ...common, sessionKey: "actor" });
-  assert.deepEqual(props("custom-resources"), common);
   for (const page of ["capacity", "alerts", "application-trace"] as const)
     assert.deepEqual(props(page), { ...common, page, query });
 
@@ -56,12 +56,10 @@ test("Operations screen adapters preserve scoped access, drafts and navigation w
   stack.onDirty("busy");
   assert.equal(dirty.current, "busy");
   assert.deepEqual(props("deploy"), {
-    namespace: "lab", allowed: ["lab"], admin: true, writable: true, dirty, query,
+    namespace: "lab", allowed: ["lab"], admin: true, writable: false, dirty, query,
   });
-  assert.deepEqual(props("rollouts"), { ...common, writable: false });
-  assert.deepEqual(props("limits"), { ...common, writable: false, chooseNamespace });
-  assert.deepEqual(props("diagnostics"), { ...common, writable: false, nodeActions: undefined });
-  session.nodeMaintenance = true;
-  const diagnostics = props("diagnostics") as { nodeActions: (node: { uid: string }, refresh: () => void) => { key: string } };
-  assert.equal(diagnostics.nodeActions({ uid: "node-1" }, () => {}).key, "node-1");
+  context.sessionWritable = true;
+  context.namespaceWritable = false;
+  assert.equal((props("deploy") as { writable: boolean }).writable, true);
+  assert.equal((props("stacks") as { writable: boolean }).writable, false);
 });

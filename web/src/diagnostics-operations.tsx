@@ -29,14 +29,13 @@ import { RowTable, useRows, type Column } from "./resource-table";
 import { useData } from "./use-data";
 import "./diagnostics-operations.css";
 
+const NodeMaintenance = lazy(() =>
+  import("./node-maintenance").then(m => ({ default: m.NodeMaintenance })),
+);
 const Evacuation = lazy(() => import("./evacuation-review"));
 const root = "/api/v1/operations/";
 const namePart = encodeURIComponent;
 type ReadState = OperationNodeList["state"];
-type NodeActions = (
-  node: { name: string; uid: string; unschedulable: boolean },
-  refresh: () => void,
-) => ReactNode;
 
 function apiURL(path: string, params: Record<string, string> = {}) {
   const query = new URLSearchParams(
@@ -579,13 +578,13 @@ function NodeDetail({
   uid,
   revision,
   refresh,
-  nodeActions,
+  canMaintain,
 }: {
   name: string;
   uid: string;
   revision: number;
   refresh: () => void;
-  nodeActions?: NodeActions;
+  canMaintain: boolean;
 }) {
   const { data, busy, error } = useData<OperationNodeDetail>(
     apiURL("nodes/" + namePart(name), { uid }),
@@ -606,7 +605,9 @@ function NodeDetail({
       <PageActions>
         <Refresh busy={busy} refresh={refresh} />
         {data && <a href={"#/diagnostics?" + query}>Plan maintenance</a>}
-        {data && nodeActions?.(data.node, refresh)}
+        {data && canMaintain && (
+          <NodeMaintenance key={data.node.uid} node={data.node} refresh={refresh} />
+        )}
       </PageActions>
       {!data ? (
         <FetchNotice busy={busy} error={error} />
@@ -865,12 +866,12 @@ export function Diagnostics({
   namespace,
   revision,
   writable,
-  nodeActions,
+  nodeMaintenance,
 }: {
   namespace: string;
   revision: number;
   writable: boolean;
-  nodeActions?: NodeActions;
+  nodeMaintenance?: boolean;
 }) {
   const [updated, setUpdated] = useState(0);
   const refresh = () => setUpdated((v) => v + 1);
@@ -904,7 +905,7 @@ export function Diagnostics({
           {...props}
           name={detail.node}
           uid={detail.uid}
-          nodeActions={writable ? nodeActions : undefined}
+          canMaintain={writable && !!nodeMaintenance}
         />
       ) : detail?.view === "pods" ? (
         <PodDetail

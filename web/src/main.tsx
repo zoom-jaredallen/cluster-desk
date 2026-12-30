@@ -77,7 +77,7 @@ import {
   resolveResource,
   operationsLink,
 } from "./resource-route";
-import { CustomResources } from "./console-routes";
+import { CustomResources, onDemand } from "./console-routes";
 import { useConsoleNavigation, useReturnFocus, type Sheet } from "./use-console-navigation";
 import { CreateVM } from "./guest-packages";
 import { PoolsDrawer } from "./guest-packages";
@@ -108,18 +108,6 @@ import { useBrand } from "./brand";
 import { Boxes as ClusterIcon } from "lucide-react";
 import { useUpdateNotice } from "./update-notice";
 import { workspace, WorkspaceBoundary } from "./workspace-host";
-function onDemand<T extends object>(
-  load: () => Promise<{ default: import("react").ComponentType<T> }>,
-) {
-  const Page = lazy(load);
-  return function Section(props: T) {
-    return (
-      <Suspense fallback={<p role="status">Loading workspace…</p>}>
-        <Page {...props} />
-      </Suspense>
-    );
-  };
-}
 const SignIn = onDemand<Parameters<typeof import("./sign-in").SignIn>[0]>(
   () => import("./sign-in").then((m) => ({ default: m.SignIn })),
 );
@@ -252,8 +240,6 @@ const descriptions: Partial<Record<Page, string>> = {
   disks: "CDI DataVolumes and attached virtual machines",
   nodes: "Host architecture, capacity and utilization",
   certificates: "Issuance, renewal and trust across the cluster",
-  clusters: "Compare installations and recover a deployment",
-  stacks: "Manage application components, image updates and Compose imports",
   deploy: "Configure a private workload from a container image",
   workloads: "Pods, controllers and scheduled jobs",
   gitops: "Trace Flux sources, revisions and release health",
@@ -1302,10 +1288,12 @@ function Console({ loginState, revision, setRev }: {
                       sessionKey={sessionKey}
                       revision={revision}
                       query={networkQuery}
-                      session={session.data}
+                      allowed={allowed}
                       admin={admin}
+                      sessionWritable={!!session.data?.writable}
                       namespaceWritable={admin && writable}
-                      scopeWritable={admin && canWrite(session.data, networkScope)}
+                      writable={admin && canWrite(session.data, networkScope)}
+                      nodeMaintenance={session.data?.nodeMaintenance}
                       dirty={dirty}
                       chooseNamespace={() => setSheet({ type: "scope" })}
                     />
