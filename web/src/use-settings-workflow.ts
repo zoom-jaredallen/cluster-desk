@@ -2,7 +2,7 @@ import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "re
 import type { DeskPolicy, DeskResult, DeskStatus, RestoreReview } from "./api/generated";
 import { DeskResponseError, deskRequest } from "./desk-profile";
 import {
-  canSave, checking, initialSettings, locked, transition,
+  canSave, checking, initialSettings, locked, settingsSnapshot, transition,
   type SettingsEvent, type SettingsState,
 } from "./settings-workflow";
 import { useData } from "./use-data";
@@ -17,7 +17,14 @@ export function useSettingsWorkflow(revision: number) {
   const refresh = () => bump(x => x + 1);
   const [scope, changeScope] = useState<{ id: number; last?: DeskStatus }>({ id: 0 });
   const result = useData<DeskStatus>("/api/v1/desk/settings", revision + tick, String(scope.id), 30_000);
-  const data = result.data?.policy?.revision ? result.data : scope.last;
+  const data = settingsSnapshot(result, scope.last);
+  // Discard a denied snapshot before a retry or a late write can reuse it.
+  const visible = useRef(data);
+  useLayoutEffect(() => {
+    visible.current = data;
+    if (scope.last && data !== scope.last)
+      changeScope(old => old.id === scope.id ? { id: old.id } : old);
+  }, [data, scope]);
   const [showRemote, selectRemote] = useState(false);
   useEffect(() => {
     if (state.phase === "history") selectRemote(false);
@@ -36,11 +43,7 @@ export function useSettingsWorkflow(revision: number) {
 
   const observe = useEffectEvent(() => send({ type: "read", id: scope.id, policy: result.data?.policy }));
   useEffect(() => {
-    if (scope.id && !result.busy) {
-      observe();
-      if (result.data?.policy?.revision)
-        changeScope(old => old.id === scope.id && old.last ? { id: old.id } : old);
-    }
+    if (scope.id && !result.busy) observe();
   }, [scope.id, result.busy, result.data, result.error]);
 
   // Claim an effect synchronously, before React renders disabled controls.
@@ -53,6 +56,7 @@ export function useSettingsWorkflow(revision: number) {
     if (!effect) return;
 
     const { id } = next;
+    const last = visible.current;
     const done = (result?: DeskResult) => send({ type: "done", id, message: result?.message });
     const fail = (error: unknown) => send({ type: "failed", id, error: String(error),
       status: error instanceof DeskResponseError ? error.status : undefined });
@@ -60,12 +64,12 @@ export function useSettingsWorkflow(revision: number) {
     switch (effect.type) {
       case "read":
         // Retain the view through errors. A pre-write poll cannot prove the outcome.
-        changeScope({ id, last: data });
+        changeScope({ id, last });
         break;
       case "refresh":
         // Reopening while the GET is pending must use the acknowledged revision.
         // Retire pre-save polls so their older result cannot replace it.
-        if (effect.policy && data) changeScope({ id, last: { ...data, policy: effect.policy } });
+        if (effect.policy && last) changeScope({ id, last: { ...last, policy: effect.policy } });
         else refresh();
         break;
       case "reload":

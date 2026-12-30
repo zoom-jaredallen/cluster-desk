@@ -253,6 +253,46 @@ function storageRecoveryTests(deskBrowser, base) {
     assert.equal(writes.length, 2);
   });
 
+  test("CD-BUG-0019 a denied post-save read clears cached settings through retry", async t => {
+    for (const status of [401, 403]) {
+      const page = await settings(t, "storage");
+      await button(page, "Edit retention").click();
+      const release = Promise.withResolvers();
+      let writes = 0, reads = 0;
+      await page.route("**/desk/settings", async route => {
+        if (route.request().method() === "PUT") {
+          writes++;
+          return route.fulfill({ json: { ...route.request().postDataJSON(), revision: "two" } });
+        }
+        if (++reads === 1)
+          return route.fulfill({ status, json: { message: "Settings access denied." } });
+        await release.promise;
+        return route.fulfill({ status: 503, json: { message: "Refresh failed." } });
+      });
+      const hidden = async () => {
+        assert.equal(await button(page, "Check integrity").count(), 0);
+        assert.equal(await button(page, "Edit retention").count(), 0);
+        assert.equal(await page.getByText(/84 days · Up to/).count(), 0);
+      };
+      await page.getByLabel("Activity retention (days)").fill("84");
+      await button(page, "Save settings").click();
+      await page.getByText(/Settings access denied/).waitFor();
+      await hidden();
+      const read = page.waitForRequest("**/desk/settings");
+      try {
+        await button(page, "Refresh").click();
+        await read;
+        await hidden();
+      } finally {
+        release.resolve();
+      }
+      await page.getByText(/Refresh failed/).waitFor();
+      await hidden();
+      assert.equal(writes, 1);
+      assert.equal(reads, 2);
+    }
+  });
+
   test("CD-BUG-0019 a retired settings response cannot expire the next session", async t => {
     const page = await settings(t, "storage");
     await button(page, "Edit retention").click();

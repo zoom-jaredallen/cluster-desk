@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { initialSettings, transition, type SettingsState, type SettingsEvent, type SettingsEffect } from "../src/settings-workflow.ts";
+import { initialSettings, settingsSnapshot, transition, type SettingsState, type SettingsEvent, type SettingsEffect } from "../src/settings-workflow.ts";
 
 const policy = {
   revision: "one", activityDays: 90, taskDays: 30, backupDays: 7,
@@ -172,4 +172,20 @@ test("unrelated results cannot issue tickets or settle another operation", () =>
 test("an HTTP request timeout also requires a fresh read", () => {
   const pending = submit();
   step(pending, { type: "failed", id: pending.id, status: 408, error: "Request timeout" }, "checking", "read");
+});
+
+test("authorization denial discards a settings snapshot even if a retry fails", () => {
+  const cached = {
+    policy, driver: "bbolt", schema: "1", bytes: 100, backups: [], keyReady: true,
+    profiles: 1, tasks: 2, activity: 3, lastBackup: "", backupError: "",
+  };
+  assert.equal(settingsSnapshot({ status: 503 }, cached), cached);
+  for (const status of [401, 403]) {
+    const denied = settingsSnapshot({ status }, cached);
+    assert.equal(denied, undefined);
+    assert.equal(settingsSnapshot({}, denied), undefined);
+    assert.equal(settingsSnapshot({ status: 503 }, denied), undefined);
+    const fresh = { ...cached, policy: { ...policy, revision: "three" } };
+    assert.equal(settingsSnapshot({ status: 200, data: fresh }, denied), fresh);
+  }
 });

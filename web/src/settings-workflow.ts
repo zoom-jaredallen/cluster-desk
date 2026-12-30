@@ -1,4 +1,4 @@
-import type { DeskPolicy, RestoreReview } from "./api/generated";
+import type { DeskPolicy, DeskStatus, RestoreReview } from "./api/generated";
 
 type Request =
   | { type: "save"; policy: DeskPolicy }
@@ -38,6 +38,13 @@ export type SettingsState = {
 
 export const initialSettings: SettingsState = { phase: "idle", id: 0 };
 type Result = { state: SettingsState; effect?: SettingsEffect };
+
+export function settingsSnapshot(
+  result: { status?: number; data?: DeskStatus }, last?: DeskStatus,
+) {
+  if (result.status === 401 || result.status === 403) return;
+  return result.data?.policy?.revision ? result.data : last;
+}
 
 export function checking(state: SettingsState) {
   return state.phase === "checking" || state.phase === "unknown";
