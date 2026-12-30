@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-export function activityTests(browser, base) {
+export function activityTests(newContext, base) {
   const activity = "/api/v1/activity";
   const activityPage = "/#/activity?namespace=lab";
   const account = {
@@ -23,11 +23,10 @@ export function activityTests(browser, base) {
   const cursor = "qa-next-page";
   const first = { items: records.slice(0, 100), next: cursor };
   async function fixture(t, reply) {
-    const context = await browser().newContext({ viewport: { width: 1440, height: 900 }, serviceWorkers: "block" });
+    const context = await newContext(t, { viewport: { width: 1440, height: 900 }, serviceWorkers: "block" });
     const calls = [];
     const errors = [];
     t.after(async () => {
-      await context.close();
       assert.deepEqual(errors, []);
     });
     await context.route("**/*", (route) => {

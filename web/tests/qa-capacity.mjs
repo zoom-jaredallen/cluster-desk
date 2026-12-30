@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-export function capacityTests(browser, base) {
+export function capacityTests(newContext, base) {
   const scope = "lab";
   const plan = "/api/v1/namespaces/lab/operations/capacity/preview";
   const amounts = { cpu: "4000m", memory: "8Gi", pods: "100" };
@@ -41,14 +41,13 @@ export function capacityTests(browser, base) {
   }
 
   async function fixture(t, respond = (route, body, n) => route.fulfill({ json: preview(body, n) })) {
-    const context = await browser().newContext({
+    const context = await newContext(t, {
       viewport: { width: 320, height: 640 }, colorScheme: "dark", hasTouch: true,
       timezoneId: "UTC", serviceWorkers: "block", reducedMotion: "reduce",
     });
     const errors = [];
     const posts = [];
     t.after(async () => {
-      await context.close();
       assert.deepEqual(errors, [], "Unexpected fixture or browser error");
     });
     await context.route("**/*", (route) => {

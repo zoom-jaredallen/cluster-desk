@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-export function registerUpdateRegressions({ base, browser }) {
+export function registerUpdateRegressions({ base, newContext }) {
   const width = 1440,
     theme = "light";
   const button = (p, name) => p.getByRole("button", { name, exact: true });
@@ -27,7 +27,7 @@ export function registerUpdateRegressions({ base, browser }) {
     notes: "Updated history.",
   };
   async function open(t, mode = "settings") {
-    const context = await browser().newContext({
+    const context = await newContext(t, {
       viewport: { width, height: 900 },
       colorScheme: theme,
       serviceWorkers: "block",
@@ -45,7 +45,6 @@ export function registerUpdateRegressions({ base, browser }) {
       offerReads: 0,
     };
     t.after(async () => {
-      await context.close();
       assert.deepEqual(errors, []);
     });
     page.on("pageerror", (e) => errors.push(e.message));

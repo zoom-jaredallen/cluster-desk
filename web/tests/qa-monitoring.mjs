@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-export function monitoringTests(browser, base) {
+export function monitoringTests(newContext, base) {
   const inventory = "/api/v1/inventory";
   const history = "/api/v1/operations/resource-history";
   const diagnostics = "/api/v1/operations/pods/queued";
@@ -12,11 +12,10 @@ export function monitoringTests(browser, base) {
   const seen = (page, value) => page.getByText(value, { exact: true });
   const session = (page) => page.getByRole("region", { name: "Cluster performance", exact: true });
   async function fixture(t, hash, reply, { clock = false, events = false } = {}) {
-    const context = await browser().newContext({ viewport: { width: 1440, height: 900 }, serviceWorkers: "block" });
+    const context = await newContext(t, { viewport: { width: 1440, height: 900 }, serviceWorkers: "block" });
     const errors = [];
     const calls = [];
     t.after(async () => {
-      await context.close();
       assert.deepEqual(errors, []);
     });
     if (events) await context.addInitScript(() => {

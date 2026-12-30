@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-export function inboxTests(browser, base) {
+export function inboxTests(newContext, base) {
   const scope = "qa";
   const alternateScope = "qa-alt";
   const observed = "2026-12-26T12:00:00Z";
@@ -31,7 +31,7 @@ export function inboxTests(browser, base) {
 
   async function fixture(t, { apply, delivery, local = (route) => route.fulfill({ json: incidents(scope) }) }) {
     let accepted;
-    const context = await browser().newContext({
+    const context = await newContext(t, {
       viewport: { width: 320, height: 640 }, colorScheme: "dark", hasTouch: true,
       reducedMotion: "reduce", serviceWorkers: "block",
     });
@@ -39,7 +39,6 @@ export function inboxTests(browser, base) {
     const posted = [];
     let reads = 0;
     t.after(async () => {
-      await context.close();
       assert.deepEqual(errors, [], "Unexpected fixture request or page error");
     });
     await context.route("**/*", (route) => {

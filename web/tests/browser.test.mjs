@@ -1,324 +1,19 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
-import { existsSync } from "node:fs";
-import { resolve, extname } from "node:path";
-import { fileURLToPath } from "node:url";
-import { chromium } from "playwright-core";
-const directory = fileURLToPath(new URL("../dist/", import.meta.url));
-let browser, server, base;
-before(async () => {
-  const defaultMac =
-    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
-  browser = await chromium.launch({
-    executablePath:
-      process.env.CHROME_BIN ||
-      (existsSync(defaultMac) ? defaultMac : undefined),
-    headless: true,
-  });
-  server = createServer(async (req, res) => {
-    const pathname = new URL(req.url, "http://localhost").pathname;
-    const file = resolve(
-      directory,
-      "." + (pathname === "/" || pathname === "/welcome" ? "/index.html" : pathname),
-    );
-    if (!file.startsWith(directory)) {
-      res.writeHead(404).end();
-      return;
-    }
-    try {
-      const bytes = await readFile(file);
-      if (pathname === "/ssh-worker.js")
-        res.setHeader(
-          "Content-Security-Policy",
-          "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'",
-        );
-      res.setHeader(
-        "Content-Type",
-        { ".js": "text/javascript", ".css": "text/css", ".html": "text/html", ".svg": "image/svg+xml" }[
-          extname(file)
-        ] || "application/octet-stream",
-      );
-      res.end(bytes);
-    } catch {
-      res.writeHead(404).end();
-    }
-  });
-  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-  base = "http://127.0.0.1:" + server.address().port;
-});
-after(async () => {
-  await browser?.close();
-  if (server) await new Promise((resolve) => server.close(resolve));
-});
-async function fixture(
-  t,
-  {
-    writable = true,
-    denied = false,
-    loggedIn = true,
-    diskUID = "disk-root",
-    vmUID = "vm-stopped",
-    deviceScaleFactor = 1,
-    touch = false,
-  } = {},
-) {
-  const page = await browser.newPage(
-    touch
-      ? {
-          hasTouch: true,
-          viewport: { width: 320, height: 720 },
-          reducedMotion: "reduce",
-        }
-      : { deviceScaleFactor },
-  );
-  t.after(() => page.close());
-  page.setDefaultTimeout(5000);
-  const errors = [];
-  page.on("pageerror", (e) => errors.push(e.message));
-  t.after(() => assert.deepEqual(errors, []));
-  const calls = [];
-  const vms = [
-    {
-      namespace: "lab",
-      name: "pi-vm",
-      uid: "vm-running",
-      instanceUID: "running-boot",
-      guestArch: "arm64",
-      hostArch: "arm64",
-      node: "pi5",
-      status: "Running",
-      diskNames: ["root"],
-    },
-    {
-      namespace: "lab",
-      name: "debian-test",
-      uid: vmUID,
-      guestArch: "amd64",
-      hostArch: "",
-      node: "",
-      status: "Stopped",
-      diskNames: [],
-    },
-  ];
-  const disks = [
-    {
-      namespace: "lab",
-      name: "root",
-      uid: diskUID,
-      phase: "Succeeded",
-      capacity: "24Gi",
-      storageClass: "longhorn",
-      format: "QCOW2",
-    },
-  ];
-  const nodes = [
-    {
-      name: "pi5",
-      arch: "arm64",
-      cpuCores: 4,
-      memoryGiB: 4,
-      cpuUsedCores: null,
-      memoryUsedGiB: null,
-    },
-  ];
-  await page.route("**/api/v1/**", async (route) => {
-    const request = route.request(),
-      path = new URL(request.url()).pathname,
-      send = (status, json) => route.fulfill({ status, json });
-    if (path === "/api/v1/desk/workspaces") return send(200,{items:["kubevirt","cdi","cert-manager","longhorn"].map(id=>({id,state:"bundled",revision:"initial"}))});
-    if (path.includes("/permissions/"))
-      return send(200, { allowed: true, state: "allowed", reason: "" });
-    const jsonBody = request
-      .headers()
-      ["content-type"]?.startsWith("application/json")
-      ? request.postDataJSON()
-      : null;
-    calls.push({
-      path,
-      method: request.method(),
-      body: jsonBody,
-      csrf: request.headers()["x-clusterdesk-request"],
-      bytes: request.postDataBuffer(),
-    });
-    if (
-      request.method() === "GET" &&
-      vms.some(
-        (vm) =>
-          path === `/api/v1/namespaces/${vm.namespace}/vms/${vm.name}/networks`,
-      )
-    )
-      return send(200, {
-        resourceVersion: "1",
-        interfaces: [],
-        attachments: [],
-      });
-    if (path.endsWith("/boot-placement"))
-      return send(200, {
-        uid: disks.find((d) => d.name === path.split("/").at(-2))?.uid,
-        state: "unknown",
-        nodes: [],
-      });
-    if (path.endsWith("/firmware-storage"))
-      return send(200, {
-        state: "registered",
-        message: "State storage registered",
-      });
-    if (path.endsWith("/instance-types"))
-      return send(200, { items: [], warnings: [] });
-    if (path.endsWith("/storage-classes")) return send(200, { items: [] });
-    if (path.endsWith("/diagnostics"))
-      return send(200, {
-        addresses: [],
-        conditions: [],
-        events: [],
-        launchers: [],
-        warnings: [],
-      });
-    if (path === "/api/v1/ssh-keys")
-      return send(200, { items: [], warnings: [] });
-    if (path.endsWith("/session"))
-      return send(200, {
-        mode: "cluster",
-        authenticated: loggedIn,
-        writable,
-        uploadConfigured: true,
-        loginURL: "/auth/login",
-      });
-    if (path.endsWith("/capabilities"))
-      return send(200, {
-        modules: ["certificates", "workloads", "gitops", "custom-widget"],
-      });
-    if (path.endsWith("/events")) return route.fulfill({ status: 204 });
-    if (path.endsWith("/inventory"))
-      return send(
-        denied ? 403 : 200,
-        denied
-          ? { message: "Namespace access denied" }
-          : {
-              vms,
-              disks,
-              nodes,
-              boundStorage: [
-                { class: "longhorn", claims: 1, requestedGiB: 24 },
-              ],
-              warnings: ["Node metrics unavailable"],
-            },
-      );
-    if (path.endsWith("/uploads") && request.method() === "POST") {
-      disks.push({
-        namespace: "lab",
-        name: jsonBody.name,
-        uid: "disk-uploaded",
-        format: jsonBody.format,
-        phase: "UploadReady",
-        capacity: "24Gi",
-        storageClass: "longhorn",
-      });
-      return send(201, {
-        namespace: "lab",
-        name: jsonBody.name,
-        uid: "disk-uploaded",
-      });
-    }
-    if (path.endsWith("/content")) {
-      disks.at(-1).phase = "Succeeded";
-      return send(202, { status: "Accepted" });
-    }
-    if (path.includes("/uploads/"))
-      return send(200, {
-        phase: disks.at(-1).phase,
-        format: disks.at(-1).format,
-        uid: disks.at(-1).uid,
-      });
-    if (path.endsWith("/attachments")) {
-      const disk = disks.find((d) => d.name === jsonBody.disk);
-      if (
-        !vms[1].uid ||
-        !disk?.uid ||
-        jsonBody.expectedVmUID !== vms[1].uid ||
-        jsonBody.expectedDiskUID !== disk.uid
-      )
-        return send(409, {
-          message:
-            "The selected resource was replaced. Refresh and select it again.",
-        });
-      vms[1].diskNames.push(jsonBody.disk);
-      return route.fulfill({ status: 204 });
-    }
-    if (path.endsWith("/vms")) return send(201, {});
-    if (path.endsWith("/stop")) {
-      assert.equal(request.headers()["x-clusterdesk-vm-uid"], "vm-running");
-      return send(202, {});
-    }
-    if (path === "/api/v1/extensions")
-      return send(200, {
-        revision: "empty",
-        signer: "",
-        canReview: false,
-        items: [],
-      });
-    if (path.endsWith("/catalog/flux/plan"))
-      return send(200, {
-        state: "ready",
-        owner: "Existing Flux installation",
-        revision: "main@sha1:abc",
-        summary:
-          "Inspect the existing bootstrap repository before making changes.",
-        digest: "sha256:fixture",
-        checks: [],
-        effects: [],
-        recovery: [],
-      });
-    if (path.endsWith("/catalog"))
-      return send(200, {
-        entries: [
-          {
-            id: "flux",
-            name: "Flux",
-            moduleId: "gitops",
-            version: "v1",
-            sourceUrl: "https://fluxcd.io",
-            state: "detected",
-            checks: [{ resource: "GitRepository", state: "served" }],
-          },
-        ],
-      });
-    if (path.includes("/modules/"))
-      return send(200, {
-        items: [
-          {
-            namespace: "lab",
-            name: "example",
-            kind: "Widget",
-            status: "Ready",
-            detail: "sample projection",
-          },
-        ],
-        warnings: [],
-      });
-    if (
-      path.endsWith("/managed-namespaces") &&
-      new URL(route.request().url()).searchParams.get("view") === "scope"
-    )
-      return send(200, { items: [{ name: "lab" }] });
-    // Opening a writable detail now reads its controls immediately. Tests
-    // that exercise an allowed operation provide their own reviewed object.
-    if (
-      request.method() === "GET" &&
-      /^\/api\/v1\/namespaces\/lab\/(disks\/[^/]+\/management|vms\/[^/]+\/administration)$/.test(
-        path,
-      )
-    )
-      return send(403, { message: "Review unavailable in this fixture" });
-    if (request.method() === "GET" && /\/operations\/(timeline|config-consumers|route-diagnosis)$/.test(path))
-      return send(403, { message: "Evidence unavailable in this fixture" });
-    throw Error("Unexpected fixture route " + path + " on " + new URL(page.url()).hash);
-  });
-  return { page, calls, vms, disks, nodes };
-}
+import { resolve } from "node:path";
+import { base, directory, newContext, newPage, startBrowser, stopBrowser } from "./fixtures/runtime.mjs";
+import { fixture } from "./fixtures/inventory.mjs";
+import { access, accountIdentity, signedInIdentity, administration, adminReport } from "./fixtures/access.mjs";
+import { networkFixture, sampleService } from "./fixtures/network.mjs";
+import { deskBrowser, storageFixture, storageReview } from "./fixtures/storage.mjs";
+import { dnsFixture } from "./fixtures/dns.mjs";
+import { checkViewport } from "./fixtures/viewport.mjs";
+
+before(startBrowser);
+after(stopBrowser);
+
 async function vmTab(page, name) {
   await page
     .getByRole("navigation", { name: "VM sections" })
@@ -3052,56 +2747,6 @@ test("advanced hardware sends the reviewed topology and firmware together", asyn
   ]);
 });
 
-async function access(page, role, writeNamespaces = ["lab"]) {
-  await page.route("**/api/v1/session", (route) =>
-    route.fulfill({
-      json: {
-        mode: "cluster",
-        authenticated: true,
-        writable: role !== "viewer",
-        uploadConfigured: true,
-        username: "operator",
-        role,
-        writeNamespaces,
-      },
-    }),
-  );
-}
-const adminReport = {
-  resourceVersion: "14",
-  instanceUID: "",
-  instanceVersion: "",
-  runStrategy: "Halted",
-  priorityClassName: "",
-  labels: { owner: "ops" },
-  annotations: {},
-  actions: [],
-  editReason: "",
-  deleteReason: "",
-  ownedDisks: ["root"],
-  retainedDisks: ["iso"],
-  cascadeReason: "",
-  deleteReview: "review-14",
-};
-async function administration(page, report = adminReport) {
-  const writes = [];
-  await page.route(
-    /\/vms\/[^/]+\/(administration|pause|resume|restart)$/,
-    (route) => {
-      const r = route.request();
-      if (r.method() === "GET") return route.fulfill({ json: report });
-      writes.push({
-        path: new URL(r.url()).pathname,
-        uid: r.headers()["x-clusterdesk-vm-uid"],
-        method: r.method(),
-        body: r.postDataJSON(),
-      });
-      return route.fulfill({ status: r.method() === "PATCH" ? 204 : 202 });
-    },
-  );
-  return writes;
-}
-
 test("write scope includes an empty namespace and excludes existing foreign VMs and disks", async (t) => {
   const { page } = await fixture(t);
   await access(page, "operator", ["empty-lab"]);
@@ -3757,18 +3402,6 @@ test("upload namespace picker browses past the default and supports keyboard sea
   assert.ok(await page.getByRole("dialog").isVisible());
 });
 
-const storageReview = {
-  uid: "disk-root",
-  resourceVersion: "17",
-  claimUid: "claim",
-  claimVersion: "8",
-  requestedGiB: 24,
-  minimumExpansionGiB: 25,
-  requested: "24Gi",
-  allocated: "24Gi",
-  className: "longhorn",
-  volumeMode: "Filesystem",
-};
 for (const [op, button, method] of [
   ["Copy disk", "Create copy", "POST"],
   ["Expand claim", "Request expansion", "PATCH"],
@@ -4453,8 +4086,7 @@ test("mobile connection preferences persist and invalid gateway destinations sta
   assert.equal(await drawer.getByRole("slider").first().inputValue(), "6");
 });
 test("console denial offers a fresh connection and no guest input", async (t) => {
-  const page = await browser.newPage();
-  t.after(() => page.close());
+  const page = await newPage(t);
   let requests = 0;
   await page.route("**/tickets", (r) => {
     requests++;
@@ -6172,110 +5804,6 @@ test("reviewed edits reject stale confirmation and withdrawal waits for finaliza
   await page.waitForURL(/#\/load-balancers$/);
 });
 
-async function networkFixture(t, role = "administrator") {
-  const { page } = await fixture(t);
-  await access(page, role);
-  const issuer = {
-    kind: "Issuer",
-    name: "private",
-    namespace: "lab",
-    group: "cert-manager.io",
-  };
-  const issuerStatus = { reference: issuer, state: "ready" };
-  const certificate = {
-    name: "leaf",
-    namespace: "lab",
-    uid: "cert-id",
-    status: "ready",
-    issuer,
-    issuerStatus,
-    conditions: [],
-    source: "clusterDesk",
-    renewal: "scheduled",
-    secretName: "tls-leaf",
-    dnsNames: ["web.example.test"],
-  };
-  const ingress = {
-    name: "front",
-    namespace: "lab",
-    uid: "route-id",
-    version: "5",
-    className: "traefik",
-    managed: true,
-    withdrawing: false,
-    addresses: [],
-    certificate: "leaf",
-    tls: [{ hosts: certificate.dnsNames, secret: certificate.secretName }],
-    rules: [
-      {
-        host: certificate.dnsNames[0],
-        path: "/",
-        pathType: "Prefix",
-        service: "web",
-        port: 80,
-        portName: "",
-        diagnostic: "2 / 2 endpoints ready",
-      },
-    ],
-  };
-  const writes = [];
-  const reply = (path, json) =>
-    page.route("**/api/v1/" + path, (r) => r.fulfill({ json }));
-  await reply("capabilities*", {
-    modules: ["workloads", "certificates"],
-    features: ["workloads", "certificates"],
-  });
-  await reply("certificates?*", { state: "available", items: [] });
-  await reply("ingresses?*", { items: [ingress] });
-  const ns = "namespaces/lab/";
-  await reply(ns + "certificate-issuers", {
-    issuers: { state: "available", items: [issuerStatus] },
-    clusterIssuers: { state: "denied", items: [] },
-  });
-  await reply(ns + "certificates/leaf", certificate);
-  await reply(ns + "pki/certificates/*/trace?*", { items: [], warnings: [] });
-  await reply(ns + "ingresses/front", ingress);
-  await reply(ns + "ingress-options", {
-    classes: [
-      {
-        name: "traefik",
-        default: true,
-        controller: "traefik.io/ingress-controller",
-      },
-    ],
-    services: [{ name: "web", ports: [{ name: "http", port: 80 }] }],
-    warnings: [],
-    certificateEnabled: true,
-  });
-  for (const resource of ["certificates", "ingresses"]) {
-    await page.route("**/api/v1/" + ns + resource, (r) => {
-      const body = r.request().postDataJSON();
-      writes.push({
-        body,
-        header: r.request().headers()["x-clusterdesk-request"],
-      });
-      const reviewed = !!(body.token || body.confirm);
-      const receipt = {
-        token: "review-" + resource,
-        expires: Math.floor(Date.now() / 1000) + 180,
-      };
-      return resource === "certificates"
-        ? r.fulfill({
-            status: reviewed ? 202 : 200,
-            json: {
-              ...receipt,
-              certificate,
-              state: reviewed ? "accepted" : "review",
-            },
-          })
-        : r.fulfill({
-            json: { ...receipt, ingress, warnings: [], applied: reviewed },
-          });
-    });
-  }
-  return { page, writes, reply, certificate, ingress };
-}
-
 test("container-only networking reviews issuance and TLS routing with namespace breadcrumbs", async (t) => {
   const { page, writes } = await networkFixture(t);
   const button = (name) => page.getByRole("button", { name, exact: true });
@@ -6368,38 +5896,6 @@ test("viewer can search 500 certificates and inspect details without mutation co
   assert.deepEqual(writes, []);
 });
 
-function sampleService() {
-  return {
-    namespace: "lab",
-    name: "web",
-    uid: "one",
-    version: "1",
-    type: "ClusterIP",
-    clusterIP: "10.1.1.1",
-    addresses: [],
-    ports: [{ name: "http", protocol: "TCP", port: 80, target: "8080" }],
-    kind: "VirtualMachinePool",
-    target: "workers",
-    owner: "Cluster Desk",
-    status: "Endpoints ready",
-    ready: 1,
-    total: 1,
-    known: true,
-    managed: true,
-    editable: true,
-    reason: "",
-    affinity: "None",
-    traffic: "",
-    selector: {},
-    labels: {},
-    note: "",
-    manifest: "",
-    events: [],
-    warnings: [],
-    backends: [],
-  };
-}
-
 test("Service to HTTP route preserves scope when certificate management is disabled", async (t) => {
   const { page, reply } = await networkFixture(t);
   await reply("capabilities*", {
@@ -6457,29 +5953,6 @@ test("denied certificate discovery offers no write and explains the missing acce
     0,
   );
 });
-
-async function storageFixture(
-  t,
-  role = "administrator",
-  clusterWritable = true,
-) {
-  const { page } = await fixture(t);
-  const reply = (path, json) =>
-    page.route("**/api/v1/" + path, (r) => r.fulfill({ json }));
-  await reply("session", {
-    mode: "managed",
-    authenticated: true,
-    role,
-    writable: role !== "viewer",
-    writeNamespaces: ["lab"],
-    storageClusterAdmin: clusterWritable && role === "administrator",
-  });
-  await reply("capabilities*", {
-    modules: ["workloads"],
-    features: ["workloads"],
-  });
-  return { page, reply };
-}
 
 test("Longhorn searches 500 volumes, follows identity and loads history only on demand", async (t) => {
   const { page, reply } = await storageFixture(t);
@@ -7874,8 +7347,7 @@ test("resource history keeps current readings when Prometheus is disabled and cl
 });
 
 test("a replacement guest requires a fresh inventory selection before console access", async (t) => {
-  const page = await browser.newPage();
-  t.after(() => page.close());
+  const page = await newPage(t);
   const seen = [];
   await page.route("**/tickets", (r) => {
     const h = r.request().headers();
@@ -7917,8 +7389,7 @@ test("VM links open only the named identity and reject replacements", async (t) 
   assert.equal(await page.getByRole("dialog").count(), 0);
 });
 test("name-only console bookmarks pin both identities across reconnects", async (t) => {
-  const page = await browser.newPage();
-  t.after(() => page.close());
+  const page = await newPage(t);
   const seen = [];
   await page.route("**/tickets", (r) => {
     const h = r.request().headers();
@@ -9475,95 +8946,6 @@ test("RC19 honors disabled devices on the running instance in both console menus
   assert.equal(await page.locator("iframe").count(), 0);
 });
 
-async function deskBrowser(t, admin = true, remote) {
-  const { page } = await fixture(t);
-  let profile = { revision: "0", columns: [], views: [], favourites: [] },
-    tasks = [],
-    writes = 0;
-  const policy = {
-    revision: "1",
-    activityDays: 90,
-    taskDays: 30,
-    backupDays: 7,
-    scheduled: false,
-    schedule: "0 2 * * *",
-  };
-  await page.route("**/api/v1/session", (r) =>
-    r.fulfill({
-      json: {
-        mode: "local",
-        authenticated: true,
-        writable: admin,
-        preferences: true,
-        profileID: "demo",
-        applicationAdmin: admin,
-        backgroundPower: admin,
-        persistentState: true,
-      },
-    }),
-  );
-  await page.route("**/api/v1/desk/**", (r) => {
-    const req = r.request(),
-      url = new URL(req.url()).pathname.split("/desk/")[1],
-      send = (json) => r.fulfill({ json });
-    if (url === "workspaces") return r.fallback();
-    if (url === "profile") {
-      if (req.method() === "PUT")
-        profile = { ...req.postDataJSON(), revision: "2" };
-      return send(profile);
-    }
-    if (url === "tasks") {
-      if (req.method() === "POST") {
-        writes++;
-        const b = req.postDataJSON();
-        tasks = b.targets.map((v, i) => ({
-          ...v,
-          id: String(i),
-          action: b.action,
-          at: Date.now(),
-          state: "Queued",
-        }));
-      }
-      return send({ items: tasks });
-    }
-    if (url === "remote" && remote) {
-      remote.policy = req.postDataJSON();
-      return send(remote.policy);
-    }
-    if (url === "remote/verify" && remote) {
-      remote.error = "Test restore failed. Check the recovery key.";
-      return send({ message: "Verification queued." });
-    }
-    if (url === "settings")
-      return send({
-        remote,
-        driver: "bbolt",
-        schema: "1",
-        bytes: 65536,
-        profiles: 1,
-        tasks: 2,
-        activity: 34,
-        keyReady: true,
-        policy,
-        lastBackup: "",
-        backupError: "",
-        backups: [],
-      });
-    if (url === "restore/review")
-      return send({
-        ticket: "review",
-        profiles: 1,
-        tasks: 2,
-        activity: 3,
-        created: "2026-12-06T00:00:00Z",
-        policy,
-      });
-    if (url === "check")
-      return send({ message: "Storage integrity check passed." });
-    return r.fulfill({ status: 404, json: { message: "Unexpected request" } });
-  });
-  return { page, writes: () => writes };
-}
 test("RC20 saves personal preferences, scopes settings and restores favourites after reload", async (t) => {
   const { page } = await deskBrowser(t, false);
   await page.goto(base + "/#/vms?namespace=lab");
@@ -9685,175 +9067,6 @@ test("RC21 separates local archives from S3 recovery evidence and edits remote r
     ),
   );
 });
-
-async function dnsFixture(
-  t,
-  {
-    admin = true,
-    writable = true,
-    mode = "direct",
-    external = false,
-    bootstrap = false,
-    count = 1,
-    conflict = false,
-  } = {},
-) {
-  const { page, vms, calls } = await fixture(t);
-  page.setDefaultTimeout(10000);
-  const name = "build.pods.home.arpa";
-  const destination = {
-    id: "lab-dns",
-    kind: external ? "external" : "core",
-    audience: external ? "private" : "pods",
-    zone: "pods.home.arpa",
-    mode,
-    provider: external ? "webhook" : "CoreDNS",
-    status: bootstrap ? "blocked" : "ready",
-    message: external ? "Watching all namespaces. Check TXT ownership." : "",
-    types: ["A", "AAAA", "CNAME"],
-    namespaces: ["lab"],
-    policy: bootstrap ? "bootstrap" : external ? "upsert-only" : "",
-    canReview: mode !== "observe",
-    canLookup: !bootstrap,
-  };
-  const row = {
-    destination: destination.id,
-    name,
-    type: "A",
-    values: ["192.0.2.9"],
-    ttl: 300,
-    namespace: external ? "lab" : undefined,
-    sourceKind: external ? "DNSEndpoint" : "ConfigMap",
-    sourceName: external ? "build" : "coredns-custom",
-    uid: "source-id",
-    revision: "7",
-    owner: "Cluster Desk",
-    editable: true,
-  };
-  const requests = [],
-    queries = [];
-  const logs = [];
-  page.on("console", (m) => {
-    if (
-      ["error", "warning"].includes(m.type()) &&
-      !/Failed to load resource|favicon/.test(m.text())
-    )
-      logs.push(m.text());
-  });
-  t.after(() => assert.deepEqual(logs, []));
-  vms[0].interfaces = [{ name: "lan", address: "192.0.2.50" }];
-  await page.route("**/api/v1/session", (r) =>
-    r.fulfill({
-      json: { mode: "local", authenticated: true, writable, dnsAdmin: admin },
-    }),
-  );
-  const history = [];
-  await page.route("**/api/v1/activity?*", (r) => {
-    history.push(Object.fromEntries(new URL(r.request().url()).searchParams));
-    return r.fulfill({
-      json: {
-        items: [
-          {
-            time: "2026-12-01T01:00:00Z",
-            actor: "operator",
-            namespace: row.namespace,
-            resource: row.destination + "/" + row.name,
-            requestId: "request-1",
-            action: "POST /api/v1/dns/apply",
-            status: 202,
-          },
-        ],
-      },
-    });
-  });
-  await page.route("**/api/v1/load-balancers?*", (r) =>
-    r.fulfill({
-      json: {
-        items: [
-          {
-            namespace: "lab",
-            name: "frontend",
-            clusterIP: "10.43.1.2",
-            addresses: [],
-          },
-        ],
-        warnings: [],
-      },
-    }),
-  );
-  await page.route("**/api/v1/dns/**", async (r) => {
-    const url = new URL(r.request().url()),
-      op = url.pathname.split("/").at(-1);
-    if (op === "setup" && r.request().method() === "GET")
-      return r.fulfill({ json: { installed: false, choices: [] } });
-    if (op === "destinations")
-      return r.fulfill({ json: { items: [destination] } });
-    if (op === "records") {
-      queries.push(url.searchParams);
-      const offset = Number(url.searchParams.get("cursor") || 0);
-      const items = Array.from(
-        { length: Math.min(100, count - offset) },
-        (_, i) => ({
-          ...row,
-          name:
-            offset + i === 0
-              ? name
-              : offset + i === 1
-                ? "very-long-service-name-with-multiple-labels.for-mobile-layout-testing.pods.home.arpa"
-                : "node-" + (offset + i) + ".pods.home.arpa",
-        }),
-      );
-      return r.fulfill({
-        json: {
-          items,
-          warnings: [],
-          next: offset + 100 < count ? String(offset + 100) : "",
-        },
-      });
-    }
-    assert.equal(r.request().headers()["x-clusterdesk-request"], "1");
-    const body = r.request().postDataJSON();
-    requests.push({ op, body });
-    if (op === "lookup")
-      return r.fulfill({
-        json: {
-          ...body,
-          status: "answer",
-          values: row.values,
-          ttl: 300,
-          resolver: "Cluster DNS",
-          observedAt: new Date().toISOString(),
-        },
-      });
-    if (op === "review")
-      return r.fulfill({
-        json: {
-          mode,
-          summary: "Proposed DNS change",
-          before: "Old source",
-          after: "New source",
-          confirm: body.action === "delete" ? body.name : "",
-          ...(mode === "git"
-            ? {
-                fragment: "data: managed keys",
-                gitURL: bootstrap ? undefined : "https://git.example.test/dns",
-              }
-            : { ticket: "review-" + row.revision }),
-        },
-      });
-    if (op === "apply" && conflict && row.revision === "7") {
-      row.revision = "8";
-      return r.fulfill({
-        status: 409,
-        json: { message: "Refresh this source." },
-      });
-    }
-    if (op === "apply")
-      return r.fulfill({ json: { message: "Source saved." } });
-    throw Error("Unexpected DNS request");
-  });
-  return { page, name, row, queries, requests, calls, history };
-}
 
 test("DNS directory spans pages, preserves search and shows sampled answers on desktop and phone", async (t) => {
   const { page, name, queries, calls, history } = await dnsFixture(t, { count: 500 });
@@ -11457,26 +10670,6 @@ test("administration appearance on a shared login is scoped to this browser, act
   await page.reload();
   assert.equal(await picker.inputValue(), "system");
   assert.equal(writes, 0);
-});
-
-const accountIdentity = (extra) => ({
-  mode: "managed",
-  authenticated: false,
-  writable: false,
-  uploadConfigured: false,
-  loginURL: "",
-  authMethod: "password",
-  setupRequired: false,
-  writeNamespaces: [],
-  ...extra,
-});
-const signedInIdentity = accountIdentity({
-  authenticated: true,
-  writable: true,
-  uploadConfigured: true,
-  username: "admin",
-  role: "administrator",
-  allNamespaceAdmin: true,
 });
 
 test("built-in accounts sign in inside the shell, throttle and return to the same page", async (t) => {
@@ -15435,31 +14628,6 @@ test("pending certificate polling leaves consumer inventory on demand", async t 
 });
 
 const opsObserved = "2026-12-01T12:00:00Z";
-const checkViewport = async page => {
-  const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1);
-  assert.ok(await fits(), "page fits a 390px viewport");
-  // At 200% desktop zoom a 1280 × 900 window has 640 × 450 CSS pixels.
-  // Use viewport metrics so media queries follow the effective width.
-  const original = page.viewportSize();
-  const session = await page.context().newCDPSession(page);
-  try {
-    await session.send("Emulation.setDeviceMetricsOverride", {
-      width:640, height:450, deviceScaleFactor:2, mobile:false,
-    });
-    await page.waitForFunction(() => innerWidth === 640 && devicePixelRatio === 2);
-    assert.ok(await fits(), "page fits at 200% desktop zoom equivalent");
-  } finally {
-    await session.send("Emulation.clearDeviceMetricsOverride");
-    await session.detach();
-    // CDP resets the real viewport to desktop. Playwright still caches the
-    // phone size, so force a change before restoring the caller's viewport.
-    await page.setViewportSize({ ...original, width: original.width + 1 });
-    await page.setViewportSize(original);
-    await page.waitForFunction(size =>
-      innerWidth === size.width && innerHeight === size.height, original);
-  }
-};
-
 test("capacity-plan previews architecture, selector, taint and quota evidence", async t => {
   const { page, reply } = await storageFixture(t);
   const amounts = {cpu:"1500m",memory:"2Gi",pods:"40"};
@@ -16008,13 +15176,13 @@ configRegressionTests({ fixture, access, base: () => base });
 import { inputTests } from "./qa-inputs.mjs";
 inputTests({ fixture, base: () => base });
 import { inboxTests } from "./qa-inbox.mjs";
-inboxTests(() => browser, () => base);
+inboxTests(newContext, () => base);
 import { monitoringTests } from "./qa-monitoring.mjs";
-monitoringTests(() => browser, () => base);
+monitoringTests(newContext, () => base);
 import { capacityTests } from "./qa-capacity.mjs";
-capacityTests(() => browser, () => base);
+capacityTests(newContext, () => base);
 import { activityTests } from "./qa-activity.mjs";
-activityTests(() => browser, () => base);
+activityTests(newContext, () => base);
 import { navigationRecoveryTests } from "./qa-storage-navigation.mjs";
 import { appearanceRecoveryTests } from "./qa-storage-appearance.mjs";
 navigationRecoveryTests(deskBrowser, () => base);
@@ -16023,22 +15191,22 @@ import { driftRecoveryTests } from "./qa-storage-drift.mjs";
 driftRecoveryTests(deskBrowser, () => base);
 
 import { registerStackRegressions } from "./stack-regressions.browser.mjs";
-registerStackRegressions({ fixture, base: () => base, browser: () => browser });
+registerStackRegressions({ fixture, base: () => base, newContext });
 
 import { registerRoutingRegressions } from "./routing-regressions.browser.mjs";
-registerRoutingRegressions({base:()=>base,browser:()=>browser});
+registerRoutingRegressions({base:()=>base, newContext});
 
 import { registerFleetRegressions } from "./fleet-regressions.browser.mjs";
-registerFleetRegressions({fixture,base:()=>base,browser:()=>browser});
+registerFleetRegressions({fixture,base:()=>base, newContext});
 
 import { registerUpdateRegressions } from "./update-regressions.browser.mjs";
-registerUpdateRegressions({ base: () => base, browser: () => browser });
+registerUpdateRegressions({ base: () => base, newContext });
 
 import { registerRegistryRegressions } from "./registry-regressions.browser.mjs";
-registerRegistryRegressions({ base: () => base, browser: () => browser });
+registerRegistryRegressions({ base: () => base, newContext });
 
 import { registerViewerRegressions } from "./viewer-regressions.browser.mjs";
-registerViewerRegressions({ base: () => base, browser: () => browser });
+registerViewerRegressions({ base: () => base, newContext });
 
 import { registerVMAndDiskRegressions } from "./vm-disk-regressions.browser.mjs";
 registerVMAndDiskRegressions({ fixture, base: () => base });

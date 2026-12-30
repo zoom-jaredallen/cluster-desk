@@ -1,12 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-export function registerRoutingRegressions({ base, browser }) {
+export function registerRoutingRegressions({ base, newContext }) {
   const width = 1440,
     theme = "light";
   const button = (p, name) => p.getByRole("button", { name, exact: true });
   async function open(t, mode = "publish") {
-    const ctx = await browser().newContext({
+    const ctx = await newContext(t, {
       viewport: { width, height: 900 },
       colorScheme: theme,
       reducedMotion: "reduce",
@@ -56,7 +56,6 @@ export function registerRoutingRegressions({ base, browser }) {
     const s = { p, d, target, posts: [], reads: 0 },
       errors = [];
     t.after(async () => {
-      await ctx.close();
       assert.deepEqual(errors, []);
     });
     p.on("pageerror", (e) => errors.push(e.message));
