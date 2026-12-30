@@ -13,4 +13,4 @@ A home-lab administrator can check who will reach Jellyfin and what survives rem
 
 **Not seen** — Physical device, assistive technology, live web submission, authenticated media playback, native AMD64 cluster and automatic private session. Browser data is synthetic.
 
-**Code** — Cluster Desk branch `codex/app-marketplace`, initial review `45e3251`, fixes `05e2d61`. See [setup](../../../../../web/src/market-setup.tsx), [operation](../../../../../web/src/market-operation.tsx), [observer](../../../../../internal/app/application_runtime.go) and [browser cases](../../../../../web/tests/market-guided.mjs).
+**Code** — Cluster Desk branch `codex/app-marketplace`, initial review `45e3251`, fixes `05e2d61`. See [setup](../../../../../web/src/market-setup.tsx), [operation](../../../../../web/src/market-operation.tsx), [observer](../../../../../internal/app/application_runtime.go) and [browser cases](../../../../../web/tests/offline/market-guided.suite.mjs).

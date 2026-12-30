@@ -70,7 +70,7 @@ mise exec -- npm test
 mise exec -- node --test --test-name-pattern='custom-resources|namespace-profiles|namespace directory|namespace administration|viewer directory recovers independently|SSH library generates|performance budget' tests/browser.test.mjs
 ```
 
-The API and browser fault cases use [Go request fixtures](../../internal/app/namespace_setup_test.go), [scope checks](../../internal/app/custom_resources_test.go), [journal tests](../../internal/app/namespace_journal_test.go), [Chromium profile fixtures](../../web/tests/namespace-profiles.browser.mjs) and the [browser suite](../../web/tests/browser.test.mjs). Live actions above were separate qualification exercises. Do not install or replace synthetic CRDs on a shared cluster.
+The API and browser fault cases use [Go request fixtures](../../internal/app/namespace_setup_test.go), [scope checks](../../internal/app/custom_resources_test.go), [journal tests](../../internal/app/namespace_journal_test.go), [Chromium profile fixtures](../../web/tests/offline/namespace-profiles.suite.mjs) and the [browser suite](../../web/tests/browser.test.mjs). Live actions above were separate qualification exercises. Do not install or replace synthetic CRDs on a shared cluster.
 
 The Kubelab namespace was deleted after checking its UID and contents. The same 158 Deployment and StatefulSet UIDs, 101 claim UIDs and 20 ready Flux revisions remained. No existing container restart count increased. The AMD64 throttle counter did not advance. Local teardown verified 1,002 synthetic instances across three fixture definitions, removed those definitions and seven disposable namespaces, confirmed volume reclamation, then removed the two labelled containers, private network, temporary test credentials and database.
 

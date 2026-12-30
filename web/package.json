@@ -9,7 +9,7 @@
     "build:ui": "tsc --noEmit && vite build && node scripts/assets.mjs",
     "build:developer": "vite build --config vite.developer.config.ts",
     "test": "node --experimental-strip-types --test tests/*.test.ts",
-    "test:browser": "npm run build && node --test tests/browser.test.mjs && node --test tests/certificate-platform.test.mjs",
+    "test:browser": "npm run build && node --test tests/fixtures/offline.test.mjs && node --test tests/browser.test.mjs && node --test tests/certificate-platform.test.mjs",
     "package:workspace": "node scripts/workspaces.mjs"
   },
   "engines": {

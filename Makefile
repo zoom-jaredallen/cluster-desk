@@ -82,6 +82,7 @@ verify-vet:
 	cd integrations/mcp && go vet ./...
 
 verify-browser: web
+	cd web && node --test tests/fixtures/offline.test.mjs
 	cd web && node --test tests/browser.test.mjs
 	cd web && node --test tests/certificate-platform.test.mjs
 	$(MAKE) developer-check

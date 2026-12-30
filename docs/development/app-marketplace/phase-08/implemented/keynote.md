@@ -13,4 +13,4 @@ A home-lab operator needs to know what can write to the library and who can reac
 
 **Not seen** — Live upgrade, successful restore, checksum verification on an actual backup, physical touch input or assistive technology.
 
-**Code** — [Comparison](../../../../../web/src/market-maintenance.tsx), [server check](../../../../../internal/app/application_update.go), [catalog](../../../../../internal/catalog/application_maintenance.go) and [browser tests](../../../../../web/tests/market-guided.mjs) on `codex/app-marketplace` at `1c7d3e7`.
+**Code** — [Comparison](../../../../../web/src/market-maintenance.tsx), [server check](../../../../../internal/app/application_update.go), [catalog](../../../../../internal/catalog/application_maintenance.go) and [browser tests](../../../../../web/tests/offline/market-guided.suite.mjs) on `codex/app-marketplace` at `1c7d3e7`.

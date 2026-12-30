@@ -15,7 +15,7 @@ numbers describe a particular build. Record a baseline before tuning.
 | Two-hour Pi5 working set | Below 192 MiB at every observation | Compare the same container throughout the window |
 | Two-hour Pi5 growth | At most 16 MiB | Median of the last 120 readings minus median of the first 120 |
 
-The [browser tests](../../web/tests/performance.mjs) sum unique same-origin
+The [browser tests](../../web/tests/offline/performance.suite.mjs) sum unique same-origin
 script and stylesheet files after the route settles. They exclude HTML, API
 responses and icons. Keep setup, Helm and operation code off the initial
 Discover path. The [Pi5 verifier](../../scripts/endurance/gate.py) also checks
