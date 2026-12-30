@@ -356,6 +356,49 @@ function storageRecoveryTests(deskBrowser, base) {
     return { page, attempts: () => attempts };
   }
 
+  test("CD-BUG-0020 a failed poll during backup preserves read-only recovery after reply loss", async t => {
+    const remote = {
+      destination: "archives", policy: { revision: "one", retentionDays: 30, verifyDays: 7 },
+      checkedAt: "2026-12-06T02:01:00Z", busy: false, error: "", count: 0, backups: [],
+    };
+    const { page } = await deskBrowser(t, true, remote);
+    await page.clock.install();
+    await page.goto(base() + "/#/settings?section=backups");
+    const create = button(page, "Create backup");
+    await create.waitFor();
+    const release = Promise.withResolvers();
+    const requests = [];
+    await page.route("**/desk/backups", async route => {
+      requests.push(route.request().method());
+      await release.promise;
+      return route.abort("connectionreset");
+    });
+    await page.route("**/desk/settings", route => {
+      requests.push(route.request().method());
+      if (requests.length === 4) return route.fallback();
+      return route.fulfill({ status: 503, json: { message: requests.length === 2
+        ? "Poll unavailable." : "Readback unavailable." } });
+    });
+    const started = page.waitForRequest("**/desk/backups");
+    await create.click();
+    try {
+      await started;
+      await page.clock.fastForward(15_100);
+      await page.getByText(/Poll unavailable/).waitFor();
+    } finally {
+      release.resolve();
+    }
+    const retry = button(page, "Check again");
+    await retry.waitFor();
+    assert.match(await page.locator(".ds-alert").innerText(), /outcome unknown/i);
+    assert.ok(await create.isDisabled());
+    assert.deepEqual(requests, ["POST", "GET", "GET"]);
+    await retry.press("Enter");
+    await page.getByText(/Check the refreshed local history/).waitFor();
+    assert.ok(await create.isEnabled());
+    assert.deepEqual(requests, ["POST", "GET", "GET", "GET"]);
+  });
+
   test("CD-BUG-0020 a lost archive reply triggers history verification without a replay", async (t) => {
     const { page, attempts } = await interrupted(t, "backups", true);
     await button(page, "Create backup").click();

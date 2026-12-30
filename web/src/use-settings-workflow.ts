@@ -18,13 +18,16 @@ export function useSettingsWorkflow(revision: number) {
   const [scope, changeScope] = useState<{ id: number; last?: DeskStatus }>({ id: 0 });
   const result = useData<DeskStatus>("/api/v1/desk/settings", revision + tick, String(scope.id), 30_000);
   const data = settingsSnapshot(result, scope.last);
-  // Discard a denied snapshot before a retry or a late write can reuse it.
+  // Keep the most recent authorized snapshot while a write is pending.
+  // A failed poll cannot erase recovery, but denial clears both copies.
   const visible = useRef(data);
   useLayoutEffect(() => {
     visible.current = data;
-    if (scope.last && data !== scope.last)
-      changeScope(old => old.id === scope.id ? { id: old.id } : old);
-  }, [data, scope]);
+    if (scope.last === data) return;
+    const last = state.phase === "submitting" ? data : undefined;
+    if (scope.last !== last)
+      changeScope(old => old.id === scope.id ? { id: old.id, last } : old);
+  }, [data, scope, state.phase]);
   const [showRemote, selectRemote] = useState(false);
   useEffect(() => {
     if (state.phase === "history") selectRemote(false);
@@ -37,6 +40,7 @@ export function useSettingsWorkflow(revision: number) {
     current.current = state;
     return () => {
       current.current = transition(current.current, { type: "logout" }).state;
+      visible.current = undefined;
       lifetime.current?.abort();
     };
   }, []);
