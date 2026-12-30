@@ -30,3 +30,21 @@ class Review(unittest.TestCase):
         for field, value in [("tools", {}), ("G2", {"minLines": 8, "minTokens": 80})]:
             with self.subTest(field=field), self.assertRaises(ValueError):
                 changes(sample(), {**sample(), field: value})
+
+    def test_growth_blocks_checkpoint(self):
+        import json
+        from pathlib import Path
+        import subprocess
+        import sys
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as directory:
+            base, candidate = [Path(directory) / name for name in ("base", "candidate")]
+            base.write_text(json.dumps(sample([(1, "existing", 35)])))
+            for score, expected in [(35, 0), (36, 1)]:
+                candidate.write_text(json.dumps(sample([(4, "existing", score)])))
+                result = subprocess.run(
+                    [sys.executable, str(Path(__file__).with_name("review.py")), base, candidate],
+                    capture_output=True, text=True, check=False)
+                self.assertEqual(result.returncode, expected, result.stderr)
+                self.assertEqual(bool(json.loads(result.stdout)["complexity"]["web"]), score > 35)

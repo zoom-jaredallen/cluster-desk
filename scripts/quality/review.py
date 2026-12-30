@@ -52,5 +52,7 @@ if __name__ == "__main__":
     cli.add_argument("base", type=Path)
     cli.add_argument("candidate", type=Path)
     args = cli.parse_args()
-    print(json.dumps(changes(json.loads(args.base.read_text()), json.loads(args.candidate.read_text())),
-                     indent=2, sort_keys=True))
+    result = changes(json.loads(args.base.read_text()), json.loads(args.candidate.read_text()))
+    print(json.dumps(result, indent=2, sort_keys=True))
+    if any(result["complexity"].values()):
+        raise SystemExit("New or increased complexity above 30 requires review.")
