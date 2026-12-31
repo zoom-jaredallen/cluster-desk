@@ -10,34 +10,11 @@ import {
   useRef,
 } from "react";
 import { useData } from "./use-data";
-import type { ManagedList, Identity } from "./api/generated";
+import type { ManagedList } from "./api/generated";
 
 export const NamespaceDiscovery = createContext(false);
 export const scopeURL = "/api/v1/managed-namespaces?view=scope";
-export function canWrite(user: Identity | undefined, namespace: string) {
-  return (
-    !!user?.writable &&
-    user.role !== "viewer" &&
-    (!user.writeNamespaces ||
-      (namespace
-        ? user.writeNamespaces.includes(namespace)
-        : user.writeNamespaces.length > 0))
-  );
-}
-
-export function canAdminister(user: Identity | undefined) {
-  return user?.role === undefined || user.role === "administrator";
-}
-
-// A journal survives a catalog outage. The API checks the actor and
-// live namespace identity independently of permission to make changes.
-export function canReadInstallations(user?: Identity) {
-  return !!(
-    (user?.applicationCatalog || (user?.persistentState && user.clusterName)) &&
-    (user.mode === "local" ||
-      (user.mode === "managed" && user.role === "administrator"))
-  );
-}
+export { canWrite, canAdminister, canReadInstallations } from "./console-access";
 
 export function NamespaceField({
   value,

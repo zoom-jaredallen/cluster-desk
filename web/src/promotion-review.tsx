@@ -27,6 +27,14 @@ type Props = {
 const message = (cause: unknown) =>
   cause instanceof Error ? cause.message : "The destination could not complete this request.";
 
+function usePromotionApproval(review: Review | undefined, intent: ApplyIntent | undefined, typed: string, busy: boolean) {
+  const expires = review ? Date.parse(review.value.expiresAt || "") : intent?.expires ?? NaN;
+  const { expired, expiredNow } = useReviewDeadline(review || intent ? expires : undefined);
+  const canApply = !!review?.value.confirmation && Number.isFinite(expires) && !expired &&
+    typed === review.value.confirmation && !busy;
+  return { expires, expired, expiredNow, canApply };
+}
+
 export function PromotionReview({ target, revision, sites, ledger, initialReceipt, chooseTarget, showHistory }: Props) {
   const { app, site } = target;
   const [source, setSource] = useState<FleetTarget>();
@@ -48,10 +56,7 @@ export function PromotionReview({ target, revision, sites, ledger, initialReceip
   const afterClose = useRef<"opener" | "result" | undefined>(undefined);
   const previousResult = useRef(false);
   const showingResult = !!(lookupId || receipt);
-  const expires = review ? Date.parse(review.value.expiresAt || "") : intent?.expires ?? NaN;
-  const { expired, expiredNow } = useReviewDeadline(review || intent ? expires : undefined);
-  const canApply = !!review?.value.confirmation && Number.isFinite(expires) && !expired &&
-    typed === review.value.confirmation && !busy;
+  const { expires, expired, expiredNow, canApply } = usePromotionApproval(review, intent, typed, !!busy);
 
   useEffect(() => () => active.current?.abort(), []);
   useEffect(() => { title.current?.focus(); }, []);

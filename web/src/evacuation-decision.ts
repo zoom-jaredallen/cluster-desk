@@ -58,10 +58,32 @@ export function evacuationDecision(
     run.steps.every((step) => step.status === "completed") &&
     !run.findings.length;
   const canStart = p?.eligible && p.coverage === "complete" && !id;
-  const canRelease = !!(stopped && p?.writesEnabled && run.cordonOwned &&
-    !run.originallyCordoned && p.cordoned && !run.steps.some(step => step.status.startsWith("waiting-")));
+  const canRelease = mayRelease(p, run);
   const canStop = !!(p?.writesEnabled && run && !stopped && !done && !drained);
   const action = nextAction(p, run, !!canStart, !!safe, !!waiting);
+  const { lead, summary } = maintenanceMessage(name, p, run, history, {
+    done, stopped, safe: !!safe, canStart: !!canStart, waiting: !!waiting,
+  });
+  const available = !mismatch && !previous && !!p && (!id || !!run);
+  return {
+    waiting, stopped, done, safe: available && !!safe, canStart: available && !!canStart,
+    action: available ? action : undefined, canRelease: available && canRelease,
+    canStop: available && canStop, lead, summary, available,
+  };
+}
+
+function mayRelease(p?: EvacuationPreview, run?: EvacuationRun) {
+  return !!(run?.status === "stopped" && p?.writesEnabled && run.cordonOwned &&
+    !run.originallyCordoned && p.cordoned && !run.steps.some(step => step.status.startsWith("waiting-")));
+}
+
+function maintenanceMessage(
+  name: string, p: EvacuationPreview | undefined, run: EvacuationRun | undefined,
+  history: EvacuationRun | undefined,
+  { done, stopped, safe, canStart, waiting }: {
+    done: boolean; stopped: boolean; safe: boolean; canStart: boolean; waiting: boolean;
+  },
+) {
   const lead = done
     ? "Maintenance verified"
     : stopped
@@ -78,10 +100,5 @@ export function evacuationDecision(
       (canStart
         ? "Review the impact before taking this worker out of service."
         : "Check the blockers before continuing.");
-  const available = !mismatch && !previous && !!p && (!id || !!run);
-  return {
-    waiting, stopped, done, safe: available && !!safe, canStart: available && !!canStart,
-    action: available ? action : undefined, canRelease: available && canRelease,
-    canStop: available && canStop, lead, summary, available,
-  };
+  return { lead, summary };
 }
