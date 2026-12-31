@@ -74,3 +74,7 @@ One row per distinct direct dependency across tracked Go modules. Keep version p
 | `golang.org/x/oauth2` | Go OAuth flows for authenticated connections. |
 
 Review the explicit kube-openapi replacement in both [server](../../go.mod) and [MCP](../../integrations/mcp/go.mod) when upgrading the virtualization stack.
+
+## Web build tools
+
+`@gfx/zopfli` 1.0.15 is a development-only gzip encoder used by the [asset builder](../../web/scripts/compression.mjs) for JavaScript files of at least 256 KiB. It runs once per large file at build time. The extra build cost avoids deferring interactive code. Use one pass, keep ordinary gzip if smaller and verify decompression against the source. The package and its base64 helper are pinned in the web lockfile. Neither is imported by the console or server. Reconsider this dependency if the primary scripts stay within delivery margins using native compression alone.

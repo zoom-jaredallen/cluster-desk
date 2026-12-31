@@ -1,5 +1,5 @@
 import {readdir,readFile,writeFile} from 'node:fs/promises';
-import {gzipSync} from 'node:zlib';
+import {compressAsset} from './compression.mjs';
 import {join,basename} from 'node:path';
 
 async function precompress(dir) {
@@ -7,7 +7,7 @@ async function precompress(dir) {
     const path=join(dir,entry.name);
     if (entry.isDirectory()) await precompress(path);
     else if (/\.(?:html|js|css|txt)$/.test(entry.name)) {
-      await writeFile(path+'.gz',gzipSync(await readFile(path),{level:9}));
+      await writeFile(path+'.gz',await compressAsset(entry.name, await readFile(path)));
     }
   }
 }
