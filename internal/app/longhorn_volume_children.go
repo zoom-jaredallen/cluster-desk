@@ -79,7 +79,7 @@ func (p *lhPlan) verifySurvivors(name, owner, uid string) error {
 		}
 		r := lhProject("replicas", candidate)
 		m := r.Fields
-		if r.Name != name && m["ownerUID"] == uid && m["volumeName"] == owner && m["healthyAt"] != "" && m["failedAt"] == "" && m["currentState"] == "running" && m["active"] == "true" {
+		if r.Name != name && isLonghornSurvivor(r, owner, uid) {
 			survivors[r.Name] = []string{r.UID, m["nodeID"], m["diskID"], m["healthyAt"]}
 		}
 		return nil
@@ -92,6 +92,13 @@ func (p *lhPlan) verifySurvivors(name, owner, uid string) error {
 	}
 	p.versions = append(p.versions, signReview(survivors))
 	return nil
+}
+
+func isLonghornSurvivor(r client.LonghornRecord, owner, uid string) bool {
+	f := r.Fields
+	return r.Name != "" && r.UID != "" && uid != "" && f["ownerUID"] == uid &&
+		f["ownerName"] == owner && f["volumeName"] == owner && f["nodeID"] != "" && f["diskID"] != "" &&
+		f["healthyAt"] != "" && f["failedAt"] == "" && f["currentState"] == "running" && f["active"] == "true"
 }
 
 func (p *lhPlan) restoreSystem(in client.LonghornIntent, f map[string]string) error {

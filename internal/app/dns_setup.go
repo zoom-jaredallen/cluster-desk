@@ -60,7 +60,7 @@ func readDNSRegistry(ctx context.Context, c *kube.Clients) (dnsRegistry, error) 
 		return d, nil
 	}
 	if err != nil {
-		return d, kube.E(403, "Cannot read the DNS setup ConfigMap in kube-system. Check administrator access.")
+		return d, operationError(err, "Cannot read the DNS setup ConfigMap in kube-system. Check cluster availability and administrator access.")
 	}
 	if cm.Name != dnsRegistryName || cm.Labels["clusterdesk.local/dns-registry"] != "v1" || coreOwner(cm) != "Direct" || cm.UID == "" || cm.ResourceVersion == "" || cm.DeletionTimestamp != nil || cm.Data == nil {
 		return d, kube.E(409, "The DNS configuration is externally managed or incomplete. Check its owner.")
@@ -91,7 +91,7 @@ func (d dnsRegistry) save(ctx context.Context, c *kube.Clients) error {
 		_, err = maps.Update(ctx, d.cm, meta.UpdateOptions{})
 	}
 	if err != nil {
-		return kube.E(409, "Could not save the DNS registry. Check ConfigMap permissions and refresh before retrying.")
+		return operationError(err, "Could not save the DNS registry. Check ConfigMap permissions and refresh before retrying.")
 	}
 	return nil
 }

@@ -102,16 +102,19 @@ func TestLonghornReplicaRemovalReview(t *testing.T) {
 			fail(w, err)
 		}
 		if w.Code != want {
-			t.Fatalf("want %d, got %d %s", want, w.Code, w.Body)
+			t.Fatalf("step %d wanted %d, got %d", step.Load(), want, w.Code)
 		}
 		var out client.StorageChangeResult
 		json.Unmarshal(w.Body.Bytes(), &out)
 		return out
 	}
-	for i := int64(12); i <= 15; i++ {
+	for i := int64(12); i <= 14; i++ {
 		step.Store(i)
 		send(409)
 	}
+	// The shared Longhorn decoder rejects a missing UID before projection.
+	step.Store(15)
+	send(502)
 	step.Store(0)
 	review := send(200)
 	in.Confirm = &client.StorageConfirm{Name: in.Name, Token: review.Token, Expires: *review.Expires}

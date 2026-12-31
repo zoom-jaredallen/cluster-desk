@@ -50,7 +50,10 @@ func (q managedResource) directory(w http.ResponseWriter) error {
 }
 
 func (q managedResource) listDirectory(result *client.ManagedList, namesOnly bool, summarize func(*u.Unstructured) client.ManagedItem) error {
-	const maxItems = 2000
+	// A cluster may send short or empty pages with distinct continuation
+	// tokens. Bound requests as well as rows. The compact namespace picker
+	// can still return up to 32,000 names in 128 full pages.
+	const maxItems, maxPages = 2000, 128
 	seen := map[string]bool{}
 	cursor := ""
 	for {
@@ -67,6 +70,9 @@ func (q managedResource) listDirectory(result *client.ManagedList, namesOnly boo
 		}
 		if next == "" {
 			return nil
+		}
+		if len(seen) >= maxPages-1 {
+			return kube.E(502, "Resource listing exceeded the page limit. Narrow the scope or check the API server.")
 		}
 		if seen[next] {
 			return kube.E(502, "Resource listing stalled. Refresh to retry.")

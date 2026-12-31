@@ -31,16 +31,7 @@ func (p *lhPlan) volumeChange(in client.LonghornIntent, f map[string]string, obj
 	case "pvcCreate":
 		return p.checkClaim(in, f)
 	case "attach":
-		if f["state"] != "detached" {
-			return volumeStateError()
-		}
-		n, err := p.get("nodes", in.Values["hostId"], false)
-		if err != nil {
-			return err
-		}
-		if longhornCondition(n.Object, "Ready", "status", "conditions") != "True" {
-			return volumeStateError()
-		}
+		return p.checkAttach(f["state"], in.Values["hostId"])
 	case "detach":
 		if f["podName"] != "" || f["state"] != "attached" || f["accessMode"] == "rwx" && f["shareState"] == "running" {
 			return volumeStateError()
@@ -68,16 +59,7 @@ func (p *lhPlan) volumeChange(in client.LonghornIntent, f map[string]string, obj
 			return err
 		}
 	case "activate":
-		if f["isStandby"] != "true" || f["Standby"] != "true" {
-			return volumeStateError()
-		}
-		if err := p.availableTarget(f["backupTargetName"]); err != nil {
-			return err
-		}
-		if !p.synchronized(in.UID, in.Name, f["lastBackup"]) {
-			return kube.E(409, "Wait for all standby replicas to finish restoring the latest backup.")
-		}
-		return nil
+		return p.checkActivation(in, f)
 	default:
 		return p.checkTuning(in, f)
 	}
@@ -256,4 +238,31 @@ func (p *lhPlan) deleteNode(name string, f map[string]string, obj *u.Unstructure
 		}
 	}
 	return p.native("nodes", obj, true)
+}
+
+func (p *lhPlan) checkAttach(state, host string) error {
+	if state != "detached" {
+		return volumeStateError()
+	}
+	n, err := p.get("nodes", host, false)
+	if err != nil {
+		return err
+	}
+	if longhornCondition(n.Object, "Ready", "status", "conditions") != "True" {
+		return volumeStateError()
+	}
+	return nil
+}
+
+func (p *lhPlan) checkActivation(in client.LonghornIntent, f map[string]string) error {
+	if f["isStandby"] != "true" || f["Standby"] != "true" {
+		return volumeStateError()
+	}
+	if err := p.availableTarget(f["backupTargetName"]); err != nil {
+		return err
+	}
+	if !p.synchronized(in.UID, in.Name, f["lastBackup"]) {
+		return kube.E(409, "Wait for all standby replicas to finish restoring the latest backup.")
+	}
+	return nil
 }
