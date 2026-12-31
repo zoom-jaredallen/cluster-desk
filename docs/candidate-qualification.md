@@ -2,6 +2,32 @@
 
 The 1.0 series covers the [0.5–1.0 implementation milestones](superpowers/plans/2026-12-03-release-roadmap.md). Use the [release record](validation.md) for published digests. Treat migration on heterogeneous-core RK3588 hosts as experimental.
 
+## RC102 on Pi5
+
+31 December 2026 AEDT · [Published build and recovery](validation.md#rc102-on-pi5)
+
+After power was restored, the Pi5 passed host and cluster identity, clock, storage, workload and access checks. The standalone installation moved directly from RC101 revision 53 to the verified public RC102 chart and ARM64 image at revision 54. Private build smoke coverage ran locally while the Pi was offline. The single-Pod transition produced seven 503 probe results. After rollout, readiness, protected inventory, authenticated navigation, resource checks, Apps and Marketplace reloads passed. The original claim and grants were retained.
+
+**Two-hour endurance.** From 19:35:34 to 21:35:34 AEDT all 241 samples, 25 probe pairs and 20 authenticated browser journeys passed. All 20 used paging. Seven Pods remained ready, total restarts stayed at 34 with zero on the new console, and both leases remained current. No OOMs, observer alerts, slow SQL messages or lost leases occurred.
+
+| Measure | [Baseline 47](#phase-9-on-pi5) | RC101 private 52 | RC102 public 54 |
+| --- | ---: | ---: | ---: |
+| Mean CPU (mCPU) | 0.669 | 0.674 | 0.712 |
+| Peak working set (MiB) | 65.531 | 63.523 | 65.891 |
+| Active median (MiB) | 19.094 | 20.430 | 19.457 |
+| Median change between hours (MiB) | −0.330 | −0.463 | −0.279 |
+| Initial / final idle median (MiB) | 16.707 / 16.563 | 19.479 / 18.830 | 18.154 / 17.656 |
+| API reads | 595 | 593 | 619 |
+| Browser step median / p95 (ms) | 48.5 / 64 | 49 / 73 | 48.5 / 70 |
+| Dashboard median / p95 (ms) | 53 / 56 | 48 / 54 | 47.5 / 60 |
+| Refresh median / p95 (ms) | 51 / 60 | 50.5 / 58 | 52 / 61 |
+| Scoped workloads median / p95 (ms) | 41 / 46 | 43 / 57 | 45 / 49 |
+| All workloads median / p95 (ms) | 49 / 54 | 51 / 57 | 53 / 58 |
+| Reconnect median / p95 (ms) | 60.5 / 68 | 64.5 / 78 | 64 / 78 |
+| Discover median / p95 (ms) | 19 / 25 | 18 / 27 | 17.5 / 32 |
+
+The peak remained below 192 MiB and median growth below 16 MiB. Relative to RC101, scoped p95 fell by 8 ms. Reconnect p95 stayed at 78 ms with one 126 ms sample. Discover p95 increased by 5 ms. The 26 additional reads coincide with two fewer low-read cycles of 20–21 reads. Check the request mix on the next run. Retain revision 47 as the reference. The Pi rebooted before this run. Treat differences as observations across separate windows. No live AMD64, destructive rollback or install test was performed.
+
 ## RC102 on Kubelab
 
 31 December 2026 AEDT · [Publication and recovery](validation.md#rc102-on-kubelab) · [Phase 15 verification](development/phase-15-verification.md)
@@ -12,7 +38,7 @@ The 1.0 series covers the [0.5–1.0 implementation milestones](superpowers/plan
 
 Flux observed all four commits separately. Revision 200 installed `1.5.0-rc.102+0e29c03c648e` with the reviewed image. Helm history and the single new ReplicaSet showed one upgrade and zero mixed revisions. Two further acknowledged reconciliations preserved Helm history and the serving Pod. ARM64 worker `radxa-cm5-4` had a Ready endpoint and zero console restarts. The Deployment, retained claim, volume, grants and job schedule kept their identities. Pod listing remained allowed and ClusterRoleBinding creation denied for the console identity. Anonymous ingress returned 401. The authenticated session and workload calls returned 200. Apps and Marketplace reloaded without browser errors. The same unrelated overdue lease was present before and after. The scheduled verification job passed at 19:15 AEDT.
 
-**Limits.** No Pi5 change or endurance result. SSH and HTTPS were unreachable. Repeat identity and prior revision checks before upgrading. Keep revision 47 as the performance reference and compare with the [RC101 window](#rc101-on-pi5-and-kubelab). No live AMD64, destructive rollback or Marketplace installation was attempted.
+**Limits.** The Kubelab migration used ARM64. The [Pi5 qualification](#rc102-on-pi5) followed restoration of power.
 
 ## RC101 on Pi5 and Kubelab
 
