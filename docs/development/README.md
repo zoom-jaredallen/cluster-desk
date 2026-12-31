@@ -9,7 +9,7 @@ Keep small fixes small. Use a [feature brief](feature-template.md) for multi-mod
 | Task | Source |
 | --- | --- |
 | Plan the next milestone or check an earlier choice | [Milestones 5–8 and implementation plans](roadmap.md#next-four-milestones), [completed foundation](roadmap.md#completed-foundation) and [project decisions](decisions.md) |
-| Prioritize refactoring and verify quality gains | [RC101 review](rc101-review/README.md), [Phases 15–18](rc101-review/roadmap.md), [Phase 14 verification](phase-14-verification.md), [Phase 13 verification](phase-13-verification.md), [Phase 12 verification](phase-12-verification.md), [Phase 11 verification](phase-11-verification.md), [RC99 engineering review](engineering-review/README.md), [scorecard](engineering-review/scorecard.md) and [Phases 11–14](engineering-review/roadmap.md) |
+| Prioritize refactoring and verify quality gains | [RC101 review](rc101-review/README.md), [Phases 15–18](rc101-review/roadmap.md), [Phase 15 verification](phase-15-verification.md), [Phase 14 verification](phase-14-verification.md), [Phase 13 verification](phase-13-verification.md), [Phase 12 verification](phase-12-verification.md), [Phase 11 verification](phase-11-verification.md), [RC99 engineering review](engineering-review/README.md), [scorecard](engineering-review/scorecard.md) and [Phases 11–14](engineering-review/roadmap.md) |
 | Implement or review the core and first-party integrations | [Engineering standards](engineering-standards.md) |
 | Place a feature, select an upstream client or design a reviewed operation | [Architecture](architecture.md) and [Go clients](clients.md) |
 | Prototype, select and verify an operator journey | [Design review and Impeccable workflow](../../DESIGN.md#design-review) |

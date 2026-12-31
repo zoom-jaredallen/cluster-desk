@@ -2,7 +2,7 @@
 
 ## Proposed engineering phases
 
-The [RC101 review](rc101-review/README.md) ranks ten changes and records the [measurements](rc101-review/evidence.md) behind them. The [implementation plan](rc101-review/roadmap.md) includes dependencies, acceptance tests and recovery. Start with the two failure cases in Phase 15. All four phases are proposals.
+The [RC101 review](rc101-review/README.md) ranks ten changes and records the [measurements](rc101-review/evidence.md) behind them. The [implementation plan](rc101-review/roadmap.md) includes dependencies, acceptance tests and recovery. [Phase 15 passed local verification](phase-15-verification.md) and awaits integration. Phases 16–18 remain proposed.
 
 | Phase | Outcome | Focused effort |
 | --- | --- | ---: |

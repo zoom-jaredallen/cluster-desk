@@ -13,6 +13,8 @@ These phases start from RC101. Each phase is independently releasable. No releas
 
 ## Phase 15
 
+[Implementation and verification](../phase-15-verification.md) cover the local application branch and two staged Kubelab commits. Shared rollout remains pending.
+
 ### R4 Flux release pairing
 
 **Owner and dependency.** The release coordinator owns the [release procedure](../release.md) and the separate Kubelab GitOps change. Obtain the verified chart source commit, image index, platform manifests and last working pair from the [release record](../../validation.md#rc101-on-pi5-and-kubelab). The application repository can deliver the checker and fixtures independently.

@@ -9,6 +9,7 @@ documented results. Verify live state before testing or deploying.
 
 | Scope | Last documented state |
 | --- | --- |
+| Phase 15 | [Release pairing and resource identity](docs/development/phase-15-verification.md) passed local acceptance on `codex/phase-15` at `d38364f`. The two Kubelab commits are staged locally. Shared installations remain at RC101. |
 | Phase 14 | [Backup inventory and table performance](docs/development/phase-14-verification.md) reached main at `50cd3b7`. Keep complete listing validation and cancellation checks before changing ownership. Limit selector reuse to immutable inventory. All main workflows passed. |
 | Phase 13 | [Server policy, recovery and delivery](docs/development/phase-13-verification.md) reached main at `e903a5f`. Verification and CodeQL passed. Preserve the [route matrix](internal/app/testdata/routes.tsv) and create a new claim decision at each apply or observation. |
 | Phase 12 | [Implementation and evidence](docs/development/phase-12-verification.md) reached [GitHub main at `e8a302b`](https://github.com/zoom-jaredallen/cluster-desk/commit/e8a302b46f72f27e695f583939f3cb0dc518f6c6). Verify and package, CodeQL and signed workspace publication passed. New offline browser cases belong in [the discovery directory](web/tests/offline/README.md). Keep Operations policy in [console-routes.ts](web/src/console-routes.ts) and settings recovery in [settings-workflow.ts](web/src/settings-workflow.ts). Included in RC100. |
@@ -22,7 +23,9 @@ documented results. Verify live state before testing or deploying.
 
 ## Next work
 
-The [RC101 engineering review](docs/development/rc101-review/README.md) reassessed the release at 81.8/100. [Phases 15–18](docs/development/rc101-review/roadmap.md) are proposed. Start Phase 15 by reproducing the mixed chart and image revision in an isolated Flux fixture and the two [resource page cases](docs/development/rc101-review/evidence.md#local-probes) locally. Changes to the Kubelab repository and live rollout are separate from the plan. The test-only Git maintenance fix at `c73621d` followed the RC101 tag.
+Before integration check hosted results for the candidate. For an authorized Kubelab migration, deliver only `f4c494d1` from `codex/p15-pairing`, run the [source and chart checks](docs/development/release.md#3-deploy-through-flux), then deliver `cce91bfb`. Never publish both stages together. Preserve the prior source and switch chart and image back together if needed. Review [nonstandard viewer list kinds](docs/modules.md) before upgrading. Disable affected viewers until the new signed declarations are available.
+
+The [RC101 engineering review](docs/development/rc101-review/README.md) scored 81.8/100. [Phase 16](docs/development/rc101-review/roadmap.md#phase-16) is next. Capture application evidence precedence and read order before moving storage decisions. Retain Phase 15 rejection tests and remeasure page decoding on the next Pi5 endurance run.
 
 Review the Milestone 8 [trust model](docs/development/multi-cluster-management/trust.md) before connecting installations. Peer registration is opt-in. Keep promotions disabled until each destination has the intended write grants, registry access and persistent receipts. Reserve separate exercises for native mixed-architecture promotion, live GitHub and Flux, and stateful recovery. Compare the next Pi5 build with revision 47. Final idle memory and reconnect p95 improved. Recheck the Dashboard median, which rose from 47 to 53 ms.
 
