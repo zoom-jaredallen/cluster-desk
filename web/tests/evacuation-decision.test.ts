@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { evacuationDecision, evacuationEvidence, reviewedWorker } from "../src/evacuation-decision.ts";
+import { evacuationDecision, evacuationEvidence, reviewedWorker, workerSubmission } from "../src/evacuation-decision.ts";
 import type { EvacuationPreview, EvacuationRun } from "../src/api/generated.ts";
 
 const worker = { name: "node", uid: "new" };
@@ -45,4 +45,16 @@ test("typed worker confirmation belongs to one action and run", () => {
   for (const mismatch of [{ uid: "old" }, { action: "resume" as const }, { runId: "other" },
     { confirm: { ...review.confirm, token: "" } }, { confirm: { ...review.confirm, name: "other" } }])
     assert.equal(reviewedWorker(request, { ...review, ...mismatch }), false);
+});
+
+test("apply keeps the reviewed id and rejects changed workers, actions, names and runs", () => {
+  const draft = { ...worker, action: "stop" as const, id: "run", typed: "node", apply: false, nextID: () => "one" };
+  const request = workerSubmission(draft)!;
+  const confirm = { name: "node", token: "fixture", expires: 100 };
+  const result = { ...request, owner: "owner", eligible: true, impact: "", recovery: "", findings: [], confirm };
+  const input = { ...draft, apply: true, review: { request, result }, nextID: () => assert.fail("regenerated id") };
+  assert.deepEqual(workerSubmission(input), { ...request, confirm });
+  for (const change of [{ uid: "old" }, { action: "resume" as const }, { id: "other" }, { typed: "" }, { review: undefined }])
+    assert.equal(workerSubmission({ ...input, ...change }), undefined);
+  assert.equal(workerSubmission({ ...draft, previous: run, action: "resume" }), undefined);
 });

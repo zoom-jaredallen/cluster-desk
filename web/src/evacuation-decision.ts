@@ -102,3 +102,36 @@ function maintenanceMessage(
         : "Check the blockers before continuing.");
   return { lead, summary };
 }
+
+type Action = EvacuationRequest["action"];
+export type WorkerReview = { request: EvacuationRequest; result: EvacuationReview };
+
+export function workerSubmission(input: Worker & {
+  action: Action;
+  id: string;
+  previous?: EvacuationRun;
+  review?: WorkerReview;
+  apply: boolean;
+  typed: string;
+  nextID: () => string;
+}): EvacuationRequest | undefined {
+  const { previous, action, apply, review, typed, id } = input;
+  if (previous && action !== "stop") return;
+  const node = previous?.node ?? input.name;
+  const uid = previous?.uid ?? input.uid;
+  if (!apply) return { action, node, uid, requestId: input.nextID(), runId: id || undefined };
+  if (!review?.result.confirm || !reviewedWorker(review.request, review.result)) return;
+  const { request, result } = review;
+  if (request.action !== action || request.node !== node || request.uid !== uid ||
+      request.runId !== (id || undefined) || typed !== node) return;
+  return { ...request, confirm: result.confirm };
+}
+
+export function maintenanceVerb(action?: Action, cordoned?: boolean) {
+  switch (action) {
+    case "start": return cordoned ? "Start evacuation" : "Cordon and evacuate";
+    case "stop": return "Stop evacuation";
+    case "return-to-service": return "Return to service";
+    default: return "Resume checks";
+  }
+}

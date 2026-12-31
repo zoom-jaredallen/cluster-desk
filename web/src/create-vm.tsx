@@ -1,3 +1,4 @@
+import { vmSubmission } from "./vm-submission";
 import { useBoot } from "./boot";
 import { useGuestNetwork } from "./guest-network";
 import { BootKeys, BootReview } from "./ssh-keys";
@@ -7,8 +8,8 @@ import type { FormEvent } from "react";
 import { Drawer, Pair } from "./components";
 import type {
   Disk,
-  Node,
   VMCreate,
+  Node,
 } from "./api/generated";
 import { TemplatePanel } from "./template-panel";
 import { NodePlacement } from "./placement";
@@ -236,56 +237,23 @@ export function CreateVM({
   async function submit(e: FormEvent) {
     e.preventDefault();
     if (busy) return;
-    if (
-      (allowed && !allowed.includes(ns)) ||
-      !validNamespace(ns) ||
-      !ns ||
-      !validNamespace(name) ||
-      !name
-    ) {
-      setError("Use valid Kubernetes names for the VM and namespace.");
+    const decision = vmSubmission({
+      name, boot, target, install, confirmed, firstBoot: !!firstBoot, hostname, key,
+      validIdentity: !identity, validHostname: validNamespace(hostname), blocked, changed,
+      placement, reviewed: !!review, chosen, architecture, cpu, memoryGiB,
+      networkPlan: network.plan, startup: startup.request,
+    });
+    if (decision.kind === "blocked") {
+      if (decision.error) setError(decision.error);
       return;
     }
-    if (!boot?.uid) {
-      setError("Choose a current boot volume.");
-      return;
-    }
-    if (install && (!target || !confirmed)) return;
-    if (firstBoot && !validNamespace(hostname)) {
-      setError(
-        "Use a lowercase guest hostname with letters, numbers and internal hyphens.",
-      );
-      return;
-    }
-    // Leave comments on the client. The server parses the key itself.
-    const publicKey = key
-      .trim()
-      .match(
-        /^((?:ssh-|ecdsa-|sk-)[a-zA-Z0-9@.\-]+[ \t]+[a-zA-Z0-9+/]+=*)(?:[ \t]+[^\r\n]*)?$/,
-      )?.[1];
-    if (firstBoot && key.trim() && !publicKey) {
-      setError(
-        "Enter one OpenSSH public key without options. Never paste a private key.",
-      );
-      return;
-    }
-
-    if (blocked || changed || placement === null) return;
-    if (!review) {
+    if (decision.kind === "review") {
       setReview(snapshot);
       showSummary(false);
       setFocus({ id: "review" });
       setError("");
       return;
     }
-    const instanceType = chosen
-      ? {
-          scope: chosen.scope,
-          name: chosen.name,
-          uid: chosen.uid,
-          resourceVersion: chosen.resourceVersion,
-        }
-      : undefined;
     setBusy(true);
     setError("");
     try {
@@ -298,22 +266,7 @@ export function CreateVM({
             "X-ClusterDesk-Request": "1",
           },
           credentials: "same-origin",
-          body: JSON.stringify({
-            name,
-            architecture,
-            cpu: instanceType ? 0 : cpu,
-            memoryGiB: instanceType ? 0 : memoryGiB,
-            instanceType,
-            disk: boot.name,
-            expectedDiskUID: boot.uid,
-            networkPlan: network.plan,
-            ...startup.request,
-            placement,
-            installTarget: install ? target?.name : undefined,
-            expectedTargetUID: install ? target?.uid : undefined,
-            hostname: firstBoot && hostname ? hostname : undefined,
-            sshPublicKey: firstBoot ? publicKey : undefined,
-          } satisfies VMCreate),
+          body: JSON.stringify(decision.body),
         },
       );
       if (r.status === 401)

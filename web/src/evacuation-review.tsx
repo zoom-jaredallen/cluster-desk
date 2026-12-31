@@ -27,7 +27,7 @@ import type {
 } from "./api/generated";
 import { useReviewExpired, reviewExpired } from "./use-review-expiry";
 import { tabDestination } from "./tab-navigation";
-import { evacuationEvidence, evacuationDecision, reviewedWorker } from "./evacuation-decision";
+import { evacuationEvidence, evacuationDecision, maintenanceVerb, reviewedWorker, workerSubmission, type WorkerReview } from "./evacuation-decision";
 import "./deployment-workspace.css";
 import "./evacuation-review.css";
 
@@ -276,7 +276,7 @@ export default function Evacuation({ detail, revision, refresh, back }: Props) {
   const [runId, setRunId] = useState("");
   const [lastReturn, setLastReturn] = useState<EvacuationRun>();
   const opener = useRef<HTMLButtonElement>(null);
-  const [review, setReview] = useState<{ request: EvacuationRequest; result: EvacuationReview }>();
+  const [review, setReview] = useState<WorkerReview>();
   const [typed, setTyped] = useState("");
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
@@ -339,28 +339,16 @@ export default function Evacuation({ detail, revision, refresh, back }: Props) {
       setTyped("");
       return;
     }
-    if (
-      active.current ||
-      locked ||
-      !p ||
-      (previous && a !== "stop") ||
-      (apply &&
-        (!review?.result.confirm || typed !== review.request.node || review.request.runId !== (id || undefined)))
-    )
-      return;
+    if (active.current || locked || !p) return;
+    const request = workerSubmission({
+      name, uid, action: a, id, previous, review, apply, typed,
+      nextID: () => crypto.randomUUID().replaceAll("-", ""),
+    });
+    if (!request) return;
     const controller = new AbortController();
     active.current = controller;
     setSaving(true);
     setError("");
-    const request: EvacuationRequest = apply
-      ? { ...review!.request, confirm: { ...review!.result.confirm!, name: typed } }
-      : {
-          action: a,
-          node: previous?.node ?? name,
-          uid: previous?.uid ?? uid,
-          requestId: crypto.randomUUID().replaceAll("-", ""),
-          ...(id ? { runId: id } : {}),
-        };
     try {
       const response = await requestJSON<EvacuationReview | EvacuationRun>(root + (apply ? "apply" : "review"), {
         method: "POST",
@@ -398,16 +386,7 @@ export default function Evacuation({ detail, revision, refresh, back }: Props) {
     }
   }
   const verdict = available && !blocked;
-  const verb =
-    review?.request.action === "start"
-      ? p?.cordoned
-        ? "Start evacuation"
-        : "Cordon and evacuate"
-      : review?.request.action === "stop"
-        ? "Stop evacuation"
-        : review?.request.action === "return-to-service"
-          ? "Return to service"
-          : "Resume checks";
+  const verb = maintenanceVerb(review?.request.action, p?.cordoned);
   return (
     <article
       className="deployment-workspace ev-workspace"
