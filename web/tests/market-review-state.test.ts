@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { reviewState, validReview, transition } from "../src/market-review-state.ts";
+import { installationAttempt, definitiveRejection, reviewState, validReview, transition } from "../src/market-review-state.ts";
 
 const key = JSON.stringify(["lab", "intent", 3, 0]);
 const now = Date.parse("2026-01-01T00:00:00Z");
@@ -147,4 +147,24 @@ test("preparation invalidates old plans and late claim adoption never overwrites
   assert.equal(transition(prepared, event).draft, adopted);
   const edited = transition(prepared, { type: "edit", draft: { ...draft }, changed: true });
   assert.equal(transition(edited, event), edited);
+});
+
+test("a lost confirmation retains its original body after expiry and a conflicting reply", () => {
+  const phase = { kind: "review", review };
+  const intent = { name: "notes" };
+  const attempt = installationAttempt(phase, intent, ticket, "plan", undefined, now);
+  assert.match(attempt.body.idempotencyKey, /^[a-f0-9]{32}$/);
+  assert.equal(attempt.replay, false);
+  for (const other of [undefined, { ...ticket, reviewToken: "different" }])
+    assert.equal(installationAttempt(phase, intent, other, "plan", undefined, now), undefined);
+  assert.equal(installationAttempt(phase, intent, ticket, "plan", undefined, now + 1000), undefined);
+  const pending = { kind: "unknown", body: attempt.body };
+  const check = installationAttempt(pending, {name: "other"}, undefined, undefined, undefined, now + 2000);
+  assert.equal(check.body, attempt.body);
+  assert.equal(check.replay, true);
+  for (const status of [400, 403, 409, 422]) {
+    assert.equal(definitiveRejection(false, status), true);
+    assert.equal(definitiveRejection(true, status), false);
+  }
+  for (const status of [401, 429, 500, 503]) assert.equal(definitiveRejection(false, status), false);
 });

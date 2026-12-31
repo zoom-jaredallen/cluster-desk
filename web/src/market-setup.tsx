@@ -1,13 +1,13 @@
-import { reviewState, transition, validReview, type InstallState } from "./market-review-state";
+import { InstallationReview } from "./market-review";
+import { installationActions, message } from "./market-submission";
+import { reviewState, transition, type InstallState } from "./market-review-state";
 import { useEffect, useReducer, useRef, useState } from "react";
 import type {
   ApplicationAssessment,
-  ApplicationConfirmation,
   ApplicationDetail,
   ApplicationIntent,
   ApplicationOperation,
   ApplicationProfileGuide,
-  ApplicationReview,
   Identity,
   StorageClaimList,
 } from "./api/generated";
@@ -18,10 +18,7 @@ import {
   initialIntent,
   initialNamespace,
   installPath,
-  owner,
-  samePin,
   request,
-  ResponseError,
   visibleFields,
 } from "./market-intent";
 import { Findings, GuidanceFields, Requirements } from "./market-fields";
@@ -39,7 +36,7 @@ import {
 } from "./market-values";
 import { stringify } from "yaml";
 import { ResourceSettings, useResources } from "./market-resources";
-import { CodePane, HelmEditor, Manifest } from "./market-helm";
+import { HelmEditor } from "./market-helm";
 
 function ChartVersion({
   detail,
@@ -117,8 +114,6 @@ type Session = Setup & {
   saved?: Draft;
   back: (draft: Draft) => void;
 };
-const message = (e: unknown) =>
-  e instanceof Error ? e.message : "Request unavailable.";
 function useStage(stage: string) {
   const ref = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
@@ -580,81 +575,9 @@ function SetupForm({
       ),
     }, undefined, value);
   }
-  function stale(e: unknown) {
-    dispatch({ type: "failed", error: message(e) });
-  }
-  async function preview() {
-    if (lock.current || phase.kind !== "setup" || !eligible || !assessment?.planDigest) return;
-    lock.current = true;
-    dispatch({ type: "preview" });
-    try {
-      const next = await request<ApplicationReview>(url + "/review", {
-        intent,
-        planDigest: assessment.planDigest,
-        recoverOperation: recover,
-      });
-      if (!validReview(next, assessment.planDigest, recover, Date.now()))
-        throw Error("The plan changed. Review it again.");
-      dispatch({ type: "reviewed", review: { key, result: next } });
-    } catch (e) {
-      stale(e);
-    } finally {
-      lock.current = false;
-    }
-  }
-  async function confirm() {
-    if (lock.current || (phase.kind !== "review" && phase.kind !== "unknown")) return;
-    const replay = phase.kind === "unknown";
-    let body: ApplicationConfirmation;
-    if (replay) {
-      body = phase.body;
-    } else {
-      const planDigest = assessment?.planDigest;
-      if (!current || !planDigest || !validReview(current, planDigest, recover, Date.now())) {
-        dispatch({ type: "expire" });
-        return;
-      }
-      body = {
-        intent,
-        planDigest,
-        reviewToken: current.reviewToken,
-        confirmationName: intent.name,
-        idempotencyKey: Array.from(
-          crypto.getRandomValues(new Uint8Array(16)),
-          (x) => x.toString(16).padStart(2, "0"),
-        ).join(""),
-        recoverOperation: recover,
-      };
-    }
-    lock.current = true;
-    dispatch(replay ? { type: "check" } : { type: "confirm", body });
-    try {
-      const accepted = await request<ApplicationOperation>(
-        url + "/confirm",
-        body,
-      );
-      if (
-        accepted.namespace !== ns ||
-        accepted.name !== body.intent.name ||
-        !samePin(accepted.package, body.intent.package) ||
-        accepted.planDigest !== body.planDigest ||
-        !accepted.id
-      )
-        throw Error("Check installation history for the accepted operation.");
-      remember(accepted);
-      dispatch({ type: "accepted", operation: accepted });
-    } catch (e) {
-      if (
-        !replay &&
-        e instanceof ResponseError &&
-        [400, 403, 409, 422].includes(e.status)
-      )
-        stale(e);
-      else dispatch({ type: "unknown" });
-    } finally {
-      lock.current = false;
-    }
-  }
+  const { preview, confirm, stale } = installationActions({
+    lock, dispatch, phase, eligible, assessment, current, intent, url, key, ns, recover, remember,
+  });
   if (op)
     return (
       <OperationView
@@ -727,111 +650,8 @@ function SetupForm({
             </p>
           </>
         ) : current ? (
-          <>
-            <h3>
-              {summary.title} · {profile.profile}
-            </h3>
-            <p>
-              {summary.publisher} / {summary.repository} · Chart{" "}
-              {detail.guidance?.chartVersion}{" "}
-              {detail.appVersion && " · App " + detail.appVersion}
-            </p>
-            <dl>
-              <div>
-                <dt>Cluster</dt>
-                <dd>{identity?.clusterName || "Current cluster"}</dd>
-              </div>
-              <div>
-                <dt>Namespace</dt>
-                <dd>{ns}</dd>
-              </div>
-              <div>
-                <dt>Release</dt>
-                <dd>{intent.name}</dd>
-              </div>
-              <div>
-                <dt>Managed by</dt>
-                <dd>{owner(current.delivery)}</dd>
-              </div>
-              {fields
-                .filter((f) => intent.answers[f.id]?.value !== undefined)
-                .map((f) => (
-                  <div key={f.id}>
-                    <dt>{f.label}</dt>
-                    <dd>{intent.answers[f.id].value}</dd>
-                  </div>
-                ))}
-            </dl>
-            <h3>Access and storage</h3>
-            <Findings
-              assessment={current.assessment}
-              profile={profile}
-              reviewed
-            />
-            {profile.endpoints.some(
-              (ep) => ep.protocol === "http" && ep.ports.length === 1,
-            ) &&
-              intent.access.every((a) => a.audience === "cluster") && (
-                <p>
-                  No LAN route. For private HTTP services, use a temporary local
-                  port-forward after verification.
-                </p>
-              )}
-            <dl>
-              {profile.storage.map((m) => (
-                <div key={m.mount}>
-                  <dt>{m.purpose}</dt>
-                  <dd>
-                    {intent.answers[m.input]?.name} → {m.mount} ·{" "}
-                    {m.readOnly ? "read-only" : "writable"}
-                  </dd>
-                </div>
-              ))}
-            </dl>
-            <p>
-              Retained on removal ·{" "}
-              {current.retainClaims.join(", ") || "No existing claims"}
-            </p>
-            {current.delivery === "k3s" && (
-              <p className="guide-note">
-                <strong>The K3s installer uses cluster-admin.</strong>{" "}
-                {profile.runtimeApiAccess
-                  ? "The app requests Kubernetes API access."
-                  : "The app needs no API token."}
-              </p>
-            )}
-            {current.assessment.manifestPreview && (
-              <details>
-                <summary>Manifest preview</summary>
-                <Manifest text={current.assessment.manifestPreview} />
-              </details>
-            )}
-            {current.assessment.helmValuesJson && (
-              <details>
-                <summary>Helm values</summary>
-                <CodePane
-                  label="values.yaml"
-                  text={stringify(
-                    JSON.parse(current.assessment.helmValuesJson),
-                    { lineWidth: 0 },
-                  )}
-                />
-              </details>
-            )}
-            <details>
-              <summary>Reviewed resources and source</summary>
-              <p>Package {summary.version}</p>
-              <p>{current.objects.join(", ")}</p>
-              <p>Chart {current.chartDigest}</p>
-              <p>Settings {current.valuesDigest}</p>
-              <p>Manifest {current.renderDigest}</p>
-              <p>{current.installerImage}</p>
-            </details>
-            <small>
-              Review expires at{" "}
-              {new Date(current.expiresAt).toLocaleTimeString()}
-            </small>
-          </>
+          <InstallationReview detail={detail} profile={profile} identity={identity}
+            ns={ns} current={current} intent={intent} fields={fields} />
         ) : (
           <fieldset className="guide-section helm-settings" disabled={busy}>
             <small className="helm-mobile-target">

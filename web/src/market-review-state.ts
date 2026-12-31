@@ -64,7 +64,7 @@ export type InstallState = {
   phase: InstallPhase;
 };
 
-type Event =
+export type InstallEvent =
   | { type: "edit"; ns?: string; draft: ApplicationIntent; authored?: string; changed: boolean }
   | { type: "adopt"; expected: ApplicationIntent; draft: ApplicationIntent }
   | { type: "assessed"; plan: Plan }
@@ -81,7 +81,7 @@ function replan(state: InstallState, error = ""): InstallState {
 
 // The only path out of uncertainty is to check the original request. Neither
 // expiry nor a late inventory refresh may unlock another confirmation.
-export function transition(state: InstallState, event: Event): InstallState {
+export function transition(state: InstallState, event: InstallEvent): InstallState {
   const { phase } = state;
   switch (event.type) {
     case "edit":
@@ -152,4 +152,32 @@ export function transition(state: InstallState, event: Event): InstallState {
         ? replan({ ...state, recover: phase.operation.id })
         : state;
   }
+}
+
+// A lost acknowledgement may only be checked with the original request,
+// even if the review has expired or the draft has subsequently refreshed.
+export function installationAttempt(
+  phase: InstallPhase, intent: ApplicationIntent, current: ApplicationReview | undefined,
+  planDigest: string | undefined, recover: string | undefined, now: number,
+): { replay: boolean; body: ApplicationConfirmation } | undefined {
+  if (phase.kind === "unknown") return { replay: true, body: phase.body };
+  if (phase.kind !== "review" || !current || !planDigest || current !== phase.review.result ||
+      !validReview(current, planDigest, recover, now)) return;
+  return {
+    replay: false,
+    body: {
+      intent,
+      planDigest,
+      reviewToken: current.reviewToken,
+      confirmationName: intent.name,
+      idempotencyKey: Array.from(
+        crypto.getRandomValues(new Uint8Array(16)), (x) => x.toString(16).padStart(2, "0"),
+      ).join(""),
+      recoverOperation: recover,
+    },
+  };
+}
+
+export function definitiveRejection(replay: boolean, status: number) {
+  return !replay && [400, 403, 409, 422].includes(status);
 }
