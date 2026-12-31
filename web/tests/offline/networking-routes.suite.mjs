@@ -51,14 +51,35 @@ export default function register() {
       assert.equal(await visible("other").count(), 0);
       assert.deepEqual(calls.filter(c => c.includes("/" + resource + "/")), ["lab", "other", "other", "lab"].map(ns => "GET " + path(ns)));
     });
-    test("Networking route " + resource + " denies disabled bookmarks before a resource read", async t => {
-      const {page, reply} = await networkFixture(t);
-      const calls = trace(t, page);
-      await reply("capabilities*", {modules: [], features: []});
-      await page.goto(base + "/#/" + resource + "?namespace=lab&" + parameter + "=" + name);
-      await page.getByText(/Enable Workloads or Virtual machines/).waitFor();
-      assert.deepEqual(calls.filter(c => c.includes(resource)), []);
-    });
+    for (const outcome of ["disabled", "unavailable"]) {
+      test("Networking route " + resource + " waits for access when capabilities are " + outcome, async t => {
+        const { page } = await networkFixture(t);
+        const calls = trace(t, page);
+        const gate = Promise.withResolvers();
+        await page.route("**/api/v1/capabilities*", async route => {
+          await gate.promise;
+          return outcome === "disabled"
+            ? route.fulfill({json:{modules: [], features: []}})
+            : route.fulfill({status:503, json:{message:"Unavailable"}});
+        });
+        try {
+          await page.goto(base + "/#/" + resource + "?scope=lab&" + parameter + "=" + name);
+          await page.getByText("Checking access…", {exact:true}).first().waitFor({timeout:2500});
+          assert.deepEqual(calls.filter(c => c.includes(resource)), []);
+        } finally {
+          gate.resolve();
+        }
+        const message = outcome === "disabled" ? /Enable Workloads or Virtual machines/ : /Could not verify networking access/;
+        await page.getByText(message).waitFor({ timeout: 3000 });
+        assert.deepEqual(calls.filter(c => c.includes(resource)), []);
+        if (outcome === "unavailable") {
+          await page.route("**/api/v1/capabilities*", r => r.fulfill({json:{modules: []}}));
+          const resumed = page.waitForRequest("**/namespaces/lab/" + resource + "/" + name);
+          await page.locator(".topbar .refresh").press("Enter");
+          await resumed;
+        }
+      });
+    }
   }
   test("Networking route DNS removes an active record after loss of access", async t => {
     const {page, name} = await dnsFixture(t);

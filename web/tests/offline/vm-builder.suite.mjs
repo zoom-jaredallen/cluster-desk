@@ -21,12 +21,21 @@ export default function register() {
     await nextVM(page);
     const submit = dialog.getByRole("button", { name: "Create VM", exact: true });
     assert.equal(await submit.isEnabled(), true);
+    let retries = 0;
+    await page.route("**/placement/nodes/pi5", r => {
+      retries++;
+      return r.fulfill({status:404,json:{message:"Placement no longer available"}});
+    });
     nodes.length = 0;
     const inventory = page.waitForResponse("**/api/v1/inventory*");
     await page.locator(".topbar .refresh").evaluate(button => button.click());
     await (await inventory).finished();
     await dialog.getByText(/The configuration changed/).waitFor({timeout: 3000});
     assert.equal(await submit.isEnabled(), false);
+    await dialog.getByRole("button", { name: "Back", exact: true }).click();
+    await dialog.getByText("Placement no longer available").waitFor({ timeout: 3000 });
+    assert.equal(await dialog.getByLabel(/Use this node/).count(), 0);
+    assert.equal(retries, 1);
     assert.equal(calls.filter(c => c.method === "POST").length, 0);
   });
 
