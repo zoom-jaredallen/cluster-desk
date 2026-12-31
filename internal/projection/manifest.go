@@ -34,7 +34,20 @@ type Resource struct {
 	Version  string            `json:"version"`
 	Resource string            `json:"resource"`
 	Kind     string            `json:"kind"`
+	ListKind ListKind          `json:"listKind,omitempty"`
 	Columns  map[string]string `json:"columns"`
+}
+
+// ListKind is an optional kind declaration on a signed v2 viewer resource.
+type ListKind string
+
+func (kind *ListKind) UnmarshalJSON(raw []byte) error {
+	var value string
+	if json.Unmarshal(raw, &value) != nil || !kindName.MatchString(value) {
+		return errors.New("listKind must be a valid Kubernetes kind")
+	}
+	*kind = ListKind(value)
+	return nil
 }
 
 var (
@@ -100,13 +113,13 @@ func Decode(data []byte) (*Manifest, error) {
 	if len(m.Resources) < 1 || len(m.Resources) > 4 {
 		return nil, errors.New("declare one to four resources")
 	}
-	if err := validateResources(m.Resources); err != nil {
+	if err := validateResources(m.Resources, m.APIVersion); err != nil {
 		return nil, err
 	}
 	return &m, nil
 }
 
-func validateResources(resources []Resource) error {
+func validateResources(resources []Resource, apiVersion string) error {
 	seen := map[string]bool{}
 	for i, res := range resources {
 		group := strings.Split(res.Group, ".")
@@ -120,6 +133,9 @@ func validateResources(resources []Resource) error {
 		}
 		if !plural.MatchString(res.Version) || !plural.MatchString(res.Resource) || !kindName.MatchString(res.Kind) || res.Resource == "secrets" || strings.EqualFold(res.Kind, "Secret") {
 			return fmt.Errorf("resource %d has an invalid or reserved version, resource or kind", i+1)
+		}
+		if res.ListKind != "" && apiVersion != manifestV2 {
+			return fmt.Errorf("resource %d can only declare listKind in a v2 viewer", i+1)
 		}
 		key := res.Group + "/" + res.Version + "/" + res.Resource
 		if seen[key] {

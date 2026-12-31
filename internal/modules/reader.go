@@ -11,10 +11,8 @@ import (
 
 	"clusterdesk.local/clusterdesk/internal/kube"
 	"clusterdesk.local/clusterdesk/internal/projection"
-	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 	selector "k8s.io/apimachinery/pkg/fields"
 	"k8s.io/apimachinery/pkg/runtime/schema"
-	strict "sigs.k8s.io/json"
 )
 
 type Result = projection.Result
@@ -132,18 +130,18 @@ func readResource(ctx context.Context, c *kube.Clients, namespace string, res re
 				truncated = true
 				break
 			}
-			items = append(items, projection.Project(res, o, viewer != nil && viewer.APIVersion == manifestV2))
+			items = append(items, projection.Project(res, o.Object, viewer != nil && viewer.APIVersion == manifestV2))
 		}
-		if len(items) >= limit || page.Metadata.Continue == "" {
-			if truncated || page.Metadata.Continue != "" {
+		if page.Continue != "" && (seen[page.Continue] || len(seen) >= 99) {
+			return errors.New("invalid or excessive pagination")
+		}
+		if len(items) >= limit || page.Continue == "" {
+			if truncated || page.Continue != "" {
 				out.Warnings = append(out.Warnings, fmt.Sprintf("%s: result limit of %d reached", res.Kind, limit))
 			}
 			break
 		}
-		cursor = page.Metadata.Continue
-		if seen[cursor] || len(seen) >= 99 {
-			return errors.New("invalid or excessive pagination")
-		}
+		cursor = page.Continue
 		seen[cursor] = true
 	}
 	out.Items = append(out.Items, items...)
@@ -151,39 +149,22 @@ func readResource(ctx context.Context, c *kube.Clients, namespace string, res re
 }
 
 func readCertificate(ctx context.Context, c *kube.Clients, namespace, name string, res resource, out *Result) error {
-	api, err := c.CertManagerV1()
+	id := pageResource(res)
+	// Two rows are enough to detect an ignored selector.
+	query := kube.PageQuery{FieldSelector: selector.OneTermEqualSelector("metadata.name", name).String(), Limit: 2}
+	page, err := kube.ReadResourcePage[projectedRow](ctx, c, id, namespace, query)
 	if err != nil {
 		return err
 	}
-	// Decode the original list envelope so missing items stay distinct from
-	// an empty result. Two rows are enough to detect an ignored selector.
-	data, err := api.RESTClient().Get().Namespace(namespace).Resource(res.Resource).
-		Param("fieldSelector", selector.OneTermEqualSelector("metadata.name", name).String()).
-		Param("limit", "2").DoRaw(ctx)
-	if err != nil {
-		return kube.SDKError(err)
-	}
-	var page struct {
-		meta.TypeMeta
-		meta.ListMeta `json:"metadata"`
-		Items         []struct {
-			meta.TypeMeta
-			projection.Object
-		} `json:"items"`
-	}
-	version := gvr(res).GroupVersion().String()
-	invalid, err := strict.UnmarshalStrict(data, &page, strict.DisallowDuplicateFields)
-	if err != nil || len(invalid) != 0 || page.Kind != res.Kind+"List" || page.APIVersion != version ||
-		page.Continue != "" || page.Items == nil || len(page.Items) > 1 {
+	if page.Continue != "" || len(page.Items) > 1 {
 		return errors.New("invalid certificate list")
 	}
-	for _, object := range page.Items {
-		if object.Metadata.Namespace != namespace || object.Metadata.Name != name ||
-			object.Kind != "" && object.Kind != res.Kind ||
-			object.APIVersion != "" && object.APIVersion != version {
+	for _, row := range page.Items {
+		if row.Metadata.Namespace != namespace || row.Metadata.Name != name ||
+			!matchingType(row.Kind, id.Kind) || !matchingType(row.APIVersion, id.GroupVersion().String()) {
 			return errors.New("unexpected certificate identity")
 		}
-		out.Items = append(out.Items, projection.Project(res, object.Object, true))
+		out.Items = append(out.Items, projection.Project(res, row.Object, true))
 	}
 	return nil
 }

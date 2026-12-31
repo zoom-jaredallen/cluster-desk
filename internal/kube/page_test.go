@@ -8,7 +8,6 @@ import (
 	"strings"
 	"testing"
 
-	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 )
 
@@ -18,9 +17,10 @@ func (p pageTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 	return &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {"application/json"}}, Request: r, Body: io.NopCloser(strings.NewReader(string(p)))}, nil
 }
 
-type projectedPage struct {
-	meta.TypeMeta `json:",inline"`
-	Items         []struct{ Metadata struct{ Name string } }
+type projectedItem struct {
+	Metadata struct {
+		Name string `json:"name"`
+	} `json:"metadata"`
 }
 
 func BenchmarkListPage(b *testing.B) {
@@ -32,8 +32,8 @@ func BenchmarkListPage(b *testing.B) {
 			gvr := schema.GroupVersionResource{Group: group, Version: "v1", Resource: "examples"}
 			b.ReportAllocs()
 			for b.Loop() {
-				var page projectedPage
-				if err := c.ListPage(b.Context(), gvr, "lab", "", 100, &page); err != nil || len(page.Items) != 100 || page.Items[99].Metadata.Name != "demo" {
+				page, err := ReadResourcePage[projectedItem](b.Context(), c, PageResource{GroupVersionResource: gvr, Kind: "Example"}, "lab", PageQuery{Limit: 100})
+				if err != nil || len(page.Items) != 100 || page.Items[99].Metadata.Name != "demo" {
 					b.Fatalf("bad page %v", err)
 				}
 			}
@@ -43,9 +43,9 @@ func BenchmarkListPage(b *testing.B) {
 
 func TestProjectedPageRejectsTrailingInput(t *testing.T) {
 	for _, suffix := range []string{"{}", "null", "garbage", strings.Repeat(" ", 8<<20)} {
-		c := NewClients("https://example.test", &http.Client{Transport: pageTransport(`{"items":[]}` + suffix)})
+		c := NewClients("https://example.test", &http.Client{Transport: pageTransport(`{"apiVersion":"apps/v1","kind":"DeploymentList","items":[]}` + suffix)})
 		gvr := schema.GroupVersionResource{Group: "apps", Version: "v1", Resource: "deployments"}
-		if err := c.ListPage(t.Context(), gvr, "lab", "", 100, &projectedPage{}); err == nil {
+		if _, err := ReadResourcePage[projectedItem](t.Context(), c, PageResource{GroupVersionResource: gvr, Kind: "Deployment"}, "lab", PageQuery{Limit: 100}); err == nil {
 			t.Errorf("accepted %d trailing bytes", len(suffix))
 		}
 	}
@@ -68,7 +68,7 @@ func TestProjectedPageUsesCallerAndExactPath(t *testing.T) {
 			conn := Connection{Base: up.URL + "/tenant", Transport: http.DefaultTransport}
 			c := NewClients(conn.Base, conn.Client("reader"))
 			gvr := schema.GroupVersionResource{Group: tc.group, Version: "v1", Resource: "examples"}
-			err := c.ListPage(t.Context(), gvr, tc.ns, "a+b/", 100, &projectedPage{})
+			_, err := ReadResourcePage[projectedItem](t.Context(), c, PageResource{GroupVersionResource: gvr, Kind: "Example"}, tc.ns, PageQuery{Continue: "a+b/", Limit: 100})
 			if status, ok := err.(*Error); !ok || status.Code != 403 {
 				t.Errorf("lost upstream denial: %v", err)
 			}
@@ -78,14 +78,14 @@ func TestProjectedPageUsesCallerAndExactPath(t *testing.T) {
 
 func TestProjectedPageKeepsListBudgetSeparateFromViewer(t *testing.T) {
 	row := fmt.Sprintf(`{"metadata":{"name":"demo","annotations":{"notes":"%s"}}}`, strings.Repeat("x", 6144))
-	data := `{"items":[` + strings.Repeat(row+",", 99) + row + "]}"
+	data := `{"apiVersion":"apps/v1","kind":"DeploymentList","items":[` + strings.Repeat(row+",", 99) + row + "]}"
 	c := NewClients("https://example.test", &http.Client{Transport: pageTransport(data)})
 	gvr := schema.GroupVersionResource{Group: "apps", Version: "v1", Resource: "deployments"}
-	var page projectedPage
-	if err := c.ListPage(t.Context(), gvr, "lab", "", 100, &page); err != nil || len(page.Items) != 100 {
+	page, err := ReadResourcePage[projectedItem](t.Context(), c, PageResource{GroupVersionResource: gvr, Kind: "Deployment"}, "lab", PageQuery{Limit: 100})
+	if err != nil || len(page.Items) != 100 {
 		t.Errorf("normal inventory lost its 8 MiB budget: %v", err)
 	}
-	if _, err := c.ViewerPage(t.Context(), gvr, "lab", "", 100); err == nil {
+	if _, err := c.ViewerPage(t.Context(), gvr, "lab", PageQuery{Limit: 100}); err == nil {
 		t.Error("viewer exceeded its 512 KiB budget")
 	}
 }
@@ -93,7 +93,15 @@ func TestProjectedPageKeepsListBudgetSeparateFromViewer(t *testing.T) {
 func TestProjectedPageRequiresExtensionKind(t *testing.T) {
 	c := NewClients("https://example.test", &http.Client{Transport: pageTransport(`{"apiVersion":"gateway.networking.k8s.io/v1","items":[]}`)})
 	gvr := schema.GroupVersionResource{Group: "gateway.networking.k8s.io", Version: "v1", Resource: "gateways"}
-	if err := c.ListPage(t.Context(), gvr, "lab", "", 100, &projectedPage{}); err == nil {
+	if _, err := ReadResourcePage[projectedItem](t.Context(), c, PageResource{GroupVersionResource: gvr, Kind: "Gateway"}, "lab", PageQuery{Limit: 100}); err == nil {
 		t.Fatal("accepted untyped extension response")
+	}
+}
+
+func TestProjectedPageRejectsMismatchedGroup(t *testing.T) {
+	c := NewClients("https://example.test", &http.Client{Transport: pageTransport(`{"apiVersion":"other.example/v2","kind":"ExampleList","items":[]}`)})
+	gvr := schema.GroupVersionResource{Group: "review.example", Version: "v1", Resource: "examples"}
+	if _, err := ReadResourcePage[projectedItem](t.Context(), c, PageResource{GroupVersionResource: gvr, Kind: "Example"}, "lab", PageQuery{Limit: 100}); err == nil {
+		t.Fatal("accepted a resource page from another API")
 	}
 }

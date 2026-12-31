@@ -42,7 +42,7 @@ func TestWorkloadKind(t *testing.T) {
 		if r.URL.Path != "/apis/batch/v1/namespaces/lab/jobs" || r.URL.Query().Get("limit") != "100" {
 			t.Errorf("unexpected list: %s", r.URL)
 		}
-		fmt.Fprint(w, `{"items":[{"metadata":{"name":"job","namespace":"lab"}}]}`)
+		fmt.Fprint(w, `{"apiVersion":"batch/v1","kind":"JobList","items":[{"metadata":{"name":"job","namespace":"lab"}}]}`)
 	}))
 	defer up.Close()
 	out, err := reg.ReadKind(t.Context(), up.Client(), up.URL, "lab", "workloads", "Job")
@@ -139,11 +139,15 @@ func TestModulePaginationAndProjection(t *testing.T) {
 		}
 		switch r.URL.Path {
 		case "/api/v1/namespaces/lab/pods":
-			fmt.Fprint(w, `{"items":[{"metadata":{"namespace":"other","name":"hidden"}}]}`)
+			fmt.Fprint(w, `{"apiVersion":"v1","kind":"PodList","items":[{"metadata":{"namespace":"other","name":"hidden"}}]}`)
 		case "/apis/apps/v1/namespaces/lab/deployments":
-			fmt.Fprint(w, `{"items":[{"metadata":{"namespace":"lab","name":"app"},"spec":{"replicas":0},"status":{"readyReplicas":0}}]}`)
-		case "/apis/apps/v1/namespaces/lab/daemonsets", "/apis/batch/v1/namespaces/lab/jobs", "/apis/batch/v1/namespaces/lab/cronjobs":
-			fmt.Fprint(w, `{"apiVersion":"v1","kind":"List","items":[]}`)
+			fmt.Fprint(w, `{"apiVersion":"apps/v1","kind":"DeploymentList","items":[{"metadata":{"namespace":"lab","name":"app"},"spec":{"replicas":0},"status":{"readyReplicas":0}}]}`)
+		case "/apis/apps/v1/namespaces/lab/daemonsets":
+			fmt.Fprint(w, `{"apiVersion":"apps/v1","kind":"DaemonSetList","items":[]}`)
+		case "/apis/batch/v1/namespaces/lab/jobs":
+			fmt.Fprint(w, `{"apiVersion":"batch/v1","kind":"JobList","items":[]}`)
+		case "/apis/batch/v1/namespaces/lab/cronjobs":
+			fmt.Fprint(w, `{"apiVersion":"batch/v1","kind":"CronJobList","items":[]}`)
 		case "/apis/apps/v1/namespaces/lab/statefulsets":
 			w.WriteHeader(403)
 		case "/apis/cert-manager.io/v1/namespaces/lab/certificates":
@@ -206,7 +210,7 @@ func TestWorkloadExactLimit(t *testing.T) {
 			if end < count {
 				next = strconv.Itoa(end)
 			}
-			fmt.Fprintf(w, `{"metadata":{"continue":%q},"items":[`, next)
+			fmt.Fprintf(w, `{"apiVersion":"batch/v1","kind":"JobList","metadata":{"continue":%q},"items":[`, next)
 			for i := offset; i < end; i++ {
 				if i != offset {
 					fmt.Fprint(w, ",")
@@ -291,7 +295,7 @@ func TestModulePageEnvelope(t *testing.T) {
 		valid      bool
 	}{
 		{"empty", `{"items":[]}`, true},
-		{"missing", `{}`, false},
+		{"missing", `{"metadata":{}}`, false},
 		{"null", `{"items":null}`, false},
 		{"null row", `{"items":[null]}`, false},
 		{"missing name", `{"items":[{"metadata":{"namespace":"lab"}}]}`, false},
@@ -304,11 +308,16 @@ func TestModulePageEnvelope(t *testing.T) {
 					fmt.Fprint(w, `{"groupVersion":"backup.example.org/v1","resources":[{"name":"backups","namespaced":true,"kind":"Backup","verbs":["list"]}]}`)
 					return
 				}
+				version, kind := "batch/v1", "JobList"
+				if strings.HasPrefix(r.URL.Path, "/apis/backup.example.org/v1/") {
+					version, kind = "backup.example.org/v1", "BackupList"
+				}
 				if r.URL.Query().Get("continue") == "" {
-					fmt.Fprint(w, `{"metadata":{"continue":"next"},"items":[`+item+`]}`)
+					fmt.Fprintf(w, `{"apiVersion":%q,"kind":%q,"metadata":{"continue":"next"},"items":[%s]}`, version, kind, item)
 					return
 				}
-				fmt.Fprint(w, tc.body)
+				fmt.Fprintf(w, `{"apiVersion":%q,"kind":%q,%s`, version, kind, tc.body[1:])
+
 			}))
 			defer up.Close()
 			check := func(out Result, err error) {

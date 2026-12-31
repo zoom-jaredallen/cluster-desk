@@ -41,18 +41,12 @@ func (q *setupSession) fluxOwners(api coreclient.CoreV1Interface) (namespace, po
 	budget := rolloutMaxPages
 	invalid := kube.E(502, "Could not verify Flux inventory.")
 	err = rolloutList(ctx, &budget, meta.ListOptions{}, func(opts meta.ListOptions) ([]owner, string, error) {
-		var page struct {
-			meta.TypeMeta
-			Metadata meta.ListMeta `json:"metadata"`
-			Items    []owner       `json:"items"`
-		}
-		if err := q.clients.ListPage(ctx, gvr, "", opts.Continue, opts.Limit, &page); err != nil {
+		res := kube.PageResource{GroupVersionResource: gvr, Kind: "Kustomization"}
+		page, err := kube.ReadResourcePage[owner](ctx, q.clients, res, "", kube.PageQuery{Continue: opts.Continue, Limit: opts.Limit})
+		if err != nil {
 			return nil, "", err
 		}
-		if page.Kind != "KustomizationList" || page.APIVersion != gvr.GroupVersion().String() {
-			return nil, "", invalid
-		}
-		return page.Items, page.Metadata.Continue, nil
+		return page.Items, page.Continue, nil
 	}, func(o *owner) error {
 		if o.Kind != "Kustomization" || o.APIVersion != gvr.GroupVersion().String() || !rolloutIdentity(&o.Metadata, "", "") || o.Status.Inventory.Entries == nil {
 			return invalid

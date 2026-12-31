@@ -203,6 +203,7 @@ func fleetNamespaceUIDs(ctx context.Context, api coreclient.CoreV1Interface, nam
 // Only search results use this projection. Promotion reads the full object
 // separately. Omitted replicas default to one while an explicit zero is valid.
 type fleetDeployment struct {
+	meta.TypeMeta   `json:",inline"`
 	meta.ObjectMeta `json:"metadata"`
 	Spec            struct {
 		Replicas *int32 `json:"replicas"`
@@ -226,12 +227,12 @@ type fleetDeploymentProjection struct {
 
 func fleetDeploymentRows(ctx context.Context, clients *kube.Clients, namespace string, uids map[string]string, q string, pos fleetSearchPosition) (fleetDeploymentProjection, error) {
 	var out fleetDeploymentProjection
-	var list inventoryList[fleetDeployment]
-	if err := clients.ListPage(ctx, fleetDeployments, namespace, pos.Cursor, fleetDeploymentPage, &list); err != nil {
+	res := kube.PageResource{GroupVersionResource: fleetDeployments, Kind: "Deployment"}
+	list, err := kube.ReadResourcePage[fleetDeployment](ctx, clients, res, namespace, kube.PageQuery{Continue: pos.Cursor, Limit: fleetDeploymentPage})
+	if err != nil {
 		return out, err
 	}
-	if list.APIVersion != "apps/v1" || list.Kind != "DeploymentList" || list.Items == nil || len(list.Items) > fleetDeploymentPage ||
-		len(list.Continue) > fleetKubeCursorLimit || list.Continue != "" && pos.Cursor == list.Continue {
+	if len(list.Continue) > fleetKubeCursorLimit {
 		return out, kube.E(502, "Invalid Deployment inventory page.")
 	}
 	var rows []fleetApplication
@@ -239,7 +240,7 @@ func fleetDeploymentRows(ctx context.Context, clients *kube.Clients, namespace s
 	for i := range list.Items {
 		d := &list.Items[i]
 		id := d.Namespace + "/" + d.Name
-		if seen[id] || !kube.Label(d.Namespace) || namespace != "" && d.Namespace != namespace || !diagnosticIdentity(d, d.Namespace, "") {
+		if !res.MatchesItem(d.Kind, d.APIVersion) || seen[id] || !kube.Label(d.Namespace) || namespace != "" && d.Namespace != namespace || !diagnosticIdentity(d, d.Namespace, "") {
 			return out, kube.E(502, "Unexpected Deployment identity or scope.")
 		}
 		seen[id] = true

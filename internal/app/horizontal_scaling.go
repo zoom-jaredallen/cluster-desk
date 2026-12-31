@@ -240,12 +240,15 @@ func horizontalInventory(ctx context.Context, clients *kube.Clients, ns string) 
 		return diagnosticList[auto.HorizontalPodAutoscaler]{state: storageReadState(err, false)}
 	}
 	return diagnosticRead(ctx, []string{ns}, meta.ListOptions{}, func(ns string, options meta.ListOptions) ([]auto.HorizontalPodAutoscaler, string, error) {
-		var page auto.HorizontalPodAutoscalerList
-		if err := clients.ListPage(ctx, kube.AutoscalerResource, ns, options.Continue, options.Limit, &page); err != nil {
+		res := kube.PageResource{GroupVersionResource: kube.AutoscalerResource, Kind: "HorizontalPodAutoscaler"}
+		page, err := kube.ReadResourcePage[auto.HorizontalPodAutoscaler](ctx, clients, res, ns, kube.PageQuery{Continue: options.Continue, Limit: options.Limit})
+		if err != nil {
 			return nil, "", err
 		}
-		if page.Kind != "HorizontalPodAutoscalerList" || page.APIVersion != auto.SchemeGroupVersion.String() {
-			return nil, "", kube.E(502, "Unexpected autoscaler inventory.")
+		for i := range page.Items {
+			if row := &page.Items[i]; !res.MatchesItem(row.Kind, row.APIVersion) {
+				return nil, "", kube.E(502, "Unexpected autoscaler inventory.")
+			}
 		}
 		return page.Items, page.Continue, nil
 	})
