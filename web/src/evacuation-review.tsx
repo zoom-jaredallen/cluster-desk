@@ -25,6 +25,9 @@ import type {
   OperationFinding,
   OperationNodeDetail,
 } from "./api/generated";
+import { useReviewExpired, reviewExpired } from "./use-review-expiry";
+import { tabDestination } from "./tab-navigation";
+import { evacuationEvidence, evacuationDecision, reviewedWorker } from "./evacuation-decision";
 import "./deployment-workspace.css";
 import "./evacuation-review.css";
 
@@ -272,7 +275,6 @@ export default function Evacuation({ detail, revision, refresh, back }: Props) {
   const [drawer, setDrawer] = useState<"Run history" | "Inspector">();
   const [runId, setRunId] = useState("");
   const [lastReturn, setLastReturn] = useState<EvacuationRun>();
-  const [expired, setExpired] = useState(false);
   const opener = useRef<HTMLButtonElement>(null);
   const [review, setReview] = useState<{ request: EvacuationRequest; result: EvacuationReview }>();
   const [typed, setTyped] = useState("");
@@ -290,11 +292,7 @@ export default function Evacuation({ detail, revision, refresh, back }: Props) {
   }, [review]);
   const confirm = review?.result.confirm;
   const deadline = (confirm?.expires ?? 0) * 1000;
-  useEffect(() => {
-    if (!confirm) return;
-    const timer = window.setTimeout(() => setExpired(true), Math.max(0, deadline - Date.now()));
-    return () => window.clearTimeout(timer);
-  }, [confirm, deadline]);
+  const expired = useReviewExpired(confirm?.expires);
 
   const preview = useData<EvacuationPreview>(
     root + "preview?" + new URLSearchParams({ node: name, uid }),
@@ -305,29 +303,14 @@ export default function Evacuation({ detail, revision, refresh, back }: Props) {
   const p = preview.data;
   const id = p?.activeRunId || runId;
   const current = useData<EvacuationRun>(id ? root + encodeURIComponent(id) : "", revision, undefined, 30000);
-  // An active journal can outlive the source Node. Never display another
-  // identity's evacuation as evidence about the worker currently open.
-  const previous =
-    p?.activeRunId &&
-    current.data?.id === p.activeRunId &&
-    (current.data.uid !== uid || current.data.node !== name)
-      ? current.data
-      : undefined;
-  const run = previous ? undefined : current.data;
+  const evidence = evacuationEvidence({ name, uid }, id, p, current.data, lastReturn);
+  const { run, returned, history, previous } = evidence;
   const loading = preview.busy || Boolean(id && current.busy);
-  const blocked =
-    preview.error ||
-    current.error ||
-    ((p && (p.uid !== uid || p.node !== name)) || (run && (run.uid !== uid || run.node !== name || run.id !== id))
-      ? "Worker identity changed. Reopen this worker."
-      : "");
+  const blocked = preview.error || current.error ||
+    (evidence.mismatch ? "Worker identity changed. Reopen this worker." : "");
   const locked = loading || saving || !!blocked;
-  const waiting = run?.steps.some((step) => step.status === "waiting-for-storage");
-  const drained = run?.status === "ready-for-maintenance";
-  // A returned run is historical evidence. Only a fresh preflight can say
-  // whether the same worker is still accepting workloads.
-  const returned = !id && lastReturn?.uid === uid && lastReturn.node === name ? lastReturn : undefined;
-  const history = run ?? returned;
+  const { waiting, stopped, done, safe, canStart, canStop, canRelease, action, lead, summary, available } =
+    evacuationDecision(name, id, p, evidence);
   useEffect(() => {
     if (run?.status === "returned" && !p?.activeRunId && !blocked && !loading) {
       setLastReturn(run);
@@ -335,44 +318,6 @@ export default function Evacuation({ detail, revision, refresh, back }: Props) {
       setError("");
     }
   }, [run, p?.activeRunId, blocked, loading]);
-  const done = !p?.cordoned && (run?.status === "returned" || !!returned);
-  const stopped = run?.status === "stopped";
-  const safe =
-    !!run &&
-    drained &&
-    p?.cordoned &&
-    p.coverage === "complete" &&
-    run.steps.every((step) => step.status === "completed") &&
-    !run.findings.length;
-  const canStart = p?.eligible && p.coverage === "complete" && !id;
-  const action: Action | undefined =
-    !p?.writesEnabled || run?.status === "returned" || (waiting && !stopped)
-      ? undefined
-      : run
-        ? drained
-          ? safe && run.cordonOwned && !run.originallyCordoned
-            ? "return-to-service"
-            : undefined
-          : "resume"
-        : canStart
-          ? "start"
-          : undefined;
-  const lead = done
-    ? "Maintenance verified"
-    : stopped
-      ? "Evacuation stopped"
-      : safe
-        ? "Evacuation complete"
-        : run || !canStart
-          ? "Keep " + name + " online"
-          : "Ready for review";
-  const summary = waiting
-    ? "The replacement is waiting for storage. Keep the remaining Pods on this worker."
-    : (done ? history?.nextAction : run?.status !== "returned" && run?.nextAction) ||
-      p?.findings[0]?.message ||
-      (canStart
-        ? "Review the impact before taking this worker out of service."
-        : "Check the blockers before continuing.");
   function check() {
     setError("");
     refresh();
@@ -390,8 +335,8 @@ export default function Evacuation({ detail, revision, refresh, back }: Props) {
   }
   async function submit(a: Action, apply = false) {
     // A suspended tab may submit before the deadline timer runs.
-    if (apply && (expired || !Number.isFinite(deadline) || Date.now() >= deadline)) {
-      setExpired(true);
+    if (apply && (expired || reviewExpired(confirm?.expires))) {
+      setTyped("");
       return;
     }
     if (
@@ -425,9 +370,9 @@ export default function Evacuation({ detail, revision, refresh, back }: Props) {
       });
       if (response.node !== request.node || response.uid !== request.uid)
         throw Error("Unexpected worker response. Refresh the worker.");
-      if ("action" in response && !apply && response.action === a && response.runId === request.runId) {
+      if ("action" in response && !apply) {
+        if (!reviewedWorker(request, response)) throw Error("Unexpected worker response. Refresh the worker.");
         setTyped("");
-        setExpired(!response.confirm || !Number.isFinite(response.confirm.expires) || response.confirm.expires * 1000 <= Date.now());
         setReview({ request, result: response });
       } else if ("steps" in response && apply && response.id && (!id || response.id === id)) {
         setReview(undefined);
@@ -452,7 +397,7 @@ export default function Evacuation({ detail, revision, refresh, back }: Props) {
       if (!controller.signal.aborted) setSaving(false);
     }
   }
-  const verdict = !!p && !blocked && (!id || !!run);
+  const verdict = available && !blocked;
   const verb =
     review?.request.action === "start"
       ? p?.cordoned
@@ -531,7 +476,7 @@ export default function Evacuation({ detail, revision, refresh, back }: Props) {
               aria-controls="ev-panel"
               onClick={() => setView(v)}
               onKeyDown={(e) => {
-                const n = { Home: 0, End: 3, ArrowLeft: (i + 3) % 4, ArrowRight: (i + 1) % 4 }[e.key];
+                const n = tabDestination(e.key, i, views.length);
                 if (n !== undefined) {
                   e.preventDefault();
                   setView(views[n]);
@@ -587,12 +532,7 @@ export default function Evacuation({ detail, revision, refresh, back }: Props) {
               <button className={waiting && !stopped ? "primary" : undefined} onClick={check} disabled={locked}>
                 {run ? "Recheck status" : "Refresh"}
               </button>
-              {stopped &&
-                p.writesEnabled &&
-                run.cordonOwned &&
-                !run.originallyCordoned &&
-                p.cordoned &&
-                !run.steps.some((s) => s.status.startsWith("waiting-")) && (
+              {canRelease && (
                   <button disabled={locked} onClick={e => requestReview("return-to-service", e.currentTarget)}>
                     {labels["return-to-service"]}
                   </button>
@@ -617,7 +557,7 @@ export default function Evacuation({ detail, revision, refresh, back }: Props) {
               {id ? "Run " + id : "Recent tasks"}
             </button>
             <span>Observed {stamp(run?.observedAt || p.observedAt)}</span>
-            {p.writesEnabled && run && !stopped && !done && !drained && (
+            {canStop && (
               <button disabled={locked} onClick={e => requestReview("stop", e.currentTarget)}>
                 Stop evacuation
               </button>

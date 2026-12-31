@@ -1,0 +1,87 @@
+import type { EvacuationPreview, EvacuationRun, EvacuationRequest, EvacuationReview } from "./api/generated";
+
+type Worker = { name: string; uid: string };
+
+export function reviewedWorker(request: EvacuationRequest, result: EvacuationReview) {
+  return result.node === request.node && result.uid === request.uid &&
+    result.action === request.action && result.runId === request.runId &&
+    (!result.confirm || (result.confirm.name === request.node && !!result.confirm.token));
+}
+
+export function evacuationEvidence(
+  { name, uid }: Worker, id: string, p?: EvacuationPreview, current?: EvacuationRun, lastReturn?: EvacuationRun,
+) {
+  // An active journal can outlive the source Node. Never display another
+  // identity's evacuation as evidence about the worker currently open.
+  const previous =
+    p?.activeRunId &&
+    current?.id === p.activeRunId &&
+    (current.uid !== uid || current.node !== name)
+      ? current
+      : undefined;
+  const run = previous ? undefined : current;
+  // A returned run is historical evidence. Only a fresh preflight can say
+  // whether the same worker is still accepting workloads.
+  const returned = !id && lastReturn?.uid === uid && lastReturn.node === name ? lastReturn : undefined;
+  const history = run ?? returned;
+  const mismatch = !!(
+    (p && (p.uid !== uid || p.node !== name)) ||
+    (run && (run.uid !== uid || run.node !== name || run.id !== id))
+  );
+  return { previous, run, returned, history, mismatch };
+}
+
+function nextAction(
+  p: EvacuationPreview | undefined, run: EvacuationRun | undefined,
+  canStart: boolean, safe: boolean, waiting: boolean,
+): EvacuationRequest["action"] | undefined {
+  if (!p?.writesEnabled || run?.status === "returned") return;
+  if (!run) return canStart ? "start" : undefined;
+  if (waiting && run.status !== "stopped") return;
+  if (run.status !== "ready-for-maintenance") return "resume";
+  if (safe && run.cordonOwned && !run.originallyCordoned) return "return-to-service";
+}
+
+export function evacuationDecision(
+  name: string, id: string, p: EvacuationPreview | undefined, evidence: ReturnType<typeof evacuationEvidence>,
+) {
+  const { run, history, returned, mismatch, previous } = evidence;
+  const waiting = run?.steps.some(step => step.status === "waiting-for-storage");
+  const drained = run?.status === "ready-for-maintenance";
+  const done = !p?.cordoned && (run?.status === "returned" || !!returned);
+  const stopped = run?.status === "stopped";
+  const safe =
+    !!run &&
+    drained &&
+    p?.cordoned &&
+    p.coverage === "complete" &&
+    run.steps.every((step) => step.status === "completed") &&
+    !run.findings.length;
+  const canStart = p?.eligible && p.coverage === "complete" && !id;
+  const canRelease = !!(stopped && p?.writesEnabled && run.cordonOwned &&
+    !run.originallyCordoned && p.cordoned && !run.steps.some(step => step.status.startsWith("waiting-")));
+  const canStop = !!(p?.writesEnabled && run && !stopped && !done && !drained);
+  const action = nextAction(p, run, !!canStart, !!safe, !!waiting);
+  const lead = done
+    ? "Maintenance verified"
+    : stopped
+      ? "Evacuation stopped"
+      : safe
+        ? "Evacuation complete"
+        : run || !canStart
+          ? "Keep " + name + " online"
+          : "Ready for review";
+  const summary = waiting
+    ? "The replacement is waiting for storage. Keep the remaining Pods on this worker."
+    : (done ? history?.nextAction : run?.status !== "returned" && run?.nextAction) ||
+      p?.findings[0]?.message ||
+      (canStart
+        ? "Review the impact before taking this worker out of service."
+        : "Check the blockers before continuing.");
+  const available = !mismatch && !previous && !!p && (!id || !!run);
+  return {
+    waiting, stopped, done, safe: available && !!safe, canStart: available && !!canStart,
+    action: available ? action : undefined, canRelease: available && canRelease,
+    canStop: available && canStop, lead, summary, available,
+  };
+}
