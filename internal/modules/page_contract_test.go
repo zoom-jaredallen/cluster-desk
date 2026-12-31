@@ -149,7 +149,7 @@ func moduleReply(req *http.Request, code int, body string) (*http.Response, erro
 
 func TestSignedViewerListKindOverride(t *testing.T) {
 	trust, key := trustFixture(t)
-	const override = `"kind":"Backup","listKind":"BackupInventory"`
+	const override = `"kind":"Backup","listKind":"backup-Inventory"`
 	std := versioned("backups", "1.0.0")
 	manifest := strings.Replace(std, `"kind":"Backup"`, override, 1)
 	base := loadVerified(t, "", trust)
@@ -161,9 +161,9 @@ func TestSignedViewerListKindOverride(t *testing.T) {
 		kind string
 		ok   bool
 	}{
-		{"explicit override", overridden, "BackupInventory", true},
+		{"explicit override", overridden, "backup-Inventory", true},
 		{"wrong list for override", overridden, "BackupList", false},
-		{"unexpected nonstandard kind", regular, "BackupInventory", false},
+		{"unexpected nonstandard kind", regular, "backup-Inventory", false},
 		{"default list kind", regular, "BackupList", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -188,9 +188,10 @@ func TestSignedViewerListKindOverride(t *testing.T) {
 	}
 	for _, m := range []string{
 		strings.Replace(example, `"kind":"Backup"`, override, 1),
-		strings.Replace(manifest, `"BackupInventory"`, `null`, 1),
-		strings.Replace(manifest, `"BackupInventory"`, `""`, 1),
-		strings.Replace(manifest, `"BackupInventory"`, `"invalid-list"`, 1),
+		strings.Replace(manifest, `"backup-Inventory"`, `null`, 1),
+		strings.Replace(manifest, `"backup-Inventory"`, `""`, 1),
+		strings.Replace(manifest, `"backup-Inventory"`, `"invalid/list"`, 1),
+		strings.Replace(manifest, `"backup-Inventory"`, `"Backup"`, 1),
 	} {
 		if _, err := parsePackage(key.Public().(ed25519.PublicKey), []byte(m), signed(key, m)); err == nil {
 			t.Fatal("accepted malformed or legacy override")

@@ -21,7 +21,7 @@ func (q *promotionSession) destination(dep *apps.Deployment, image string) (dest
 	var dst destinationSnapshot
 	var nodes []*core.Node
 	if q.access.coverage == "cluster" {
-		visible, more, err := imageObservationPage[core.Node](q.ctx, q.updates.clients, "", "", "nodes", "Node")
+		visible, more, err := imageNodeObservations(q.ctx, q.updates.clients)
 		if err != nil || more {
 			return dst, kube.E(409, "Destination node inventory is unavailable or incomplete.")
 		}

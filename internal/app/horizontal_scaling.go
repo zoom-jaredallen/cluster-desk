@@ -241,16 +241,24 @@ func horizontalInventory(ctx context.Context, clients *kube.Clients, ns string) 
 	}
 	return diagnosticRead(ctx, []string{ns}, meta.ListOptions{}, func(ns string, options meta.ListOptions) ([]auto.HorizontalPodAutoscaler, string, error) {
 		res := kube.PageResource{GroupVersionResource: kube.AutoscalerResource, Kind: "HorizontalPodAutoscaler"}
-		page, err := kube.ReadResourcePage[auto.HorizontalPodAutoscaler](ctx, clients, res, ns, kube.PageQuery{Continue: options.Continue, Limit: options.Limit})
+		type autoscalerRow struct {
+			kube.ItemType                `json:",inline"`
+			auto.HorizontalPodAutoscaler `json:",inline"`
+		}
+		page, err := kube.ReadResourcePage[autoscalerRow](ctx, clients, res, ns, kube.PageQuery{Continue: options.Continue, Limit: options.Limit})
 		if err != nil {
 			return nil, "", err
 		}
+		items := make([]auto.HorizontalPodAutoscaler, len(page.Items))
 		for i := range page.Items {
-			if row := &page.Items[i]; !res.MatchesItem(row.Kind, row.APIVersion) {
+			row := &page.Items[i]
+			if !row.ItemType.Matches(res) {
 				return nil, "", kube.E(502, "Unexpected autoscaler inventory.")
 			}
+			items[i] = row.HorizontalPodAutoscaler
+			items[i].TypeMeta = row.ItemType.Meta()
 		}
-		return page.Items, page.Continue, nil
+		return items, page.Continue, nil
 	})
 }
 

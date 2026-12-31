@@ -230,7 +230,7 @@ func (q *imageUpdateSession) candidateChecks() (*imageCandidateChecks, error) {
 	if len(cfg) == 0 || q.server.Mode == "managed" && !q.server.allNamespaceAdmin(q.r) {
 		return c, nil
 	}
-	nodes, more, nodeErr := imageObservationPage[core.Node](q.ctx, q.clients, "", "", "nodes", "Node")
+	nodes, more, nodeErr := imageNodeObservations(q.ctx, q.clients)
 	if nodeErr == nil && !more {
 		c.nodes = nodes
 	}

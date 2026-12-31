@@ -57,7 +57,7 @@ func traceResource(kind string) schema.GroupVersionResource {
 // Decode only join keys and health evidence. Never carry pod environments,
 // arbitrary controller messages or Helm values into the graph.
 type traceObject struct {
-	meta.TypeMeta
+	meta.TypeMeta   `json:"-"`
 	meta.ObjectMeta `json:"metadata"`
 	Spec            struct {
 		networking.IngressSpec
@@ -101,14 +101,18 @@ func (o *traceObject) id() string { return o.Kind + "/" + string(o.UID) }
 
 func decodeTraceObject(raw []byte, kind, ns, name string) (*traceObject, error) {
 	var o traceObject
-	version := traceResource(kind).GroupVersion().String()
-	issues, err := strict.UnmarshalStrict(raw, &o, strict.DisallowDuplicateFields)
+	id := kube.PageResource{GroupVersionResource: traceResource(kind), Kind: kind}
+	row := struct {
+		kube.ItemType `json:",inline"`
+		*traceObject
+	}{traceObject: &o}
+	issues, err := strict.UnmarshalStrict(raw, &row, strict.DisallowDuplicateFields)
 	if err != nil || len(issues) != 0 || !diagnosticIdentity(&o, ns, name) || !deliveryIdentityToken(string(o.UID)) || !deliveryIdentityToken(o.ResourceVersion) ||
-		(o.Kind != "" && o.Kind != kind) || (o.APIVersion != "" && o.APIVersion != version) ||
-		(name != "" && (o.Kind == "" || o.APIVersion == "")) {
+		!row.ItemType.Matches(id) || name != "" && (row.ItemKind == "" || row.ItemAPIVersion == "") {
 		return nil, errBadPage
 	}
-	o.Kind, o.APIVersion = kind, version
+	o.Kind, o.APIVersion = id.Kind, id.GroupVersion().String()
+
 	o.ManagedFields = nil
 	o.Annotations = map[string]string{"meta.helm.sh/release-name": o.Annotations["meta.helm.sh/release-name"], "meta.helm.sh/release-namespace": o.Annotations["meta.helm.sh/release-namespace"]}
 	if kind == "Service" {

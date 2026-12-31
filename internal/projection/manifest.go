@@ -43,7 +43,7 @@ type ListKind string
 
 func (kind *ListKind) UnmarshalJSON(raw []byte) error {
 	var value string
-	if json.Unmarshal(raw, &value) != nil || !kindName.MatchString(value) {
+	if json.Unmarshal(raw, &value) != nil || !listKindName.MatchString(value) {
 		return errors.New("listKind must be a valid Kubernetes kind")
 	}
 	*kind = ListKind(value)
@@ -51,11 +51,12 @@ func (kind *ListKind) UnmarshalJSON(raw []byte) error {
 }
 
 var (
-	Label      = regexp.MustCompile(`^[a-z][a-z0-9-]{0,61}[a-z0-9]$|^[a-z]$`)
-	DNSLabel   = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]*[a-z0-9])?$`)
-	plural     = regexp.MustCompile(`^[a-z][a-z0-9]{0,62}$`)
-	kindName   = regexp.MustCompile(`^[A-Z][A-Za-z0-9]{0,62}$`)
-	columnName = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9 ]{0,30}$`)
+	Label        = regexp.MustCompile(`^[a-z][a-z0-9-]{0,61}[a-z0-9]$|^[a-z]$`)
+	DNSLabel     = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]*[a-z0-9])?$`)
+	plural       = regexp.MustCompile(`^[a-z][a-z0-9]{0,62}$`)
+	kindName     = regexp.MustCompile(`^[A-Z][A-Za-z0-9]{0,62}$`)
+	listKindName = regexp.MustCompile(`^[A-Za-z]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?$`)
+	columnName   = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9 ]{0,30}$`)
 )
 
 // CheckDraft validates an unpublished v2 manifest. This never returns a
@@ -134,8 +135,8 @@ func validateResources(resources []Resource, apiVersion string) error {
 		if !plural.MatchString(res.Version) || !plural.MatchString(res.Resource) || !kindName.MatchString(res.Kind) || res.Resource == "secrets" || strings.EqualFold(res.Kind, "Secret") {
 			return fmt.Errorf("resource %d has an invalid or reserved version, resource or kind", i+1)
 		}
-		if res.ListKind != "" && apiVersion != manifestV2 {
-			return fmt.Errorf("resource %d can only declare listKind in a v2 viewer", i+1)
+		if res.ListKind != "" && (apiVersion != manifestV2 || string(res.ListKind) == res.Kind) {
+			return fmt.Errorf("resource %d can only declare a distinct listKind in a v2 viewer", i+1)
 		}
 		key := res.Group + "/" + res.Version + "/" + res.Resource
 		if seen[key] {

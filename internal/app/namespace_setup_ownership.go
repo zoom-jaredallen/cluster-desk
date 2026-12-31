@@ -28,9 +28,9 @@ func (q *setupSession) fluxOwners(api coreclient.CoreV1Interface) (namespace, po
 		return false, false, false
 	}
 	type owner struct {
-		meta.TypeMeta
-		Metadata meta.ObjectMeta `json:"metadata"`
-		Status   struct {
+		kube.ItemType `json:",inline"`
+		Metadata      meta.ObjectMeta `json:"metadata"`
+		Status        struct {
 			Inventory struct {
 				Entries []struct {
 					ID string `json:"id"`
@@ -48,7 +48,7 @@ func (q *setupSession) fluxOwners(api coreclient.CoreV1Interface) (namespace, po
 		}
 		return page.Items, page.Continue, nil
 	}, func(o *owner) error {
-		if o.Kind != "Kustomization" || o.APIVersion != gvr.GroupVersion().String() || !rolloutIdentity(&o.Metadata, "", "") || o.Status.Inventory.Entries == nil {
+		if o.ItemKind != "Kustomization" || string(o.ItemAPIVersion) != gvr.GroupVersion().String() || !rolloutIdentity(&o.Metadata, "", "") || o.Status.Inventory.Entries == nil {
 			return invalid
 		}
 		for _, entry := range o.Status.Inventory.Entries {

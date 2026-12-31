@@ -65,8 +65,10 @@ function validate(m: Manifest) {
     field(r.group, path + ".group", rule.group.pattern, rule.group.maxLength);
     field(r.version, path + ".version", rule.version.pattern);
     field(r.kind, path + ".kind", rule.kind.pattern);
-    if (r.listKind !== undefined)
+    if (r.listKind !== undefined) {
       field(r.listKind, path + ".listKind", rule.listKind.pattern);
+      if (r.listKind === r.kind) throw new TypeError("Use a distinct " + path + ".listKind");
+    }
     field(r.resource, path + ".resource", rule.resource.pattern);
     if (new RegExp(rule.kind.not.pattern).test(r.kind))
       throw new TypeError("Reserved " + path + ".kind");
