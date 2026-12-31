@@ -16,9 +16,9 @@ import (
 func TestPromotionJournalMeasurements(t *testing.T) {
 	f := newPromotionFixture(t)
 	type snapshot struct {
-		records, keys, bytes int
-		file                 int64
-		hash                 string
+		records, keys, bytes, heads, largest int
+		file                                 int64
+		hash                                 string
 	}
 	observe := func() snapshot {
 		h := sha256.New()
@@ -27,6 +27,9 @@ func TestPromotionJournalMeasurements(t *testing.T) {
 			return tx.EachPrefix(state.Meta, "promotion", func(k string, v []byte) error {
 				if strings.HasPrefix(k, promotionJournal) {
 					n.records++
+					n.largest = max(n.largest, len(k)+len(v))
+				} else if strings.HasPrefix(k, promotionHeads) {
+					n.heads += len(k) + len(v)
 				}
 				n.keys++
 				h.Write([]byte(k))
@@ -48,11 +51,18 @@ func TestPromotionJournalMeasurements(t *testing.T) {
 	}
 	measure := func() {
 		n := observe()
-		t.Logf("operations=%d entries=%d logical bytes=%d database bytes=%d", n.records, n.keys, n.bytes, n.file)
+		t.Logf("operations=%d entries=%d record-B=%d largest-B=%d head-B=%d database-B=%d available-B=%d", n.records, n.keys, n.bytes-n.heads, n.largest, n.heads, n.file, promotionAvailable(t, f.dbPath))
 	}
 	measure()
 	var last string
-	for i := range 5 {
+	pairs := 5
+	if os.Getenv("CLUSTERDESK_PROMOTION_DIAGNOSTIC") == "1" {
+		pairs = 500
+	}
+	for i := range pairs {
+		if i > 0 && i%50 == 0 {
+			f.restart()
+		}
 		in := f.selection()
 		for j := range 2 {
 			if j == 1 {
@@ -68,17 +78,26 @@ func TestPromotionJournalMeasurements(t *testing.T) {
 			if applied.Phase != "verified" {
 				t.Fatal(applied.Phase)
 			}
-			if i == 0 {
+			if j == 1 && (i == 4 || i == 49) {
 				measure()
 			}
 		}
 	}
-	measure()
-	before := observe()
-	for range 25 {
-		f.report(http.MethodGet, "production/promotions/operations/"+last, promotionInput{}, 200)
+	if pairs > 5 {
+		measure()
 	}
-	if before != observe() || before.records != 10 || f.writes != 10 {
+	before := observe()
+	counter := &promotionCommitProbe{Store: f.engine.db}
+	f.engine.db = counter
+	for _, id := range []string{"operation-0-0", last} {
+		for range 25 {
+			out := f.report(http.MethodGet, "production/promotions/operations/"+id, promotionInput{}, 200)
+			if out.RequestID != id {
+				t.Fatal("wrong receipt")
+			}
+		}
+	}
+	if before != observe() || before.records != 2*pairs || f.writes != 2*pairs || counter.updates != 0 {
 		t.Fatal("receipt reads changed storage or repeated submission")
 	}
 }

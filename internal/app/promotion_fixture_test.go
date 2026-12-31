@@ -30,6 +30,7 @@ import (
 )
 
 type promotionFixture struct {
+	engine    *promotionEngine
 	t         *testing.T
 	server    *Server
 	git       *proposalFixture
@@ -147,6 +148,7 @@ func (f *promotionFixture) restart() {
 	f.server.Desk = &Desk{db: db, path: f.dbPath}
 	f.mux = http.NewServeMux()
 	e := newPromotionEngine(f.server)
+	f.engine = e
 	if f.git != nil {
 		e.updates.gitConfig = func() (client.GitConnection, gitvm.Git) {
 			return client.GitConnection{Configured: true}, f.git.q.git
