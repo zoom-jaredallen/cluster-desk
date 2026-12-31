@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { operationsRoute } from "./console-routes";
 import { routeFor } from "./group-route";
-import { lbLocation } from "./load-balancer-route";
+import { networkingRoute } from "./networking-routes";
 import { inventoryURL, resourceURL } from "./resource-route";
 import { pages, namespaced, type Page, type Disk } from "./model";
 import type { KnownDisk } from "./actions";
@@ -42,6 +42,7 @@ export function useConsoleNavigation(brandName: string) {
   const networkQuery = new URLSearchParams(location.hash.split("?")[1]);
   const networkScope = networkQuery.get("scope") || namespace;
   const operations = operationsRoute(page);
+  const networking = networkingRoute(page);
   const operationsDetail =
     page === "diagnostics"
       ? networkQuery.get("node") || networkQuery.get("pod")
@@ -86,8 +87,8 @@ export function useConsoleNavigation(brandName: string) {
           ? operationsDetail || ""
           : storagePage
             ? storageDetail || ""
-            : page === "ingresses"
-              ? networkQuery.get("ingress") || ""
+            : networking
+              ? networkQuery.get(networking.detail) || ""
               : page === "certificates"
                 ? networkQuery.get("certificate") ||
                   networkQuery.get("request") ||
@@ -97,15 +98,9 @@ export function useConsoleNavigation(brandName: string) {
                     : networkQuery.get("create") === "csr"
                       ? "Submit signing request"
                       : "")
-                : page === "load-balancers"
-                  ? lbLocation().name
-                  : group
-                    ? groupTitle || (group === "new" ? "Create group" : "Group")
-                    : page === "namespaces"
-                      ? namespace
-                      : page === "dns"
-                        ? networkQuery.get("record") || ""
-                        : "";
+                : group
+                  ? groupTitle || (group === "new" ? "Create group" : "Group")
+                  : page === "namespaces" ? namespace : "";
   useEffect(() => {
     let previous = location.hash;
     const change = (event: HashChangeEvent) => {
@@ -204,7 +199,7 @@ export function useConsoleNavigation(brandName: string) {
   return {
     route, sheet, setSheet, menu, setMenu, notice, setNotice,
     openNav, closeNav, isTemplate, setTemplate, setGroupTitle, dirty,
-    networkQuery, networkScope, operations, storagePage, storageDetail,
+    networkQuery, networkScope, operations, networking, storagePage, storageDetail,
     observePage, itemPage, parentURL, detail, navigate, go, pick, intent, returnRow,
   };
 }

@@ -17,7 +17,7 @@ import { guestURL } from "./vm-route";
 import { certificateBack, certificateURL } from "./certificate-navigation";
 import { dnsLink } from "./dns-navigation";
 import { diagnosticBack } from "./diagnostics-navigation";
-import { lbLocation, lbBack } from "./load-balancer-route";
+import { NetworkingScreen, networkingAccess, networkingRoutes } from "./networking-routes";
 import { groupURL, libraryURL } from "./group-route";
 import { NamespaceDiscovery, canReadInstallations } from "./access";
 import { NamespaceScope } from "./namespace-scope";
@@ -30,9 +30,7 @@ import {
   Bell,
   Box,
   LayoutGrid,
-  Network,
   Waypoints,
-  Globe,
   Database,
   Camera,
   ChartNoAxesCombined,
@@ -129,9 +127,6 @@ const CreateWorkload = onDemand<
 const Activity = onDemand<Parameters<typeof import("./activity").Activity>[0]>(
   () => import("./activity").then((m) => ({ default: m.Activity })),
 );
-const LoadBalancers = onDemand<
-  Parameters<typeof import("./load-balancers").LoadBalancers>[0]
->(() => import("./load-balancers").then((m) => ({ default: m.LoadBalancers })));
 const VirtualNetworks = onDemand<
   Parameters<typeof import("./virtual-networks").VirtualNetworks>[0]
 >(() =>
@@ -168,11 +163,7 @@ const Certificates = import.meta.env.DEV
       "Certificate",
       "Certificates",
     );
-const DNS = lazy(() => import("./dns"));
 const ArchivedDeployments = lazy(() => import("./workload-protection").then(m => ({ default: m.ArchivedDeployments })));
-const Ingresses = lazy(() =>
-  import("./ingresses").then((m) => ({ default: m.Ingresses })),
-);
 function operationsBack(page: Page) {
   if (page === "diagnostics") return diagnosticBack(location.hash);
   const q = new URLSearchParams(location.hash.split("?")[1]);
@@ -214,19 +205,6 @@ function storageBack(page: Page) {
   const q = new URLSearchParams(location.hash.split("?")[1]);
   for (const key of ["scope", "claim", "volume", "class", "snapshot", "create"])
     q.delete(key);
-  return "#/" + page + (q.size ? "?" + q : "");
-}
-function networkBack(page: "ingresses") {
-  const q = new URLSearchParams(location.hash.split("?")[1]);
-  for (const k of [
-    "scope",
-    "certificate",
-    "ingress",
-    "tab",
-    "create",
-    "service",
-  ])
-    q.delete(k);
   return "#/" + page + (q.size ? "?" + q : "");
 }
 const DeskSettings = lazy(() => import("./desk-settings"));
@@ -302,7 +280,7 @@ function Console({ loginState, revision, setRev }: {
   const {
     route, sheet, setSheet, menu, setMenu, notice, setNotice,
     openNav, closeNav, isTemplate, setTemplate, setGroupTitle, dirty,
-    networkQuery, networkScope, operations, storagePage, storageDetail,
+    networkQuery, networkScope, operations, networking, storagePage, storageDetail,
     observePage, itemPage, parentURL, detail, navigate, go, pick, intent, returnRow,
   } = useConsoleNavigation(brand.name);
   const { page, namespace, group, tab } = route;
@@ -355,16 +333,12 @@ function Console({ loginState, revision, setRev }: {
     (optional && !!cap.data && !known.has(moduleID)) ||
     ((page === "vms" || page === "disks") && !featureEnabled(page));
   const proxyViewer = session.data?.mode === "proxy-viewer";
-  const dnsEnabled =
-    !!session.data &&
-    (("dnsAdmin" in session.data && session.data.dnsAdmin === true) ||
-      ("dnsReader" in session.data && session.data.dnsReader === true));
+  const networkAccess = networkingAccess(session.data, featureEnabled("vms"), known.has("workloads"));
+  const { dns: dnsEnabled, routing: routingEnabled } = networkAccess;
   const deliveryEnabled = !proxyViewer && known.has("gitops");
   const operationsEnabled = !proxyViewer && known.has("workloads");
   const storageEnabled =
     !proxyViewer && (featureEnabled("disks") || known.has("workloads"));
-  const routingEnabled =
-    !proxyViewer && (featureEnabled("vms") || known.has("workloads"));
   const certificateWorkspace = page === "certificates" && !proxyViewer;
   const showGuestAdministration =
     featureEnabled("vms") &&
@@ -378,7 +352,7 @@ function Console({ loginState, revision, setRev }: {
       ? storageDetail
       : page === "certificates" && networkQuery.get("scope")
         ? networkQuery.get("certificate")
-        : page === "dns" || page === "ingresses" || page === "load-balancers"
+        : networking
           ? detail
           : page === "rollouts"
             ? networkQuery.get("workload")
@@ -459,13 +433,7 @@ function Console({ loginState, revision, setRev }: {
         ...(vmsEnabled && !proxyViewer
           ? [{ page: "virtual-networks" as const, icon: Waypoints }]
           : []),
-        ...(routingEnabled
-          ? [
-              { page: "load-balancers" as const, icon: Network },
-              { page: "ingresses" as const, icon: Globe },
-            ]
-          : []),
-        ...(dnsEnabled ? [{ page: "dns" as const, icon: Waypoints }] : []),
+        ...networkingRoutes.filter(route => networkAccess[route.access]),
         ...(known.has("certificates")
           ? [{ page: "certificates" as const, icon: ShieldCheck }]
           : []),
@@ -491,9 +459,7 @@ function Console({ loginState, revision, setRev }: {
     !observePage &&
     (operations?.inventory ?? true) &&
     !storagePage &&
-    page !== "load-balancers" &&
-    page !== "dns" &&
-    page !== "ingresses" &&
+    (networking?.inventory ?? true) &&
     page !== "security-groups" &&
     page !== "namespaces" &&
     !platform &&
@@ -909,15 +875,11 @@ function Console({ loginState, revision, setRev }: {
                                 ? operationsBack(page)
                                 : storagePage
                                   ? storageBack(page)
-                                  : page === "load-balancers"
-                                    ? lbBack()
+                                  : networking
+                                    ? networking.back()
                                     : page === "certificates"
                                       ? certificateBack()
-                                      : page === "ingresses"
-                                        ? networkBack(page)
-                                        : page === "dns"
-                                          ? dnsLink()
-                                          : pageURL("namespaces", context)
+                                      : pageURL("namespaces", context)
                     }
                   >
                     {pageName}
@@ -1005,7 +967,7 @@ function Console({ loginState, revision, setRev }: {
                 <ChevronDown size={14} />
               </button>
             )}{" "}
-            {operations?.refresh !== "screen" &&
+            {(networking ?? operations)?.refresh !== "screen" &&
               page !== "monitoring" &&
               !(page === "gitops" && deliveryEnabled) && (
                 <ToolButton
@@ -1213,29 +1175,21 @@ function Console({ loginState, revision, setRev }: {
                 <Suspense fallback={<p>Opening settings…</p>}>
                   <DeskSettings identity={session.data!} revision={revision} />
                 </Suspense>
-              ) : enabled && page === "dns" ? (
-                dnsEnabled ? (
-                  <Suspense fallback={<p role="status">Loading DNS…</p>}>
-                    <DNS
-                      admin={session.data?.dnsAdmin === true}
-                      key={JSON.stringify([
-                        session.data?.mode,
-                        session.data?.username,
-                        namespace,
-                      ])}
-                      namespace={namespace}
-                      revision={revision}
-                      writable={writable}
-                      vms={featureEnabled("vms")}
-                    />
-                  </Suspense>
-                ) : (
-                  <p role="status">
-                    DNS administration requires cluster administrator access.
-                    For read-only inventory, sign in with an enrolled namespace
-                    role.
-                  </p>
-                )
+              ) : enabled && networking ? (
+                <NetworkingScreen
+                  route={networking}
+                  access={networkAccess}
+                  checking={cap.busy}
+                  namespace={namespace}
+                  scope={networkScope}
+                  name={detail}
+                  revision={revision}
+                  session={session.data}
+                  admin={admin}
+                  writable={writable}
+                  vms={featureEnabled("vms")}
+                  workloads={known.has("workloads")}
+                />
               ) : enabled && observePage && !proxyViewer ? (
                 (
                   page === "gitops" || page === "drift"
@@ -1332,49 +1286,29 @@ function Console({ loginState, revision, setRev }: {
                       : "Enable Workloads or Disks in a full console session to use storage management."}
                   </p>
                 )
-              ) : enabled &&
-                (page === "ingresses" || page === "load-balancers") &&
-                !routingEnabled ? (
-                <p role="status">
-                  {cap.busy
-                    ? "Checking access…"
-                    : "Enable Workloads or Virtual machines in a full console session to use networking."}
-                </p>
-              ) : enabled &&
-                (page === "ingresses" ||
-                  (certificateWorkspace && known.has("certificates"))) ? (
+              ) : enabled && certificateWorkspace && known.has("certificates") ? (
                 <Suspense fallback={<p role="status">Loading workspace…</p>}>
-                  {page === "ingresses" ? (
-                    <Ingresses
-                      operationsEnabled={operationsEnabled}
-                      key={namespace + "/" + networkScope + "/" + detail}
-                      namespace={namespace}
-                      revision={revision}
-                      writable={admin && canWrite(session.data, networkScope)}
-                    />
-                  ) : (
-                    <Certificates
-                      observations={certificateObservations}
-                      ingressesEnabled={routingEnabled}
-                      key={namespace}
-                      namespace={namespace}
-                      revision={revision}
-                      writable={
-                        admin &&
-                        canWrite(
-                          session.data,
-                          networkQuery.get("issuerNamespace") || networkScope,
-                        )
-                      }
-                      canWrite={(ns) => admin && canWrite(session.data, ns)}
-                      logAccess={
-                        admin &&
-                        !!session.data?.writable &&
-                        (session.data.mode !== "managed" ||
-                          !!session.data.allNamespaceAdmin)
-                      }
-                    />
-                  )}
+                  <Certificates
+                    observations={certificateObservations}
+                    ingressesEnabled={routingEnabled}
+                    key={namespace}
+                    namespace={namespace}
+                    revision={revision}
+                    writable={
+                      admin &&
+                      canWrite(
+                        session.data,
+                        networkQuery.get("issuerNamespace") || networkScope,
+                      )
+                    }
+                    canWrite={(ns) => admin && canWrite(session.data, ns)}
+                    logAccess={
+                      admin &&
+                      !!session.data?.writable &&
+                      (session.data.mode !== "managed" ||
+                        !!session.data.allNamespaceAdmin)
+                    }
+                  />
                 </Suspense>
               ) : page === "virtual-networks" &&
                 enabled &&
@@ -1394,20 +1328,6 @@ function Console({ loginState, revision, setRev }: {
                   allowed={allowed}
                   admin={admin && writable}
                   writable={(ns) => admin && canWrite(session.data, ns)}
-                />
-              ) : page === "load-balancers" && enabled ? (
-                <LoadBalancers
-                  key={
-                    namespace + "/" + lbLocation().name + "/" + lbLocation().ns
-                  }
-                  namespace={namespace}
-                  revision={revision}
-                  ingressesEnabled={routingEnabled}
-                  workloadsEnabled={known.has("workloads")}
-                  writable={
-                    admin &&
-                    canWrite(session.data, lbLocation().ns || namespace)
-                  }
                 />
               ) : page === "security-groups" && enabled ? (
                 showGuestAdministration ? (
