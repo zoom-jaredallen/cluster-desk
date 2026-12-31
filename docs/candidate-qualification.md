@@ -2,6 +2,18 @@
 
 The 1.0 series covers the [0.5–1.0 implementation milestones](superpowers/plans/2026-12-03-release-roadmap.md). Use the [release record](validation.md) for published digests. Treat migration on heterogeneous-core RK3588 hosts as experimental.
 
+## RC102 on Kubelab
+
+31 December 2026 AEDT · [Publication and recovery](validation.md#rc102-on-kubelab) · [Phase 15 verification](development/phase-15-verification.md)
+
+**Source and image.** The combined local suite passed at `0e29c03` after separating ignored historical test overlays from Go package discovery. Coverage included 654 Chromium cases, 131 web unit cases, seven fixture checks, four viewer SDK cases, certificate and developer browser tests, race, vet, chart and contract checks. Native ARM64 and AMD64 image and developer jobs passed. On the Mac both private and published ARM64 containers passed read-only health and readiness checks, denied anonymous inventory and served the same application asset.
+
+**Kubelab.** Verified all seven nodes, Flux source revision, operator access and protected ingress. All 33 focused manifest checks passed for each stage and switch. Strict server dry runs passed. The staging renders kept the original 77 and then 79 resources unchanged, adding only two sources each time. Switching to RC101 changed only the chart reference. The RC102 switch changed the reference and digest. Helm output differed only in the expected chart labels and image.
+
+Flux observed all four commits separately. Revision 200 installed `1.5.0-rc.102+0e29c03c648e` with the reviewed image. Helm history and the single new ReplicaSet showed one upgrade and zero mixed revisions. Two further acknowledged reconciliations preserved Helm history and the serving Pod. ARM64 worker `radxa-cm5-4` had a Ready endpoint and zero console restarts. The Deployment, retained claim, volume, grants and job schedule kept their identities. Pod listing remained allowed and ClusterRoleBinding creation denied for the console identity. Anonymous ingress returned 401. The authenticated session and workload calls returned 200. Apps and Marketplace reloaded without browser errors. The same unrelated overdue lease was present before and after. The scheduled verification job passed at 19:15 AEDT.
+
+**Limits.** No Pi5 change or endurance result. SSH and HTTPS were unreachable. Repeat identity and prior revision checks before upgrading. Keep revision 47 as the performance reference and compare with the [RC101 window](#rc101-on-pi5-and-kubelab). No live AMD64, destructive rollback or Marketplace installation was attempted.
+
 ## RC101 on Pi5 and Kubelab
 
 31 December 2026 AEDT · [Publication and rollback](validation.md#rc101-on-pi5-and-kubelab) · [Phase 14 qualification](development/phase-14-verification.md)

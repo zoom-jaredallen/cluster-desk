@@ -13,7 +13,7 @@ These phases start from RC101. Each phase is independently releasable. No releas
 
 ## Phase 15
 
-[Implementation and verification](../phase-15-verification.md) cover the local application branch and two staged Kubelab commits. Shared rollout remains pending.
+[Implementation and verification](../phase-15-verification.md) · [RC102 publication and staged migration](../../validation.md#rc102-on-kubelab)
 
 ### R4 Flux release pairing
 

@@ -1,5 +1,29 @@
 # Cluster Desk qualification · 31 December 2026
 
+## RC102 on Kubelab
+
+31 December 2026 AEDT · [Source](https://github.com/zoom-jaredallen/cluster-desk/commit/0e29c03c648eb5b1290f5abe653225fbed7707fb) · [Qualification](candidate-qualification.md#rc102-on-kubelab)
+
+Phase 15 fast-forwarded to `ceb8c4c`. Tag `v1.5.0-rc.102` points to `0e29c03`. [Verify and package](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/52922684937), [CodeQL](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/52922683571), [signed workspaces](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/52922685086) and [tag publication](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/52925743870) passed. Verified the GHCR tag, release provenance, both platform manifests and all eight files against the workflow report. No separate console GitHub Release.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| Image index | `4f690c8b88b2a9d7ebfa9a736e5e3bba0dec48883612c5c641045d80a1c38791` |
+| linux/amd64 | `44ab4846b27cf4a6e194b590fd39ed13f1589904c0cfb51ca13e8eb1d0016b7e` |
+| linux/arm64 | `6319ddebca51145ba77f86e6cb1eea76ac14d08c93a2d659e7214999461a87ba` |
+| cluster-desk-1.5.0-rc.102.tgz | `7bbd98accaeb0ee774f2f1cdf4c2ac4d3095b473b35693381f3dcbcdc858de98` |
+| cluster-desk-values.yaml | `9887cd55f9705a10e41936eb427d6159f233a5b9b8418d54eae569a741b13f72` |
+| deskapp-darwin-amd64.tar.gz | `d052f407450fa13621e1342252716f4e010950d76a32978c2633820de346aa4d` |
+| deskapp-darwin-arm64.tar.gz | `77c7f86f3a7d61d9210d3c8d2615f40e775857633a2e7332c8bc8b434d715cb5` |
+| deskapp-linux-amd64.tar.gz | `56fa40799d44575a0143c11fdad25b33b56f535b718cdcadeaf5c5b5c2f40759` |
+| deskapp-linux-arm64.tar.gz | `7a665cd424671ea5ecdcf7abab81e7ddb3868293e04d50273f1e36a896938738` |
+| offline-amd64.tar.gz | `0528b5ae47a2362d4d288e12a42aad0179ac8acdf67e69d77b0f3140dd0944bd` |
+| offline-arm64.tar.gz | `6a8bcc18bb7867b63c67723864b7b60b786eb70db49b6300e3298724a682d4a1` |
+
+**Flux history.** [Staged RC101](https://github.com/zoom-jaredallen/kubelab/commit/f4c494d1) and [adopted its HelmChart](https://github.com/zoom-jaredallen/kubelab/commit/cce91bfb) at revision 199. [Staged RC102](https://github.com/zoom-jaredallen/kubelab/commit/d00e0c40) while revision 199 served. [Switched the pair](https://github.com/zoom-jaredallen/kubelab/commit/40fef70d) in revision 200. After each staging commit the deployment template and serving Pod were unchanged. The Kubernetes Service proxy returned 502. Used a temporary loopback forward and [verified the downloaded artifact](development/release.md#verify-before-switching) against live controller status and the distribution before each switch. The checker change at `e8f7491` is release tooling only.
+
+**Recovery.** Verify the retained RC101 GitRepository and HelmChart `cluster-desk-6501bbd3b06e` and [RC101 index](#rc101-on-pi5-and-kubelab). Revert only the switch `40fef70d` through Git, preserving both staged sources. Follow the [recovery checks](development/release.md#4-recover). Pi5 was unreachable during publication. Its last verified installation was RC101 revision 53.
+
 ## RC101 on Pi5 and Kubelab
 
 31 December 2026 AEDT · [Source](https://github.com/zoom-jaredallen/cluster-desk/commit/6501bbd3b06e528e3b794efdf901538b802f63af) · [Endurance and lab qualification](candidate-qualification.md#rc101-on-pi5-and-kubelab)
