@@ -1,5 +1,11 @@
 # Cluster Desk qualification · 31 December 2026
 
+## RC102 on Pi5
+
+31 December 2026 AEDT · Standalone Helm revision 54 runs the [RC102 distribution](#rc102-on-kubelab). After restoring power, the Pi5 completed [two hours of endurance testing](candidate-qualification.md#rc102-on-pi5). The active ARM64 image configuration matched the verified platform image. Promotion writes remain off.
+
+**Recovery.** Verify storage, operations, grants and retained image availability before restoring the [RC101 pair](#rc101-on-pi5-and-kubelab) from Helm revision 53. Check the serving image, readiness, access, claim and authenticated navigation after recovery.
+
 ## RC102 on Kubelab
 
 31 December 2026 AEDT · [Source](https://github.com/zoom-jaredallen/cluster-desk/commit/0e29c03c648eb5b1290f5abe653225fbed7707fb) · [Qualification](candidate-qualification.md#rc102-on-kubelab)
@@ -22,7 +28,7 @@ Phase 15 fast-forwarded to `ceb8c4c`. Tag `v1.5.0-rc.102` points to `0e29c03`. [
 
 **Flux history.** [Staged RC101](https://github.com/zoom-jaredallen/kubelab/commit/f4c494d1) and [adopted its HelmChart](https://github.com/zoom-jaredallen/kubelab/commit/cce91bfb) at revision 199. [Staged RC102](https://github.com/zoom-jaredallen/kubelab/commit/d00e0c40) while revision 199 served. [Switched the pair](https://github.com/zoom-jaredallen/kubelab/commit/40fef70d) in revision 200. After each staging commit the deployment template and serving Pod were unchanged. The Kubernetes Service proxy returned 502. Used a temporary loopback forward and [verified the downloaded artifact](development/release.md#verify-before-switching) against live controller status and the distribution before each switch. The checker change at `e8f7491` is release tooling only.
 
-**Recovery.** Verify the retained RC101 GitRepository and HelmChart `cluster-desk-6501bbd3b06e` and [RC101 index](#rc101-on-pi5-and-kubelab). Revert only the switch `40fef70d` through Git, preserving both staged sources. Follow the [recovery checks](development/release.md#4-recover). Pi5 was unreachable during publication. Its last verified installation was RC101 revision 53.
+**Recovery.** Verify the retained RC101 GitRepository and HelmChart `cluster-desk-6501bbd3b06e` and [RC101 index](#rc101-on-pi5-and-kubelab). Revert only the switch `40fef70d` through Git, preserving both staged sources. Follow the [recovery checks](development/release.md#4-recover).
 
 ## RC101 on Pi5 and Kubelab
 
