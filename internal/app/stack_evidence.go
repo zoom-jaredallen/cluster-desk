@@ -25,75 +25,13 @@ func (q *stackRequest) binding(key string, obj meta.Object, name string) error {
 }
 
 func (q *stackRequest) references() error {
-	// Keep the apiserver response local and project only identity and key
-	// presence. Secret bodies are never returned or written to the journal.
-	secrets := map[string]*core.Secret{}
-	configs := map[string]*core.ConfigMap{}
-	secret := func(name, key string) error {
-		v, ok := secrets[name]
-		if !ok {
-			if err := q.permit("", "secrets", "get", name); err != nil {
-				return err
-			}
-			var err error
-			v, err = q.core.Secrets(q.ns).Get(q.ctx, name, meta.GetOptions{})
-			if err != nil {
-				return stackUpstream(err, "Cannot verify the selected Secret reference.")
-			}
-			if err := q.binding("secret/"+name, v, name); err != nil {
-				return err
-			}
-			secrets[name] = v
-		}
-		if key == "" {
-			switch v.Type {
-			case core.SecretTypeDockerConfigJson:
-				key = core.DockerConfigJsonKey
-			case core.SecretTypeDockercfg:
-				key = core.DockerConfigKey
-			default:
-				return kube.E(422, "Select a valid existing pull Secret.")
-			}
-		}
-		if _, ok := v.Data[key]; !ok || v.Type == core.SecretTypeServiceAccountToken {
-			return kube.E(422, "Select an existing eligible Secret key.")
-		}
-		return nil
+	if err := q.configurationReferences(); err != nil {
+		return err
 	}
-	for _, c := range q.run.Draft.Components {
-		d := c.Deployment
-		if d.PullSecret != "" {
-			if err := secret(d.PullSecret, ""); err != nil {
-				return err
-			}
-		}
-		for _, r := range d.Environment {
-			if r.Kind == "Secret" {
-				if err := secret(r.Source, r.Key); err != nil {
-					return err
-				}
-				continue
-			}
-			v, ok := configs[r.Source]
-			if !ok {
-				if err := q.permit("", "configmaps", "get", r.Source); err != nil {
-					return err
-				}
-				var err error
-				v, err = q.core.ConfigMaps(q.ns).Get(q.ctx, r.Source, meta.GetOptions{})
-				if err != nil {
-					return stackUpstream(err, "Cannot verify the selected ConfigMap reference.")
-				}
-				if err := q.binding("config/"+r.Source, v, r.Source); err != nil {
-					return err
-				}
-				configs[r.Source] = v
-			}
-			if _, ok := v.Data[r.Key]; !ok {
-				return kube.E(422, "Select a key in an existing ConfigMap.")
-			}
-		}
-	}
+	return q.claimReferences()
+}
+
+func (q *stackRequest) claimReferences() error {
 	classes := map[string]bool{}
 	exclusive := map[string]bool{}
 	for i := range q.run.Steps {
@@ -102,70 +40,82 @@ func (q *stackRequest) references() error {
 			continue
 		}
 		if desired := q.objects.claims[step.ComponentId]; desired != nil {
-			if step.Submitted {
-				live, err := q.readStep(step, true)
-				if err != nil {
-					return err
-				}
-				if live != nil {
-					if err := q.binding("claim/"+step.Name, live, step.Name); err != nil {
-						return err
-					}
-					exclusive[step.Name] = true
-				}
+			if err := q.checkDesiredClaim(step, desired, classes, exclusive); err != nil {
+				return err
 			}
-			name := q.run.Bindings["default-class/"+step.Name]
-			if desired.Spec.StorageClassName != nil {
-				name = *desired.Spec.StorageClassName
-			}
-			if name != "" && !classes[name] {
-				if err := q.storageClass(name); err != nil {
-					return err
-				}
-				classes[name] = true
-			}
-			continue
-		}
-		if err := q.permit("", "persistentvolumeclaims", "get", step.Name); err != nil {
+		} else if err := q.checkExistingClaim(step, exclusive); err != nil {
 			return err
-		}
-		v, err := q.core.PersistentVolumeClaims(q.ns).Get(q.ctx, step.Name, meta.GetOptions{})
-		if err != nil {
-			return stackUpstream(err, "Cannot verify the selected existing claim.")
-		}
-		if err := q.binding("claim/"+step.Name, v, step.Name); err != nil {
-			return err
-		}
-		rwx := slices.Contains(v.Spec.AccessModes, core.ReadWriteMany)
-		rox := slices.Contains(v.Spec.AccessModes, core.ReadOnlyMany)
-		rwo := slices.Contains(v.Spec.AccessModes, core.ReadWriteOnce) || slices.Contains(v.Spec.AccessModes, core.ReadWriteOncePod)
-		if v.Status.Phase != core.ClaimBound || v.Spec.VolumeName == "" || v.Spec.VolumeMode != nil && *v.Spec.VolumeMode != core.PersistentVolumeFilesystem ||
-			externallyManaged(v.ObjectMeta) || k3sManaged(v.ObjectMeta) {
-			return kube.E(409, "Choose a bound, independently managed filesystem claim.")
-		}
-		use := 0
-		allReadOnly := true
-		for _, c := range q.run.Draft.Components {
-			for _, m := range c.Deployment.Mounts {
-				if m.Claim != step.ComponentId {
-					continue
-				}
-				use += c.Deployment.Replicas
-				allReadOnly = allReadOnly && m.ReadOnly
-				if !rwx && (!rox || !m.ReadOnly) && !rwo {
-					return kube.E(409, "The selected claim has incompatible access modes.")
-				}
-			}
-		}
-		if !rwx && !(rox && allReadOnly) {
-			if use > 1 {
-				return kube.E(409, "Multiple replicas or components require shared claim access.")
-			}
-			exclusive[step.Name] = true
 		}
 	}
 	if len(exclusive) > 0 {
 		return q.exclusiveConsumers(exclusive)
+	}
+	return nil
+}
+
+func (q *stackRequest) checkDesiredClaim(step *stackStep, desired *core.PersistentVolumeClaim, classes, exclusive map[string]bool) error {
+	if step.Submitted {
+		live, err := q.readStep(step, true)
+		if err != nil {
+			return err
+		}
+		if live != nil {
+			if err := q.binding("claim/"+step.Name, live, step.Name); err != nil {
+				return err
+			}
+			exclusive[step.Name] = true
+		}
+	}
+	name := q.run.Bindings["default-class/"+step.Name]
+	if desired.Spec.StorageClassName != nil {
+		name = *desired.Spec.StorageClassName
+	}
+	if name != "" && !classes[name] {
+		if err := q.storageClass(name); err != nil {
+			return err
+		}
+		classes[name] = true
+	}
+	return nil
+}
+
+func (q *stackRequest) checkExistingClaim(step *stackStep, exclusive map[string]bool) error {
+	if err := q.permit("", "persistentvolumeclaims", "get", step.Name); err != nil {
+		return err
+	}
+	v, err := q.core.PersistentVolumeClaims(q.ns).Get(q.ctx, step.Name, meta.GetOptions{})
+	if err != nil {
+		return stackUpstream(err, "Cannot verify the selected existing claim.")
+	}
+	if err := q.binding("claim/"+step.Name, v, step.Name); err != nil {
+		return err
+	}
+	rwx := slices.Contains(v.Spec.AccessModes, core.ReadWriteMany)
+	rox := slices.Contains(v.Spec.AccessModes, core.ReadOnlyMany)
+	rwo := slices.Contains(v.Spec.AccessModes, core.ReadWriteOnce) || slices.Contains(v.Spec.AccessModes, core.ReadWriteOncePod)
+	if v.Status.Phase != core.ClaimBound || v.Spec.VolumeName == "" || v.Spec.VolumeMode != nil && *v.Spec.VolumeMode != core.PersistentVolumeFilesystem ||
+		externallyManaged(v.ObjectMeta) || k3sManaged(v.ObjectMeta) {
+		return kube.E(409, "Choose a bound, independently managed filesystem claim.")
+	}
+	use := 0
+	allReadOnly := true
+	for _, c := range q.run.Draft.Components {
+		for _, m := range c.Deployment.Mounts {
+			if m.Claim != step.ComponentId {
+				continue
+			}
+			use += c.Deployment.Replicas
+			allReadOnly = allReadOnly && m.ReadOnly
+			if !rwx && (!rox || !m.ReadOnly) && !rwo {
+				return kube.E(409, "The selected claim has incompatible access modes.")
+			}
+		}
+	}
+	if !rwx && !(rox && allReadOnly) {
+		if use > 1 {
+			return kube.E(409, "Multiple replicas or components require shared claim access.")
+		}
+		exclusive[step.Name] = true
 	}
 	return nil
 }
