@@ -155,3 +155,14 @@ func TestNonJSONResponsesBypassDelivery(t *testing.T) {
 		t.Fatal("non-JSON delivery reported")
 	}
 }
+
+func TestFleetDeliveryNeverStartsASecondResponse(t *testing.T) {
+	w := &deliveryWriter{header: make(http.Header), err: errors.New("sensitive disconnect")}
+	before := jsonFailures.write.Load()
+	if err := fleetOutput(t.Context(), w, []string{"fixture"}); err != nil {
+		fail(w, err) // normal handler error path
+	}
+	if w.writes != 1 || jsonFailures.write.Load() != before+1 {
+		t.Fatalf("writes=%d, failures=%d", w.writes, jsonFailures.write.Load()-before)
+	}
+}

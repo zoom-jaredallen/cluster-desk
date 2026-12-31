@@ -49,6 +49,16 @@ class SuiteParity(unittest.TestCase):
             with self.subTest(mutation=mutation):
                 workflow.write_text(original.replace("run: make verify-offline", mutation))
                 self.assertNotEqual(self.run_make("suite-manifest").returncode, 0)
+        for before, after in (
+            ("  native:\n", "  native:\n    if: false\n"),
+            ("  contracts:\n", "  contracts:\n    continue-on-error: true\n"),
+            ("- arch: arm64", "- arch: amd64"),
+            ("--target test .", "--target test . || true"),
+        ):
+            with self.subTest(mutation=after):
+                self.assertIn(before, original)
+                workflow.write_text(original.replace(before, after))
+                self.assertNotEqual(self.run_make("suite-manifest").returncode, 0)
         workflow.write_text(original)
         docker = self.root / "Dockerfile"
         docker.write_text(docker.read_text().replace(" python3", ""))
