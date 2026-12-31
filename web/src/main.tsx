@@ -1,21 +1,16 @@
 import { InventoryError, MissingResource } from "./inventory-recovery";
 import { shouldReadInventory } from "./console-reads";
-import { completionHandlers, useCreationActions } from "./console-actions";
+import { completionHandlers } from "./console-actions";
 import { useLauncherInventory } from "./use-launcher-inventory";
 import { useConsolePreferences } from "./use-console-preferences";
-import { PermissionScope } from "./permission-scope";
-import { permissionReads } from "./permission-reads";
 import { useMemo } from "react";
 import "./welcome-code";
 import { useConsoleSession } from "./use-console-session";
 import { useConsoleInventory, useModuleInventory } from "./use-console-inventory";
 import type { Observation } from "./certificate-health-model";
-import { ProfileProvider } from "./desk-profile";
-import { VMPanels } from "./guest-packages";
-import { VMWorkspace } from "./guest-packages";
-import { VMTasks } from "./vm-tasks";
+import { ConsoleProviders } from "./console-providers";
+import { GuestScreen } from "./guest-screen";
 import { NetworkingScreen, networkingAccess } from "./networking-routes";
-import { NamespaceDiscovery } from "./access";
 import { sections } from "./platform-sections";
 import "./platform.css";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
@@ -41,9 +36,8 @@ import "./administration.css";
 import "./resource-table.css";
 import "./adaptive.css";
 import "./action-icons.css";
-import { DeskNavigation, Library } from "./desk-navigation";
+import { Library } from "./desk-navigation";
 import { clearTab } from "./tab-memory";
-import { AppearanceProvider } from "./appearance";
 import { useBrand } from "./brand";
 import { useUpdateNotice } from "./update-notice";
 import { workspace, WorkspaceBoundary } from "./workspace-host";
@@ -125,10 +119,9 @@ function Console({ loginState, revision, setRev }: {
   const [headerTarget, setHeaderTarget] = useState<HTMLDivElement | null>(null);
   const top = useRef<HTMLHeadingElement>(null);
   const {
-    session, sessionRevision, enabled, arrive, handover, ended, signIn, finishHandover,
+    session, enabled, arrive, handover, ended, signIn, finishHandover,
     sessionKey, readScope,
   } = loginState;
-  const permissions = useMemo(permissionReads, [readScope]);
   // Console remounts on a grant change. Late probes can only write to the
   // retired map, even when the user regains their original permissions.
   const [certificateObservations] = useState(() => new Map<string, Observation>());
@@ -194,7 +187,7 @@ function Console({ loginState, revision, setRev }: {
       watch: !sheet,
       pollOnly: session.data?.mode === "managed" && !session.data.allNamespaceAdmin && !namespace,
     });
-  const { mod, singleKind, refreshModule, moduleRevision } = moduleInventory;
+  const { mod, refreshModule, moduleRevision } = moduleInventory;
   const result = activityPage ? activity : optional ? mod : inv;
   const activeItem = itemPage
     ? resolveResource(page, networkQuery, s, mod.data?.items || [])
@@ -228,7 +221,6 @@ function Console({ loginState, revision, setRev }: {
       return false;
     }
   });
-  const actions = useCreationActions(context, navigationState, session.data, access);
   const layout = (
     <div
       className={
@@ -505,36 +497,9 @@ function Console({ loginState, revision, setRev }: {
                       nodeDetail={(h) => pick({ type: "nodes", item: h })}
                     />
                   ) : page === "vms" ? (
-                    <VMWorkspace
-                      admin={admin}
-                      listKey={route.navKey}
-                      key={namespace}
-                      actor={
-                        session.data?.username || session.data?.mode || "local"
-                      }
-                      s={s}
-                      pick={pick}
-                      canManage={(ns) =>
-                        canWrite(session.data, ns) && !moduleMissing
-                      }
-                      refresh={refreshInventory}
-                      panel={(vm, pane) => (
-                        <VMPanels
-                          revision={revision}
-                          vm={vm}
-                          pane={pane}
-                          s={s}
-                          pick={pick}
-                          writable={
-                            canWrite(session.data, vm.namespace) &&
-                            !moduleMissing
-                          }
-                          admin={admin}
-                          showGuestAdministration={showGuestAdministration}
-                          disks={disksEnabled}
-                          notify={vmDone}
-                        />
-                      )}
+                    <GuestScreen
+                      state={navigationState} identity={session.data} access={access} snapshot={s}
+                      refresh={refreshInventory} revision={revision} done={vmDone}
                     />
                   ) : (
                     <InventoryCatalog
@@ -558,43 +523,13 @@ function Console({ loginState, revision, setRev }: {
     </div>
   );
   return (
-    <NamespaceDiscovery.Provider value={!!session.data?.allNamespaceAdmin}>
-      <ProfileProvider
-        enabled={enabled && !!session.data?.preferences}
-      >
-        <AppearanceProvider enabled={enabled} revision={session.data?.appearanceRevision}>
-        <VMTasks
-          inventory={inv}
-          refreshInventory={refreshInventory}
-          readScope={readScope}
-          background={enabled && vmsEnabled && session.data?.backgroundPower}
-          persistent={session.data?.persistentState}
-          actor={
-            enabled
-              ? session.data?.username || session.data?.mode || "local"
-              : ""
-          }
-          show={page === "vms"}
-          longhorn={enabled && page === "longhorn" && (session.data?.mode === "local" || !!session.data?.allNamespaceAdmin)}
-        >
-          <DeskNavigation
-            readScope={readScope}
-            enabled={enabled}
-            page={page}
-            ns={context}
-            groups={navigation}
-            inventory={inv.data}
-            workloads={page === "workloads" && !singleKind ? mod.data : undefined}
-            workloadDetail={singleKind ? mod.data : undefined}
-            actions={actions}
-            revision={revision + sessionRevision}
-          >
-            <PermissionScope.Provider value={permissions}>{layout}</PermissionScope.Provider>
-          </DeskNavigation>
-        </VMTasks>
-        </AppearanceProvider>
-      </ProfileProvider>
-    </NamespaceDiscovery.Provider>
+    <ConsoleProviders
+      login={loginState} revision={revision} state={navigationState} access={access}
+      inventory={inv} refreshInventory={refreshInventory} modules={moduleInventory}
+      context={context} navigation={navigation}
+    >
+      {layout}
+    </ConsoleProviders>
   );
 }
 createRoot(document.getElementById("root")!).render(<App />);
