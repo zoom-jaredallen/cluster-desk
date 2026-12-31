@@ -53,6 +53,13 @@ class SuiteParity(unittest.TestCase):
             ("  native:\n", "  native:\n    if: false\n"),
             ("  contracts:\n", "  contracts:\n    continue-on-error: true\n"),
             ("- arch: arm64", "- arch: amd64"),
+            ("runner: ubuntu-24.04-arm", "runner: ubuntu-24.04"),
+            ("runs-on: ${{ matrix.runner }}", "runs-on: ubuntu-24.04"),
+            ("ARCH: ${{ matrix.arch }}", "ARCH: amd64"),
+            ('run: docker buildx build --output type=cacheonly --platform "linux/$ARCH" --target test .',
+             'run: |\n          if false; then\n          docker buildx build --output type=cacheonly '
+             '--platform "linux/$ARCH" --target test .\n          fi'),
+
             ("--target test .", "--target test . || true"),
         ):
             with self.subTest(mutation=after):

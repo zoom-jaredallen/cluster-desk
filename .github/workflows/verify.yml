@@ -79,9 +79,10 @@ jobs:
           version: v3.22.1
       - name: Verify chart
         run: make verify-chart
+      - name: Test native image
+        run: docker buildx build --output type=cacheonly --platform "linux/$ARCH" --target test .
       - name: Verify native image
         run: |
-          docker buildx build --output type=cacheonly --platform "linux/$ARCH" --target test .
           docker build --provenance=false --platform "linux/$ARCH" -t "$IMAGE" .
           test "$(docker inspect -f '{{.Architecture}}' "$IMAGE")" = "$ARCH"
           docker run --detach --name cluster-desk-test --read-only --cap-drop ALL \

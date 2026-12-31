@@ -78,7 +78,7 @@ class Review(unittest.TestCase):
         after["G8"]["summary"]["cycleMembers"] = ["shell", "storage", "barrel"]
         diff = changes(before, after)
         self.assertEqual(diff["newCycles"], ["barrel", "shell", "storage"])
-        self.assertEqual(diff["newlyEager"], ["storage"])
+        self.assertEqual(diff["newlyEager"], ["storage", "widgets"])
         self.assertEqual(len(list(review_reasons(diff))), 2)
 
     def test_already_shared_modules_and_type_edges_are_safe(self):
@@ -92,3 +92,12 @@ class Review(unittest.TestCase):
             [entry, "shared", "static"], ["shared", "child", "type"],
         ]
         self.assertEqual(changes(before, after)["newlyEager"], [])
+
+    def test_dependency_below_a_lazy_screen(self):
+        entry = "web/src/main.tsx"
+        before, after = sample(), sample()
+        graph = [[entry, "dns", "dynamic"], ["dns", "setup", "static"],
+                 ["setup", "dns", "dynamic"], ["setup", "type", "type"]]
+        before["G8"]["webImports"] = graph
+        after["G8"]["webImports"] = graph + [[entry, "setup", "static"], [entry, "type", "static"]]
+        self.assertEqual(changes(before, after)["newlyEager"], ["setup"])

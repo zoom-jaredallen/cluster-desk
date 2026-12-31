@@ -10,6 +10,21 @@ import subprocess
 import sys
 
 
+def native_matrix(native):
+    # Check the specific workflow shape we support. Fail closed on a new
+    # expression or runner label until its architecture has been reviewed.
+    pairs = re.findall(r"^          - arch: (\w+)\n            runner: (\S+)$", native, re.MULTILINE)
+    if sorted(pairs) != [("amd64", "ubuntu-24.04"), ("arm64", "ubuntu-24.04-arm")]:
+        raise ValueError("expected separate native AMD64 and ARM64 runners")
+    if re.findall(r"^    runs-on: (.*)$", native, re.MULTILINE) != ["${{ matrix.runner }}"]:
+        raise ValueError("native job must use the runner from the matrix")
+    if re.findall(r"^ +ARCH: (.*)$", native, re.MULTILINE) != ["${{ matrix.arch }}"]:
+        raise ValueError("native build must use the architecture from the matrix")
+    command = 'docker buildx build --output type=cacheonly --platform "linux/$ARCH" --target test .'
+    if native.splitlines().count("        run: " + command) != 1:
+        raise ValueError("native Docker tests must run as a separate blocking command")
+
+
 def recipes(targets):
     # Keep machine paths and the caller's parallelism out of the evidence.
     env = os.environ.copy()
@@ -40,12 +55,7 @@ def manifest():
             raise ValueError(f"{name} must run unconditionally and block failures")
         blocks.append(found[0])
     native = blocks[1]
-    platforms = re.findall(r"^          - arch: (\w+)$", native, re.MULTILINE)
-    if sorted(platforms) != ["amd64", "arm64"]:
-        raise ValueError("expected native checks on AMD64 and ARM64")
-    if not re.search(r'^          docker buildx build --output type=cacheonly '
-                     r'--platform "linux/\$ARCH" --target test \.$', native, re.MULTILINE):
-        raise ValueError("native Docker test must propagate failure")
+    native_matrix(native)
     jobs = "\n".join(blocks)
     targets = re.findall(r"^        run: make (verify-[a-z-]+)$", jobs, re.MULTILINE)
     for step in re.split(r"^      - ", jobs, flags=re.MULTILINE):

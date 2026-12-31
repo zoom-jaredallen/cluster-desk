@@ -32,28 +32,31 @@ def new_clones(old, new):
     return result
 
 
-def shell_imports(edges):
-    """Collect static dependencies and lazy entry points reachable from the shell."""
-    static = defaultdict(set)
-    dynamic = defaultdict(set)
-    for source, target, kind in edges:
-        if kind == "static":
-            static[source].add(target)
-        elif kind == "dynamic":
-            dynamic[source].add(target)
-        elif kind != "type":
-            raise ValueError("unknown web import classification")
-
-    eager, lazy = set(), set()
+def reachable(children):
+    visited = set()
     pending = ["web/src/main.tsx"]
     while pending:
         source = pending.pop()
-        if source in eager:
+        if source not in visited:
+            visited.add(source)
+            pending.extend(children[source])
+    return visited
+
+
+def shell_imports(edges):
+    """Separate initial modules from everything behind at least one lazy edge."""
+    static = defaultdict(set)
+    runtime = defaultdict(set)
+    for source, target, kind in edges:
+        if kind == "type":
             continue
-        eager.add(source)
-        pending.extend(static[source])
-        lazy.update(dynamic[source])
-    return eager, lazy - eager
+        if kind == "static":
+            static[source].add(target)
+        elif kind != "dynamic":
+            raise ValueError("unknown web import classification")
+        runtime[source].add(target)
+    eager = reachable(static)
+    return eager, reachable(runtime) - eager
 
 
 def changes(base, candidate):
