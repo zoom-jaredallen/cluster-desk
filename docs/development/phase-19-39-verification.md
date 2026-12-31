@@ -2,7 +2,7 @@
 
 [43-criterion assessment](refactoring-to-nine.md) · [Phase 16](phase-16-verification.md) · [Phase 17](phase-17-verification.md) · [Phase 18](phase-18-verification.md)
 
-Local application revision `3928bd9` includes the RC102 documentation on main at `f23bdab`. Phase 39 records this evidence. The last deployed build remains RC102 at `0e29c03`. The candidate tests used disposable state and loopback upstreams. Separate read-only checks verified the public Marketplace preview and a pinned chart. Production deployments and the earlier Pi5 endurance window do not measure this candidate.
+The [Phase 39 branch](https://github.com/zoom-jaredallen/cluster-desk/tree/codex/phase-39) contains local application revision `3928bd9` and the RC102 documentation from main at `f23bdab`. The last deployed build remains RC102 at `0e29c03`. Candidate tests used disposable state and loopback upstreams. Separate read-only checks verified the public Marketplace preview and a pinned chart. The earlier Pi5 endurance window measured RC102.
 
 ## What changed and how to check it
 
@@ -115,7 +115,7 @@ The application head passed `verify-development`, `verify-release` and `performa
 
 Of ten root skips, six passed separately on the same source. These were appearance publishing, PKI export, a 64 MiB TLS relay transfer, recovery with an isolated MinIO server, public Marketplace preview verification and Jellyfin package reproducibility. The preview verified revision 6. The Jellyfin test correctly refused the development Helm 3.22.1. With separately checksum-verified Helm 3.19.0 and [the locked archive](../../examples/marketplace/jellyfin/chart.lock.json), it rejected a modified chart and produced two byte-identical packages. The project tool pin stayed unchanged. The web build also reported a non-blocking warning about preserving the `use client` directive in lucide-react.
 
-Four cluster-dependent tests were outside this local run. They cover disposable certificate retention, isolated application installation, live application planning and resource advice using a Kubernetes admission response. There was no new Pi5 endurance measurement or native Linux image run for these changes.
+Four cluster-dependent tests were outside this local run. They cover disposable certificate retention, isolated application installation, live application planning and resource advice using a Kubernetes admission response. No new Pi5 endurance measurement was performed for these changes.
 
 ### Browser evidence
 
@@ -123,9 +123,25 @@ Chromium exercised the Ingress detail at 320, 390, 720, 1,440 and 5,120 px in bo
 
 All 91 selected offline cases also passed in Firefox. The development Mac used the managed `pw-firefox` runner with the existing browser fixtures and a test-only launcher adapter. The sample covered DNS, Marketplace, networking, storage, virtual machines and worker maintenance. It is a subset of the Chromium suite. The browser matrix and reader exercises used separate local harnesses outside the application build.
 
+## Hosted verification
+
+On 1 January 2027 AEDT, [Verify and package](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/53034436838) passed on `codex/phase-39` at [320e3eeeebc5a945082a6c6a7347384eaa9ff4ae](https://github.com/zoom-jaredallen/cluster-desk/commit/320e3eeeebc5a945082a6c6a7347384eaa9ff4ae). Only documentation changed after local application revision `3928bd9`. Every required job passed on the first run.
+
+| Job | Runner | Evidence |
+| --- | --- | --- |
+| [Contracts](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/53034436838/job/164218497195) | `ubuntu-24.04` | Offline suites, manifest comparison, REST compatibility, 669 Chromium cases and Go vet passed. |
+| [Native AMD64](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/53034436838/job/164218497803) | `ubuntu-24.04` | Chart verification, native test stage and running image checks passed. |
+| [Native ARM64](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/53034436838/job/164218497611) | `ubuntu-24.04-arm` | Chart verification, native test stage and running image checks passed. |
+| [Developer kit AMD64](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/53034436838/job/164218497604) | `ubuntu-24.04` | Offline kit build and tests passed. |
+| [Developer kit ARM64](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/53034436838/job/164218497634) | `ubuntu-24.04-arm` | Offline kit build and tests passed. |
+
+Both native job logs show 152 passing web unit tests and completed Go race tests for the root and MCP modules. The [workflow](../../.github/workflows/verify.yml) ran both `Test native image` and `Verify native image` on each architecture. The latter checks the image architecture, starts a read-only container with capabilities dropped, checks health, readiness and the HTML response, and requires an unauthenticated inventory request to return 401.
+
+The local `make suite-manifest FRAMEWORK_PYTHON=python` comparison matched 36 commands on each side. This evidence closes criterion 39 for the selected suites. The dependency review job only runs on pull requests and publication requires a release tag. Both were skipped as expected on a branch push.
+
 ## Recovery and remaining scope
 
-- No storage format, public contract, chart, deployment, permission or Marketplace illustration changes are needed. To discard this local candidate, use the clean main checkout. Keep the local commits and evidence until integration is agreed.
+- This candidate requires no storage format, public contract, chart, deployment, permission or Marketplace illustration changes. The main checkout remains a recovery point while the branch awaits integration.
 - If a regression is discovered during integration, back out the affected feature and its caller together. Restore the previous compressor and lockfile together for an asset regression. Repeat the failed route, generated-contract comparison and delivery budgets. Never disable the regression test to accept a change.
 - Keep promotion writes off. After an ambiguous confirmation, query the original operation and compare the live destination. Preserve the source before following the [whole database procedure](phase-18-verification.md#whole-database-recovery). A portable archive omits promotion history.
-- The final outstanding hosted check is a branch run of [Verify and package](../../.github/workflows/verify.yml). Verify the contracts job, both native runner and image architecture pairs and the actual blocking test steps at the same SHA. Earlier green runs on main do not close that check. Publishing an image and changing either lab are separate operations. The [RC102 Pi5 window](../candidate-qualification.md#rc102-on-pi5) is historical context for this work. Keep revision 47 as the performance baseline.
+- Recheck the [workflow](../../.github/workflows/verify.yml) on any integration revision. Publishing an image and changing either lab are separate operations. The [RC102 Pi5 window](../candidate-qualification.md#rc102-on-pi5) is historical context for this work. Keep revision 47 as the performance baseline.

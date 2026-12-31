@@ -6,9 +6,9 @@ The target applies to **each criterion**. Do not use the weighted average as a s
 
 ## Phase 39 assessment
 
-**42 of 43 criteria meet 9/10 on local application revision `3928bd9`.** The RC101 review had 15 at 9. Twenty-seven improved, fifteen retained their score and one remains at 8. The target requires all 43. [Verification and recovery](phase-19-39-verification.md) records the measurements, failed experiments, test counts, revisions and limits.
+**All 43 criteria meet 9/10.** On 1 January 2027 AEDT, [GitHub Actions verified the Phase 39 candidate](phase-19-39-verification.md#hosted-verification) at `320e3ee`. Its application code matches the locally tested `3928bd9`. Compared with RC101, 28 criteria improved and 15 retained their score. The weighted result rose from 81.8 to 90.0 out of 100.
 
-**Criterion 39 remains open.** A local check verifies all 36 selected commands and rejects missing native tests, ignored failures and wrong architectures. Confirm the contracts job and both Linux image tests on GitHub Actions for the candidate before crediting parity. Record the exact hosted revision and step results. No further code change is indicated unless those checks expose a difference.
+**Criterion 39, local and CI parity, rose from 8 to 9.** The local and CI manifests matched across all 36 selected commands. The contracts job and both native Linux jobs executed the required steps on the same commit. The [verification record](phase-19-39-verification.md) includes the runner labels, job links, negative tests and remaining limits.
 
 These scores are an engineering assessment under the [review standard](engineering-standards.md#review-and-delivery). Independent reviewers covered web behavior and structure (1–6 and 14–21), server boundaries and contracts (1–6 and 22–29), and quality, performance and reliability (7–13 and 30–43). The integrated qualification resolves the conditional performance and regression checks. A 9 recognizes repeatable evidence within the tested scope. Legacy complex functions, test duplication, native assistive technology, the four live fixtures and Pi5 performance on this revision remain areas to monitor.
 
@@ -52,7 +52,7 @@ These scores are an engineering assessment under the [review standard](engineeri
 | 36 | Performance regression controls | 9 | 9 | Regression gates cover route bytes, response counts, deferred imports and reproducible fixture sizes. |
 | 37 | Test coverage and depth | 9 | 9 | Failure-first browser and server regressions, schema checks and scale fixtures complement statement coverage. |
 | 38 | Testability and isolation | 9 | 9 | Disposable stores, fake upstreams, clock-controlled timing and independently testable decisions isolate failures. |
-| 39 | Local and CI parity | 8 | 8 | Local manifest parity and negative tests passed. Hosted contracts and both native image tests still require a run on this candidate. |
+| 39 | Local and CI parity | 8 | 9 | [Hosted verification](phase-19-39-verification.md#hosted-verification) confirmed the contracts and native image tests on AMD64 and ARM64. Local checks reject skipped tests, ignored failures and incorrect runner bindings. |
 | 40 | Failure recovery | 9 | 9 | Lost replies, rollback and restart show zero repeated submissions. Discard and upload release admission after upstream errors. |
 | 41 | Regression prevention | 9 | 9 | Tests reproduce skipped native work, wrong architecture, newly eager imports and invalid approvals before fixing them. |
 | 42 | Repeatable qualification | 9 | 9 | Revisions, pinned analyzers, matched samples, retained counterexamples and workload-specific limits are recorded. |
