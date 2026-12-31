@@ -5,6 +5,34 @@ import { base } from "../fixtures/runtime.mjs";
 import { nextVM } from "../fixtures/vm.mjs";
 
 export default function register() {
+  test("VM builder invalidates unconfirmed evidence if the host disappears before selection", async t => {
+    const { page, calls, disks, nodes, vms } = await fixture(t);
+    vms.length = 0;
+    disks[0].provisioningNode = "pi5";
+    await page.route("**/placement/nodes/pi5", r => r.fulfill({json: {
+      node: "pi5", expectedNodeUID: "n1", architecture: "arm64", tolerations: [],
+    }}));
+    await page.goto(base + "/#/disks?namespace=lab");
+    await page.getByRole("button", { name: "root", exact: true }).click();
+    await page.getByRole("button", { name: "Create VM from disk" }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByLabel("VM name").fill("pinned");
+    await dialog.getByLabel(/Use this node/).waitFor();
+    let retries = 0;
+    await page.route("**/placement/nodes/pi5", r => {
+      retries++;
+      return r.fulfill({status:404,json:{message:"Placement no longer available"}});
+    });
+    nodes.length = 0;
+    const inventory = page.waitForResponse("**/api/v1/inventory*");
+    await page.locator(".topbar .refresh").evaluate(button => button.click());
+    await (await inventory).finished();
+    await dialog.getByText("Placement no longer available").waitFor({ timeout: 3000 });
+    assert.equal(await dialog.getByLabel(/Use this node/).count(), 0);
+    assert.equal(retries, 1);
+    assert.equal(calls.filter(c => c.method === "POST").length, 0);
+  });
+
   test("VM builder invalidates confirmed placement if the host disappears during review", async t => {
     const { page, calls, disks, nodes, vms } = await fixture(t);
     vms.length = 0;

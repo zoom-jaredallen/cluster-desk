@@ -25,7 +25,11 @@ export function NodePlacement({
 }) {
   const list = useId();
   const [name, setName] = useState(initialNode);
-  const [node, setNode] = useState<Placement>();
+  // Inventory can change between a successful GET and the first confirmation.
+  // Invalidate that response immediately, including while a replacement GET is pending.
+  const listedArch = automatic ? nodes.find(n => n.name === name.trim())?.arch : undefined;
+  const [observation, setObservation] = useState<{ node: Placement; listedArch?: string }>();
+  const node = observation?.listedArch === listedArch ? observation?.node : undefined;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(0);
@@ -37,10 +41,10 @@ export function NodePlacement({
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [automatic, name, workload, retry]);
+  }, [automatic, name, workload, retry, listedArch]);
   async function review(signal?: AbortSignal) {
     if (!signal) onChange(null);
-    setNode(undefined);
+    setObservation(undefined);
     setError("");
     setBusy(true);
     try {
@@ -54,7 +58,7 @@ export function NodePlacement({
           failure: (_, message) => Error(message || "Node review failed"),
         },
       );
-      if (!signal?.aborted) setNode(body);
+      if (!signal?.aborted) setObservation({ node: body, listedArch });
     } catch (e) {
       if (!signal?.aborted)
         setError(e instanceof Error ? e.message : "Node review failed");
@@ -77,7 +81,7 @@ export function NodePlacement({
           onChange={(e) => {
             setName(e.target.value);
             setBusy(false);
-            setNode(undefined);
+            setObservation(undefined);
             setError("");
             onChange(e.target.value.trim() ? null : undefined);
           }}
