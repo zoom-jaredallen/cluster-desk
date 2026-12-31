@@ -263,14 +263,14 @@ func (s *Server) workspaceAsset(w http.ResponseWriter, r *http.Request) {
 	switch r.PathValue("asset") {
 	case entry.Script + ".js":
 		w.Header().Set("Content-Type", "text/javascript")
-		_, _ = w.Write(c.JS)
+		bodyFailures.writeBody(w, c.JS)
 	case entry.Style + ".css":
 		if entry.Style == "" {
 			http.NotFound(w, r)
 			return
 		}
 		w.Header().Set("Content-Type", "text/css")
-		_, _ = w.Write(c.CSS)
+		bodyFailures.writeBody(w, c.CSS)
 	default:
 		http.NotFound(w, r)
 	}

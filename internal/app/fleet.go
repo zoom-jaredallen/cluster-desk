@@ -258,8 +258,8 @@ func fleetOutput(ctx context.Context, w http.ResponseWriter, value any) error {
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Content-Type", "application/json")
-	_, err = w.Write(body)
-	return err
+	jsonFailures.writeBody(w, body)
+	return nil
 }
 
 // Share a limited page across sites while preserving each site's order. A

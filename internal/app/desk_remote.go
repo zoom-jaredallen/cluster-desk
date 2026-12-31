@@ -271,7 +271,7 @@ func (s *Server) downloadRemote(w http.ResponseWriter, r *http.Request, _ *http.
 	w.Header().Set("Content-Type", "application/octet-stream")
 	w.Header().Set("Content-Disposition", "attachment; filename="+name)
 	s.Activity.record(ActivityEntry{Time: time.Now().UTC(), Actor: s.principal(r).actor, Action: "Download encrypted remote backup", Resource: name, Status: 200, RequestID: w.Header().Get("X-Request-ID")})
-	w.Write(data)
+	bodyFailures.writeBody(w, data)
 	return nil
 }
 func (d *Desk) runRemote(ctx context.Context) {

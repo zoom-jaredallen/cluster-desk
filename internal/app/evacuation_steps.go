@@ -116,7 +116,7 @@ func evacuationOutput(ctx context.Context, w http.ResponseWriter, v any) error {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(200)
-	_, _ = w.Write(body)
+	jsonFailures.writeBody(w, body)
 	return nil
 }
 

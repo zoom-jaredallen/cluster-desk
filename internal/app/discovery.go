@@ -82,7 +82,7 @@ func (s *Server) applicationIcon(d *catalog.Discovery) func(http.ResponseWriter,
 		}
 		w.Header().Set("Content-Type", http.DetectContentType(data))
 		w.Header().Set("X-Content-Type-Options", "nosniff")
-		_, err = w.Write(data)
-		return err
+		bodyFailures.writeBody(w, data)
+		return nil
 	}
 }

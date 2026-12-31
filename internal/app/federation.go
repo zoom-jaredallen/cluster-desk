@@ -396,5 +396,5 @@ func (s *Server) serveFederation(w http.ResponseWriter, r *http.Request, next ht
 	signature := ed25519.Sign(key, federationReply(r.Header.Get(federationHeader), reply.body.Bytes()))
 	w.Header().Set(federationHeader, base64.RawURLEncoding.EncodeToString(signature))
 	w.Header().Set("Content-Type", "application/json")
-	_, _ = w.Write(reply.body.Bytes())
+	jsonFailures.writeBody(w, reply.body.Bytes())
 }

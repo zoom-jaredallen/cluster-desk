@@ -127,7 +127,7 @@ func (m *htmlGzipMemo) serveDeskHTML(w http.ResponseWriter, r *http.Request, fil
 		if r.Method == "HEAD" {
 			return
 		}
-		_, _ = w.Write(m.compress(body))
+		bodyFailures.writeBody(w, m.compress(body))
 		return
 	}
 	http.ServeContent(w, r, name, time.Time{}, bytes.NewReader(body))

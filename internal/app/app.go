@@ -134,7 +134,7 @@ func (s *Server) registerRoutes(mux routeRegistry, reviews *reviews) {
 	s.registerWatch(mux)
 	mux.HandleFunc("GET /api/openapi.json", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		w.Write(api.OpenAPI)
+		jsonFailures.writeBody(w, api.OpenAPI)
 	})
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")

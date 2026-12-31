@@ -166,3 +166,27 @@ func TestFleetDeliveryNeverStartsASecondResponse(t *testing.T) {
 		t.Fatalf("writes=%d, failures=%d", w.writes, jsonFailures.write.Load()-before)
 	}
 }
+
+type shortDelivery struct{ *deliveryWriter }
+
+func (w shortDelivery) Write(b []byte) (int, error) {
+	w.writes++
+	return len(b) - 1, nil
+}
+
+func TestBodyDeliveryShortWriteAndCancellation(t *testing.T) {
+	var logs bytes.Buffer
+	previous := log.Writer()
+	log.SetOutput(&logs)
+	defer log.SetOutput(previous)
+	observer := deliveryObserver{raw: true}
+	w := &deliveryWriter{header: make(http.Header)}
+	w.header.Set("X-Request-ID", "private")
+	observer.writeBody(shortDelivery{w}, []byte("private"))
+	w.err = context.Canceled
+	observer.writeBody(w, []byte("private"))
+	if w.writes != 2 || w.headers != 0 || observer.write.Load() != 1 || observer.canceled.Load() != 1 ||
+		strings.Count(logs.String(), "body_delivery") != 2 || strings.Contains(logs.String(), "private") {
+		t.Fatal("incorrect raw response handling")
+	}
+}

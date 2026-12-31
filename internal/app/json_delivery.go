@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"io"
 	"log"
 	"net/http"
 	"sync/atomic"
@@ -13,9 +14,11 @@ import (
 // A committed HTTP decision and a delivered body are independent. Do not
 // retry the operation, change Activity or start another response on failure.
 var jsonFailures deliveryObserver
+var bodyFailures = deliveryObserver{raw: true}
 
 type deliveryObserver struct {
 	encode, write, canceled atomic.Uint64
+	raw                     bool
 }
 
 func (o *deliveryObserver) send(w http.ResponseWriter, status int, v any) {
@@ -51,5 +54,22 @@ func (o *deliveryObserver) record(id string, status int, err error) {
 	} else if _, err := hex.Decode(raw[:], []byte(id)); err != nil {
 		id = "-"
 	}
-	log.Printf("json_delivery cause=%s status=%d count=%d requestId=%s", cause, status, count, id)
+	event := "json_delivery"
+	if o.raw {
+		event = "body_delivery"
+	}
+	log.Printf("%s cause=%s status=%d count=%d requestId=%s", event, cause, status, count, id)
+}
+
+// writeBody finishes an already successful non-streaming response. Once
+// Write has started, a new error response would append to the old body.
+// Do not log payloads, URLs, filenames, upstream text or socket errors.
+func (o *deliveryObserver) writeBody(w http.ResponseWriter, body []byte) {
+	n, err := w.Write(body)
+	if err == nil && n != len(body) {
+		err = io.ErrShortWrite
+	}
+	if err != nil {
+		o.record(w.Header().Get("X-Request-ID"), http.StatusOK, err)
+	}
 }
