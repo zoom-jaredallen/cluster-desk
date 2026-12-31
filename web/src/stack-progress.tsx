@@ -1,3 +1,4 @@
+import { useReviewDeadline } from "./use-review-expiry";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { AlertCircle, Clock3 } from "lucide-react";
 import type { StackReport, StackStep } from "./api/generated";
@@ -112,18 +113,11 @@ export function LifecycleReview({ title, applyLabel, apply, canApply, close, bus
   children: ReactNode;
 }) {
   const [typed, setTyped] = useState("");
-  const [expired, setExpired] = useState(false);
-  useEffect(() => {
-    if (!report.expiresAt) return;
-    const deadline = Date.parse(report.expiresAt);
-    const timer = window.setTimeout(() => setExpired(true), Math.max(0, deadline - Date.now()));
-    return () => window.clearTimeout(timer);
-  }, [report.expiresAt]);
+  const { expired, expiredNow } = useReviewDeadline(report.expiresAt ? Date.parse(report.expiresAt) : undefined);
   const confirmable = canApply && report.writable && report.phase === "reviewed" && !!report.reviewId && !!report.confirmation && !expired;
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (confirmable && typed === report.confirmation && !busy &&
-        (!report.expiresAt || Date.now() < Date.parse(report.expiresAt))) apply(typed);
+    if (confirmable && typed === report.confirmation && !busy && !expiredNow()) apply(typed);
   };
   return <Drawer title={title} onClose={close} dismissible={!busy} footer={
     <div className="lifecycle-actions">

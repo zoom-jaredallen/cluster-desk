@@ -1,3 +1,4 @@
+import { tabDestination } from "./tab-navigation";
 import { useEffect, useId, useRef, useState } from "react";
 import {
   AlignLeft,
@@ -407,27 +408,11 @@ export function HelmEditor({
                   }
                   onClick={() => switchTo(i)}
                   onKeyDown={(e) => {
-                    if (
-                      !["Home", "End", "ArrowLeft", "ArrowRight"].includes(
-                        e.key,
-                      )
-                    )
-                      return;
+                    const opts = tabs.map((_, index) => index).filter(n => !disabled(n));
+                    const next = tabDestination(e.key, opts.indexOf(i), opts.length);
+                    if (next === undefined) return;
                     e.preventDefault();
-                    const opts = [0, 1, 2].filter((n) => !disabled(n));
-                    const j = opts.indexOf(i);
-                    switchTo(
-                      e.key === "Home"
-                        ? 0
-                        : e.key === "End"
-                          ? opts.at(-1)!
-                          : opts[
-                              (j +
-                                (e.key === "ArrowLeft" ? -1 : 1) +
-                                opts.length) %
-                                opts.length
-                            ],
-                    );
+                    switchTo(opts[next]);
                   }}
                 >
                   {name}

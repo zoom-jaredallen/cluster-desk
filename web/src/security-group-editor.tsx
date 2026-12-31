@@ -1,3 +1,4 @@
+import { tabDestination } from "./tab-navigation";
 import {
   groupTabs,
   groupURL,
@@ -601,24 +602,13 @@ function GroupForm({
                   aria-controls="group-panel"
                   onClick={() => choose(t)}
                   onKeyDown={(e) => {
-                    const keys = ["ArrowLeft", "ArrowRight", "Home", "End"];
-                    if (!keys.includes(e.key)) return;
-                    e.preventDefault();
                     const buttons = Array.from(
                       e.currentTarget.parentElement!.querySelectorAll("button"),
                     );
-                    const i = buttons.indexOf(e.currentTarget);
-                    const target =
-                      buttons[
-                        e.key === "Home"
-                          ? 0
-                          : e.key === "End"
-                            ? buttons.length - 1
-                            : (i +
-                                (e.key === "ArrowRight" ? 1 : -1) +
-                                buttons.length) %
-                              buttons.length
-                      ];
+                    const next = tabDestination(e.key, buttons.indexOf(e.currentTarget), buttons.length);
+                    if (next === undefined) return;
+                    e.preventDefault();
+                    const target = buttons[next];
                     target.focus();
                     target.click();
                   }}

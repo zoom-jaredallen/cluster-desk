@@ -1,3 +1,4 @@
+import { useReviewDeadline } from "./use-review-expiry";
 import { Activity, ArrowLeft, ArrowRight, Boxes, CircleAlert, GitCompareArrows, History } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { FleetSite, PromotionInput, PromotionReport } from "./api/generated";
@@ -33,7 +34,6 @@ export function PromotionReview({ target, revision, sites, ledger, initialReceip
   const [review, setReview] = useState<Review>();
   const [blocked, setBlocked] = useState<PromotionEvidence>();
   const [typed, setTyped] = useState("");
-  const [expiredDeadline, setExpiredDeadline] = useState<number>();
   const [receipt, setReceipt] = useState<PromotionEvidence | undefined>(initialReceipt);
   const [intent, setIntent] = useState<ApplyIntent>();
   const [lookupId, setLookupId] = useState(initialReceipt?.requestId ?? "");
@@ -49,7 +49,7 @@ export function PromotionReview({ target, revision, sites, ledger, initialReceip
   const previousResult = useRef(false);
   const showingResult = !!(lookupId || receipt);
   const expires = review ? Date.parse(review.value.expiresAt || "") : intent?.expires ?? NaN;
-  const expired = expiredDeadline === expires || Date.now() >= expires;
+  const { expired, expiredNow } = useReviewDeadline(review || intent ? expires : undefined);
   const canApply = !!review?.value.confirmation && Number.isFinite(expires) && !expired &&
     typed === review.value.confirmation && !busy;
 
@@ -63,13 +63,6 @@ export function PromotionReview({ target, revision, sites, ledger, initialReceip
     previousResult.current = showingResult;
   }, [showingResult, review]);
   useEffect(() => { if (review) confirm.current?.focus(); }, [review]);
-  useEffect(() => {
-    if (!Number.isFinite(expires)) return;
-    const remaining = Math.max(0, Math.min(expires - Date.now(), 2 ** 31 - 1));
-    const timer = window.setTimeout(() => setExpiredDeadline(expires), remaining);
-    return () => window.clearTimeout(timer);
-  }, [expires]);
-
   function matches(value: PromotionEvidence) {
     return value.destinationId === site.id && value.namespace === app.namespace &&
       value.name === app.name && value.uid === app.uid && value.container === app.container;
@@ -150,10 +143,7 @@ export function PromotionReview({ target, revision, sites, ledger, initialReceip
   }
 
   async function apply(replay?: ApplyIntent) {
-    if (!Number.isFinite(expires) || Date.now() >= expires) {
-      setExpiredDeadline(expires);
-      return;
-    }
+    if (expiredNow() || !Number.isFinite(expires)) return;
     if (replay ? !retryable : !review || !canApply) return;
     const controller = take("apply");
     if (!controller) return;

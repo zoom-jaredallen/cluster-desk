@@ -1,3 +1,4 @@
+import { tabDestination } from "./tab-navigation";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { Copy, Pencil, Trash2 } from "lucide-react";
 import type {
@@ -448,15 +449,8 @@ export default function AppearanceAdmin() {
                     tabIndex={tab === index ? 0 : -1}
                     onClick={() => select(index)}
                     onKeyDown={(e) => {
-                      const next =
-                        e.key === "Home"
-                          ? 0
-                          : e.key === "End"
-                            ? 1
-                            : ["ArrowLeft", "ArrowRight"].includes(e.key)
-                              ? 1 - index
-                              : null;
-                      if (next === null) return;
+                      const next = tabDestination(e.key, index, tabs.length);
+                      if (next === undefined) return;
                       e.preventDefault();
                       select(next);
                       e.currentTarget.parentElement

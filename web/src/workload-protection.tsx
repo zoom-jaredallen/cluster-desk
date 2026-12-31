@@ -1,3 +1,4 @@
+import { useReviewDeadline } from "./use-review-expiry";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Archive, CircleCheck, Clock3, RefreshCw, ShieldCheck } from "lucide-react";
 import type {
@@ -375,30 +376,13 @@ function ProtectionDrawer({
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [submitted, setSubmitted] = useState(false);
-  const [expired, setExpired] = useState(false);
-  const deadline = Date.parse(review?.expiresAt ?? "");
-  useEffect(() => {
-    if (!review) return;
-    function checkExpiry() {
-      if (!(Date.now() < deadline)) setExpired(true);
-    }
-    checkExpiry();
-    const timer = window.setTimeout(checkExpiry, deadline - Date.now());
-    document.addEventListener("visibilitychange", checkExpiry);
-    return () => {
-      window.clearTimeout(timer);
-      document.removeEventListener("visibilitychange", checkExpiry);
-    };
-  }, [review, deadline]);
+  const { expired, expiredNow } = useReviewDeadline(review ? Date.parse(review.expiresAt ?? "") : undefined);
   const verb = action === "restore" ? "private startup" : action;
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
     if (submitted) return checkOutcome();
-    if (review && (expired || !(Date.now() < deadline))) {
-      setExpired(true);
-      return;
-    }
+    if (review && expiredNow()) return;
     const data = new FormData(event.currentTarget);
     const value = (key: string) => String(data.get(key) ?? "").trim() || undefined;
     setError("");
@@ -449,8 +433,7 @@ function ProtectionDrawer({
       if (result.id !== id || result.action !== action)
         throw new Error("The receipt did not match this request. Check the submitted request again.");
       if (result.state === "submitting" || result.state === "review") {
-        if (expired || !(Date.now() < deadline)) {
-          setExpired(true);
+        if (expiredNow()) {
           setError(result.detail);
           return;
         }
