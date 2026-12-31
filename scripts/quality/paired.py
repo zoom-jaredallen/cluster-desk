@@ -38,7 +38,8 @@ def compare(before, after):
         changed_reads = name.endswith((" lists/op", " requests")) and any(
             row["values"][name] != old for row in after)
         warm_poll = name.startswith("SettingsPoll/remote-") and name.endswith(" allocs/op")
-        if changed_reads or (warm_poll and new > 18) or needs_review(name, old, new):
+        poll_spike = warm_poll and any(row["values"][name] > 18 for row in after)
+        if changed_reads or poll_spike or needs_review(name, old, new):
             review.append(name)
     return dict(medians=medians, review=review)
 

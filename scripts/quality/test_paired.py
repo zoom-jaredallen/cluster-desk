@@ -25,6 +25,12 @@ class Paired(unittest.TestCase):
         after["values"]["dashboard bytes"] = 150_000
         self.assertEqual(len(compare([point()] * 5, [after] * 5)["review"]), 6)
 
+    def test_single_poll_or_read_spike_is_visible(self):
+        after = [point(large=298_000_000) for _ in range(5)]
+        after[-1] = point(large=298_000_000, poll=19, lists=61)
+        self.assertEqual(compare([point()] * 5, after)["review"], [
+            "ManagedWorkloads/parallelism=1 lists/op", "SettingsPoll/remote-87600 allocs/op"])
+
     def test_refuse_unmatched_rounds(self):
         before = [point()] * 5
         for bad in [dict(point(), chrome="other"), dict(point(), host={}), dict(point(), values={})]:
