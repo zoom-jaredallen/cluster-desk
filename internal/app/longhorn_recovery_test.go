@@ -28,6 +28,7 @@ type lhRecoveryFixture struct {
 	target, revision, source, state, size, reference string
 	unavailable, occupied, reject, deleting, absent  bool
 	bodies                                           []map[string]any
+	changeAfterReview                                bool
 }
 
 func newLHRecoveryFixture(t *testing.T) *lhRecoveryFixture {
@@ -140,6 +141,13 @@ func (f *lhRecoveryFixture) exercise(key string, in client.LonghornIntent, deny 
 		t.Fatal("missing review")
 	}
 	in.Confirm = &client.StorageConfirm{Name: in.Name, Expires: *preview.Expires, Token: preview.Token}
+	if f.changeAfterReview {
+		f.mu.Lock()
+		f.revision = "7"
+		f.mu.Unlock()
+		send(409)
+		return
+	}
 	send(202)
 }
 
@@ -246,5 +254,74 @@ func TestLonghornRecoveryDenials(t *testing.T) {
 				t.Fatalf("unexpected requests on denial: %v", f.calls)
 			}
 		})
+	}
+}
+
+func TestLonghornRejectedPlanIsUnchanged(t *testing.T) {
+	for _, test := range []struct {
+		reason string
+		amend  func(*lhRecoveryFixture)
+	}{
+		{"wrong point", func(f *lhRecoveryFixture) { f.source = recoveryStore + "?backup=wrong&volume=orders" }},
+		{"different store", func(f *lhRecoveryFixture) { f.target = recoveryStore + "-other" }},
+		{"missing store", func(f *lhRecoveryFixture) { f.target = "" }},
+		{"unexpected query", func(f *lhRecoveryFixture) { f.source += "&credential=hidden" }},
+		{"unfinished", func(f *lhRecoveryFixture) { f.state = "InProgress" }},
+		{"missing size", func(f *lhRecoveryFixture) { f.size = "" }},
+		{"unavailable", func(f *lhRecoveryFixture) { f.unavailable = true }},
+	} {
+		for _, action := range []string{"restore", "standby", "revealBackupURL"} {
+			t.Run(test.reason+"/"+action, func(t *testing.T) {
+				f := newLHRecoveryFixture(t)
+				test.amend(f)
+				f.assertRejected(t, "backups", action)
+			})
+		}
+	}
+	t.Run("admission", func(t *testing.T) {
+		f := newLHRecoveryFixture(t)
+		f.reject = true
+		f.assertRejected(t, "backups", "delete")
+	})
+	t.Run("catalog", func(t *testing.T) {
+		f := newLHRecoveryFixture(t)
+		f.unavailable = true
+		f.assertRejected(t, "backupvolumes", "backupVolumeSync")
+	})
+}
+
+func (f *lhRecoveryFixture) assertRejected(t *testing.T, key, action string) {
+	up := httptest.NewServer(f)
+	defer up.Close()
+	q := longhornRequest{ctx: t.Context(), providerNamespace: "longhorn-system", c: kube.NewClients(up.URL, up.Client())}
+	p := lhPlan{longhornRequest: q, path: key, action: action, body: map[string]any{"name": "copy"}, versions: []string{"existing"}}
+	in := client.LonghornIntent{Name: "point", Action: action}
+	obj := f.object(key, in.Name)
+	before := obj.DeepCopy()
+	err := p.resolve(key, in, obj)
+	if err == nil {
+		t.Fatal("accepted invalid recovery")
+	}
+	if p.path != key || !slices.Equal(p.versions, []string{"existing"}) || p.apply != nil || !reflect.DeepEqual(p.body, map[string]any{"name": "copy"}) || !reflect.DeepEqual(obj, before) {
+		t.Fatal("rejection altered the plan or source")
+	}
+	expected := []string{"GET backuptargets/store"}
+	if action == "delete" {
+		expected = append(expected, "PREVIEW backups/point")
+	}
+	if !slices.Equal(f.calls, expected) {
+		t.Fatal("unexpected calls on rejection", f.calls)
+	}
+}
+
+func TestLonghornRecoveryTargetRevisionChanged(t *testing.T) {
+	recoveryPermissions(t)
+	f := newLHRecoveryFixture(t)
+	f.changeAfterReview = true
+	in := client.LonghornIntent{Action: "restore", Name: "point", UID: "uid-point", Revision: "10", Values: map[string]string{"name": "copy", "numberOfReplicas": "3", "dataEngine": "v1", "accessMode": "rwo"}}
+	f.exercise("backups", in, 0)
+	reads := []string{"GET backups/point", "GET backuptargets/store", "GET volumes/copy"}
+	if !slices.Equal(f.calls, slices.Concat(reads, reads)) {
+		t.Fatalf("unexpected requests after a target revision change: %v", f.calls)
 	}
 }

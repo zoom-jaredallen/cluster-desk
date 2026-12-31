@@ -182,7 +182,7 @@ func TestLonghornRecoveryProtectsSource(t *testing.T) {
 		case longhornTestPath + "/backups/point":
 			fmt.Fprint(w, `{"apiVersion":"longhorn.io/v1beta2","kind":"Backup","metadata":{"namespace":"longhorn-system","uid":"uid","name":"point","resourceVersion":"10"},"status":{"state":"Completed","volumeName":"orders","volumeSize":"8589934592","backupTargetName":"store","url":"s3://fixture-private.example/store?backup=point&volume=orders"}}`)
 		case longhornTestPath + "/backuptargets/store":
-			fmt.Fprintf(w, `{"apiVersion":"longhorn.io/v1beta2","kind":"BackupTarget","metadata":{"namespace":"longhorn-system","uid":"target","name":"store","resourceVersion":"6"},"status":{"available":%t}}`, available.Load())
+			fmt.Fprintf(w, `{"apiVersion":"longhorn.io/v1beta2","kind":"BackupTarget","metadata":{"namespace":"longhorn-system","uid":"target","name":"store","resourceVersion":"6"},"spec":{"backupTargetURL":"s3://fixture-private.example/store"},"status":{"available":%t}}`, available.Load())
 		case longhornTestPath + "/volumes/copy":
 			certTestError(w, 404, "missing")
 		case "/api/v1/namespaces/longhorn-system/services/http:longhorn-backend:9500/proxy/v1/volumes":
@@ -211,7 +211,7 @@ func TestLonghornRecoveryProtectsSource(t *testing.T) {
 		}
 		revealed := in.Action == "revealBackupURL" && status == 202
 		if w.Code != status || strings.Contains(w.Body.String(), "fixture-private") != revealed || revealed && w.Header().Get("Cache-Control") != "no-store" {
-			t.Fatalf("response %d %s", w.Code, w.Body)
+			t.Fatalf("unexpected recovery response or disclosure: %d", w.Code)
 		}
 		var result client.StorageChangeResult
 		json.Unmarshal(w.Body.Bytes(), &result)

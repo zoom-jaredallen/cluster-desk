@@ -115,19 +115,6 @@ func (p *lhPlan) reviewRevision(key string, obj *u.Unstructured) string {
 func (p *lhPlan) each(key string, visit func(client.LonghornRecord) error) error {
 	return p.list(longhornResource{key, lhCollections[key].kind}, "", func(o *u.Unstructured) error { return visit(lhProject(key, o)) })
 }
-func (p *lhPlan) availableTarget(name string) error {
-	if name == "" {
-		name = "default"
-	}
-	t, err := p.get("backuptargets", name, false)
-	if err != nil {
-		return err
-	}
-	if lhProject("backuptargets", t).Fields["available"] != "true" {
-		return kube.E(409, "The backup target is unavailable.")
-	}
-	return nil
-}
 
 func (p *lhPlan) native(key string, obj *u.Unstructured, remove bool) error {
 	if p.managed {
@@ -412,57 +399,8 @@ func (p *lhPlan) resolve(key string, in client.LonghornIntent, obj *u.Unstructur
 		if a == "edit" {
 			return p.native(key, obj, false)
 		}
-	case "backuptargets":
-		switch a {
-		case "delete":
-			if in.Name == "default" {
-				return kube.E(409, "The default target cannot be removed.")
-			}
-			for _, kind := range []string{"volumes", "backupvolumes", "backupbackingimages"} {
-				if err := p.each(kind, func(r client.LonghornRecord) error {
-					if r.Fields["backupTargetName"] == in.Name {
-						return kube.E(409, "Another resource still references this target.")
-					}
-					return nil
-				}); err != nil {
-					return err
-				}
-			}
-		case "backupTargetUpdate":
-			b["name"] = in.Name
-		case "backupTargetSync":
-			b["syncBackupTarget"] = true
-		}
-	case "backupvolumes":
-		if err := p.availableTarget(f["backupTargetName"]); err != nil {
-			return err
-		}
-		if a == "backupVolumeSync" {
-			b["syncBackupVolume"] = true
-		}
-	case "backups":
-		if err := p.availableTarget(f["backupTargetName"]); err != nil {
-			return err
-		}
-		if a != "delete" {
-			source := longhornString(obj.Object, "status", "url")
-			if f["state"] != "Completed" || f["volumeSize"] == "" || source == "" {
-				return invalid
-			}
-			if a == "revealBackupURL" {
-				if !lhBackupLocation(source, in.Name, f["volumeName"]) {
-					return invalid
-				}
-				p.versions = append(p.versions, signReview(source))
-				return nil
-			}
-			p.path = "volumes"
-			b["size"] = f["volumeSize"]
-			b["fromBackup"] = source
-			b["standby"] = a == "standby"
-		} else if f["state"] == "InProgress" {
-			return invalid
-		}
+	case "backuptargets", "backupvolumes", "backups":
+		return p.recoveryChange(key, in, obj, f)
 	case "snapshots", "replicas":
 		owner := f["ownerName"]
 		vol, err := p.get("volumes", owner, false)
