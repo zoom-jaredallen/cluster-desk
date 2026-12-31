@@ -312,7 +312,11 @@
     display: none;
   }
 }
-@media (max-width: 1160px) {
+/* The sidebar and zoom can leave less room than the viewport suggests. */
+.layout .topbar {
+  container: toolbar / inline-size;
+}
+@container toolbar (max-width: 930px) {
   .layout .topbar .desk-find {
     min-width: 36px;
     padding: 8px;

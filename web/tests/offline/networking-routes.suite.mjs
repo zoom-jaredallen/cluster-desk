@@ -95,4 +95,21 @@ export default function register() {
     assert.equal(await reload.count(), 0);
     assert.deepEqual(writes, []);
   });
+
+  test("Workspace toolbar adapts to a narrow content area at double zoom", async t => {
+    const { page, writes } = await networkFixture(t);
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    await page.goto(base + "/#/ingresses?scope=lab&ingress=front");
+    await page.getByRole("heading", { name: "Routing rules" }).waitFor();
+    await page.evaluate(() => { document.body.style.zoom = "200%"; });
+    const search = page.getByRole("button", { name: /^Search Cluster Desk/ });
+    await search.focus();
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    await page.keyboard.press("Enter");
+    await page.getByRole("dialog").waitFor();
+    await page.keyboard.press("Escape");
+    await page.getByRole("dialog").waitFor({ state: "hidden" });
+    await page.waitForFunction(() => document.activeElement?.classList.contains("desk-find"));
+    assert.deepEqual(writes, []);
+  });
 }
