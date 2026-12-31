@@ -13,8 +13,15 @@ test("large scripts retain the exact source bytes and never grow beyond ordinary
 });
 
 test("small scripts and styles retain ordinary gzip", async () => {
-  for (const [name, source] of [["app.js", "export {}"], ["app.css", ".row{color:red}".repeat(20000)]]) {
+  for (const [name, source] of [["app.js", "export {}"], ["app.css", ".row{color:red}".repeat(2000)]]) {
     const bytes = Buffer.from(source);
     assert.deepEqual(await compressAsset(name, bytes), gzipSync(bytes, {level: 9}));
   }
+});
+
+test("shared stylesheets retain the source and cannot increase transfer size", async () => {
+  const css = Buffer.from(Array.from({ length: 3000 }, (_, i) => ".row-" + i + "{color:var(--color-" + i % 8 + ")}").join(""));
+  const result = await compressAsset("app.css", css);
+  assert.deepEqual(gunzipSync(result), css);
+  assert.ok(result.length <= gzipSync(css, { level: 9 }).length);
 });
