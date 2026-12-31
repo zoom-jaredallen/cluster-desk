@@ -50,7 +50,7 @@ def test_counts(text):
     return dict(packages=packages, passed=passed, skipped=skipped)
 
 
-def benchmarks(text):
+def benchmarks(text, *, samples=3):
     host, cases = parse(text)
     expected = {
         "ManagedWorkloads": ("parallelism=1", "parallelism=2", "parallelism=2/Deployment"),
@@ -58,8 +58,8 @@ def benchmarks(text):
         "SettingsPoll": ("remote-100", "remote-10001", "remote-87600", "activity-10000"),
     }
     names = {f"Benchmark{group}/{key}-2" for group, keys in expected.items() for key in keys}
-    if set(cases) != {(name, 3) for name in names} or any(len(rows) != 3 for rows in cases.values()):
-        raise ValueError("expected three 3-iteration samples for each baseline case")
+    if set(cases) != {(name, 3) for name in names} or any(len(rows) != samples for rows in cases.values()):
+        raise ValueError(f"expected {samples} 3-iteration samples for each baseline case")
     for (name, _), rows in cases.items():
         if name.startswith("BenchmarkManagedWorkloads/") and any("lists/op" not in row for row in rows):
             raise ValueError("missing request counts")
