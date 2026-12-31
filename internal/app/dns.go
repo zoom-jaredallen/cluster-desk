@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"net/url"
 	"os"
 	"slices"
 	"sort"
@@ -221,178 +220,42 @@ func (s *Server) registerDNS(route func(string, bool, func(http.ResponseWriter, 
 	route("POST "+dnsMarketPath, true, setup)
 	route("GET /api/v1/dns/setup", false, setup)
 	route("POST /api/v1/dns/setup", true, setup)
-	for _, method := range []string{"GET destinations", "GET records", "POST review", "POST apply", "POST lookup"} {
-		verb, op, _ := strings.Cut(method, " ")
-		route(verb+" /api/v1/dns/"+op, op == "apply" || op == "review", func(w http.ResponseWriter, r *http.Request, h *http.Client) error {
-			admin := s.dnsAdmin(r)
-			if !admin && (!s.dnsReader(r) || (op != "destinations" && op != "records")) {
-				return kube.E(403, "DNS requires a cluster administrator.")
-			}
-			w.Header().Set("Cache-Control", "no-store")
-			ctx := r.Context()
-			c := kube.NewClients(s.Cluster.Base, h)
-			all, err := parseDNS(os.Getenv("CLUSTERDESK_DNS"))
-			if admin {
-				all, err = dnsAdminBindings(ctx, c)
-			}
-			if err != nil {
-				return err
-			}
-			actor := s.principal(r).actor
-			switch op {
-			case "destinations":
-				if !admin {
-					output(w, 200, s.dnsScopedDestinations(r, all))
-					return nil
-				}
-				out := client.DNSDestinations{Items: []client.DNSDestination{}}
-				if r.URL.Query().Get("discover") == "true" {
-					out.Hints = dnsDiscover(ctx, c)
-				}
-				for _, b := range all {
-					x, e := dnsRead(ctx, c, all, b, nil)
-					v := x.Destination
-					if e != nil {
-						v = client.DNSDestination{Status: "blocked", Message: "Destination unavailable. Check its installation and read permissions."}
-						if k, ok := e.(*kube.Error); ok {
-							v.Message = k.Message
-							if k.Code == 403 {
-								v.Status = "denied"
-							}
-						}
-					}
-					v.Id = b.ID
-					v.Kind = b.Kind
-					v.Zone = b.Zone
-					v.Audience = b.Audience
-					v.GitURL = b.GitURL
-					if v.Mode == "" {
-						v.Mode = b.Mode
-					}
-					if v.Types == nil {
-						v.Types = append([]string{}, b.Types...)
-					}
-					v.Namespaces = append([]string{}, b.Namespaces...)
-					v.CanReview = v.CanReview && (s.writable(r) || x.Destination.Mode == "git") && dnsWritable(b)
-					if b.Kind == "external" {
-						v.CanLookup = b.Resolver != ""
-					}
-					out.Items = append(out.Items, v)
-				}
-				output(w, 200, out)
-			case "records":
-				q, err := url.ParseQuery(r.URL.RawQuery)
-				if err != nil || len(q["complete"]) > 1 || len(q["cursor"]) > 1 || len(q["namespace"]) > 1 || len(q["destination"]) > 1 {
-					return kube.E(400, "Invalid DNS records query.")
-				}
-				query := dnsRecordQuery{namespace: q.Get("namespace"), cursor: q.Get("cursor"), complete: q.Get("complete") == "true"}
-				if (q.Has("complete") && !query.complete && q.Get("complete") != "false") || (query.complete && query.cursor != "") {
-					return kube.E(400, "Choose true or false for complete. Omit the cursor when requesting all DNS records.")
-				}
-				b, e := dnsFind(all, q.Get("destination"))
-				if e != nil {
-					return e
-				}
-				if !admin {
-					page, err := s.dnsScopedPage(r, c, b, query)
-					if err != nil {
-						return err
-					}
-					output(w, 200, page)
-					return nil
-				}
-				if query.namespace != "" && !kube.Label(query.namespace) {
-					return kube.E(422, "Invalid DNS namespace.")
-				}
-				x, e := dnsRead(ctx, c, all, b, nil)
-				if e != nil {
-					return e
-				}
-				page, e := query.page(x, (s.writable(r) || x.Destination.Mode == "git") && dnsWritable(b))
-				if e != nil {
-					return e
-				}
-				output(w, 200, page)
-			case "lookup":
-				var q client.DNSQuery
-				if e := decode(w, r, &q); e != nil {
-					return e
-				}
-				b, e := dnsFind(all, q.Destination)
-				if e != nil {
-					return e
-				}
-				if !grants.allowLookup() {
-					return kube.E(429, "Wait a minute before checking DNS again.")
-				}
-				answer, e := dnsLookup(ctx, c, b, q)
-				if e != nil {
-					return e
-				}
-				output(w, 200, answer)
-			case "review":
-				var in client.DNSIntent
-				if e := decode(w, r, &in); e != nil {
-					return e
-				}
-				b, e := dnsFind(all, in.Destination)
-				if e != nil {
-					return e
-				}
-				if e = normalizeDNS(b, &in); e != nil {
-					return e
-				}
-				dnsAudit(w, in)
-				x, d, e := dnsPlan(ctx, c, all, b, in)
-				if e != nil {
-					return e
-				}
-				if x.Review.Mode == "direct" {
-					if !s.writable(r) {
-						return kube.E(403, "Direct DNS changes require write access.")
-					}
-					x.Review.Ticket, e = grants.put(dnsGrant{actor: actor, expires: time.Now().Add(5 * time.Minute), intent: in, digest: d, confirm: x.Review.Confirm})
-					if e != nil {
-						return e
-					}
-				}
-				output(w, 200, x.Review)
-			case "apply":
-				var req client.DNSApply
-				if e := decode(w, r, &req); e != nil {
-					return e
-				}
-				g, ok := grants.take(req.Ticket, actor)
-				stale := kube.E(409, "The review expired or the DNS source changed. Refresh and review again.")
-				if !ok || req.Confirm != g.confirm {
-					return stale
-				}
-				in := g.intent
-				dnsAudit(w, in)
-				b, e := dnsFind(all, in.Destination)
-				if e != nil {
-					return stale
-				}
-				if e = normalizeDNS(b, &in); e != nil {
-					return stale
-				}
-				x, d, e := dnsPlan(ctx, c, all, b, in)
-				if e != nil {
-					return e
-				}
-				if d != g.digest || x.Execute == nil {
-					return stale
-				}
-				if e = x.Execute(ctx); e != nil {
-					return e
-				}
-				msg := "Source saved. Check the resolver after propagation."
-				if in.Action == "delete" {
-					msg = "Source removed. Check for retained provider records and cached answers."
-				}
-				output(w, 200, client.DNSResult{Message: msg})
-			}
-			return nil
-		})
+	route("GET /api/v1/dns/destinations", false, s.dnsHandler(grants, true, dnsOperation.destinations))
+	route("GET /api/v1/dns/records", false, s.dnsHandler(grants, true, dnsOperation.records))
+	route("POST /api/v1/dns/review", true, s.dnsHandler(grants, false, dnsOperation.review))
+	route("POST /api/v1/dns/apply", true, s.dnsHandler(grants, false, dnsOperation.apply))
+	route("POST /api/v1/dns/lookup", false, s.dnsHandler(grants, false, dnsOperation.lookup))
+}
+
+// The caller and bindings are resolved again for every operation. Only the
+// single-use grant store survives the request.
+type dnsOperation struct {
+	server   *Server
+	clients  *kube.Clients
+	bindings []DNSBinding
+	grants   *dnsGrants
+	actor    string
+	admin    bool
+}
+
+func (s *Server) dnsHandler(grants *dnsGrants, allowScoped bool, run func(dnsOperation, http.ResponseWriter, *http.Request) error) func(http.ResponseWriter, *http.Request, *http.Client) error {
+	return func(w http.ResponseWriter, r *http.Request, h *http.Client) error {
+		admin := s.dnsAdmin(r)
+		if !admin && (!allowScoped || !s.dnsReader(r)) {
+			return kube.E(403, "DNS requires a cluster administrator.")
+		}
+		w.Header().Set("Cache-Control", "no-store")
+		c := kube.NewClients(s.Cluster.Base, h)
+		var all []DNSBinding
+		var err error
+		if admin {
+			all, err = dnsAdminBindings(r.Context(), c)
+		} else {
+			all, err = parseDNS(os.Getenv("CLUSTERDESK_DNS"))
+		}
+		if err != nil {
+			return err
+		}
+		return run(dnsOperation{server: s, clients: c, bindings: all, grants: grants, actor: s.principal(r).actor, admin: admin}, w, r)
 	}
 }

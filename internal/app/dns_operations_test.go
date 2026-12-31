@@ -6,7 +6,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"sort"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -97,7 +97,16 @@ func TestDNSOperationBoundaries(t *testing.T) {
 		if audit.action != "create" || audit.resource != "pods/build.pods.home.arpa" || audit.scope != "" {
 			t.Fatal("incorrect audit scope")
 		}
-		t.Logf("review %v", calls)
+		if !slices.Equal(calls, []string{
+			"GET /api/v1/namespaces/kube-system/configmaps/clusterdesk-dns-profiles",
+			"GET /api/v1/namespaces/kube-system/configmaps/coredns-custom",
+			"GET /api/v1/namespaces/kube-system/services/kube-dns",
+			"GET /api/v1/namespaces/kube-system/configmaps/coredns",
+			"GET /apis/apps/v1/namespaces/kube-system/deployments/coredns",
+			"POST /apis/authorization.k8s.io/v1/selfsubjectaccessreviews",
+		}) {
+			t.Fatalf("review requests changed: %v", calls)
+		}
 		return client.DNSApply{Ticket: preview.Ticket, Confirm: preview.Confirm}
 	}
 	ticket := review()
@@ -127,7 +136,7 @@ func TestDNSOperationBoundaries(t *testing.T) {
 		go func() { rec, _ := send(admin, "POST", "dns/apply", ticket); codes <- rec.Code }()
 	}
 	status := []int{<-codes, <-codes}
-	sort.Ints(status)
+	slices.Sort(status)
 	if status[0] != 200 || status[1] != 409 || len(writes) != 1 {
 		t.Fatal("concurrent redemption", status, len(writes))
 	}
@@ -150,5 +159,31 @@ func TestDNSLookupBudget(t *testing.T) {
 	g.last = time.Now().Add(-time.Minute)
 	if !g.allowLookup() {
 		t.Fatal("window did not reset")
+	}
+}
+
+func TestDNSLookupDeadlineAndThrottle(t *testing.T) {
+	ctx, cancel := context.WithDeadline(context.Background(), time.Unix(1, 0))
+	defer cancel()
+	op := dnsOperation{grants: newDNSGrants(), bindings: []DNSBinding{{ID: "lab", Kind: "external", Zone: "home.arpa", Resolver: "192.0.2.1"}}}
+	query, _ := json.Marshal(client.DNSQuery{Destination: "lab", Name: "www.home.arpa", Type: "A"})
+	lookup := func() *httptest.ResponseRecorder {
+		w := httptest.NewRecorder()
+		r := httptest.NewRequestWithContext(ctx, "POST", "/api/v1/dns/lookup", bytes.NewReader(query))
+		if err := op.lookup(w, r); err != nil {
+			fail(w, err)
+		}
+		return w
+	}
+	w := lookup()
+	var answer client.DNSAnswer
+	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &answer) != nil || answer.Status != "timeout" || len(answer.Values) != 0 {
+		t.Fatalf("expected no records on timeout, got %d %s", w.Code, answer.Status)
+	}
+	for range 59 {
+		op.grants.allowLookup()
+	}
+	if w := lookup(); w.Code != 429 {
+		t.Fatalf("expected lookup throttle, got %d", w.Code)
 	}
 }
