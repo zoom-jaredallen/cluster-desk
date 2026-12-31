@@ -730,9 +730,10 @@ function SearchFilter({
   const [open, setOpen] = useState(false),
     [query, setQuery] = useState(""),
     [page, setPage] = useState(0);
-  const matches = options.filter((v) =>
-    display(v).toLowerCase().includes(query.trim().toLowerCase()),
-  );
+  const term = open ? query.trim().toLowerCase() : "";
+  const matches = term
+    ? options.filter((v) => display(v).toLowerCase().includes(term))
+    : options;
   const size = 10,
     index = Math.min(page, Math.max(0, Math.ceil(matches.length / size) - 1));
   function choose(v: string) {
@@ -773,8 +774,11 @@ function SearchFilter({
                     e.key === "Enter" &&
                     !e.nativeEvent.isComposing &&
                     matches.length === 1
-                  )
+                  ) {
+                    // Focus returns to the trigger before the browser activates Enter.
+                    e.preventDefault();
                     choose(matches[0]);
+                  }
                 }}
               />
               <div className="ns-options">
