@@ -568,6 +568,7 @@ function guidedTests(test, fixture, base) {
       const ns = chartDefault || id;
       const library = ["jellyfin", "plex"].includes(id);
       const denied = id === "my-app";
+      const wrongProfile = id === "plex";
       const lost = id === "stirling-pdf";
       if (lost)
         await page.addInitScript(() =>
@@ -1079,11 +1080,13 @@ function guidedTests(test, fixture, base) {
         assert.equal(b.intent.name, id);
         assert.equal(b.idempotencyKey.length, 32);
         if (library) assert.equal(b.intent.answers.media.uid, "library");
-        if (lost && !previous) {
+        if ((lost || wrongProfile) && !previous) {
           previous = b;
+          if (wrongProfile)
+            return r.fulfill({ status: 202, json: { ...op, profile: "different", state: "reconciling" } });
           return r.abort("failed");
         }
-        if (lost) assert.deepEqual(b, previous);
+        if (lost || wrongProfile) assert.deepEqual(b, previous);
         if (denied && confirms) {
           assert.equal(b.recoverOperation, op.id);
           recovered = true;
@@ -1320,7 +1323,7 @@ function guidedTests(test, fixture, base) {
       }
       await capture("review");
       await button("Install " + title).click();
-      if (lost) await button("Check same request").click();
+      if (lost || wrongProfile) await button("Check same request").click({timeout:3000});
       if (denied) {
         await button("Review recovery").waitFor();
         await page.goto(

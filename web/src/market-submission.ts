@@ -67,6 +67,7 @@ export function installationActions({
       if (
         accepted.namespace !== ns ||
         accepted.name !== body.intent.name ||
+        accepted.profile !== body.intent.profile ||
         !samePin(accepted.package, body.intent.package) ||
         accepted.planDigest !== body.planDigest ||
         !accepted.id

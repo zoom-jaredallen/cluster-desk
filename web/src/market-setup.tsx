@@ -644,40 +644,7 @@ function SetupForm({
         )}
       </article>
       {!current && !editing && !resources.reviewing && (
-        <section className="guide-panel">
-          <h2 className="helm-target">
-            <Server size={19} aria-hidden />
-            Deployment target
-          </h2>
-          <dl className="helm-target-list">
-            <div>
-              <dt>Cluster</dt>
-              <dd>{identity?.clusterName || "Current cluster"}</dd>
-            </div>
-            <div>
-              <dt>Namespace</dt>
-              <dd>{ns || "Not selected"}</dd>
-            </div>
-            <div>
-              <dt>Release</dt>
-              <dd>{draft.name}</dd>
-            </div>
-            <div>
-              <dt>Profile</dt>
-              <dd>{profile.profile}</dd>
-            </div>
-          </dl>
-          {draft.access.map((a) => (
-            <p key={a.endpoint}>
-              {a.endpoint} · {audiences[a.audience] || "Choose access"}
-              {!supported ? " unavailable" : ""}
-            </p>
-          ))}
-          <details>
-            <summary>Requirements and permissions</summary>
-            <Requirements profile={profile} />
-          </details>
-        </section>
+        <DeploymentTarget identity={identity} ns={ns} draft={draft} profile={profile} supported={supported} />
       )}
     </section>
   );
@@ -838,5 +805,50 @@ function PlanTools({ planState, state, profile, editButton, setEditing, refresh 
         )
       )}
     </>
+  );
+}
+
+function DeploymentTarget({ identity, ns, draft, profile, supported }: {
+  identity?: Identity;
+  ns: string;
+  draft: ApplicationIntent;
+  profile: ApplicationProfileGuide;
+  supported: boolean;
+}) {
+  return (
+    <section className="guide-panel">
+      <h2 className="helm-target">
+        <Server size={19} aria-hidden />
+        Deployment target
+      </h2>
+      <dl className="helm-target-list">
+        <div>
+          <dt>Cluster</dt>
+          <dd>{identity?.clusterName || "Current cluster"}</dd>
+        </div>
+        <div>
+          <dt>Namespace</dt>
+          <dd>{ns || "Not selected"}</dd>
+        </div>
+        <div>
+          <dt>Release</dt>
+          <dd>{draft.name}</dd>
+        </div>
+        <div>
+          <dt>Profile</dt>
+          <dd>{profile.profile}</dd>
+        </div>
+      </dl>
+      {draft.access.map((a) => (
+        <p key={a.endpoint}>
+          {a.endpoint} · {audiences[a.audience] || "Choose access"}
+          {!supported ? " unavailable" : ""}
+        </p>
+      ))}
+      <details>
+        <summary>Requirements and permissions</summary>
+        <Requirements profile={profile} />
+      </details>
+    </section>
   );
 }
