@@ -30,6 +30,15 @@ import (
 	"k8s.io/apimachinery/pkg/types"
 )
 
+// Detached Git maintenance can still be writing objects when t.TempDir
+// removes the disposable repository. Keep this setting local to fixture commands.
+func fixtureGitEnv(dir string) []string {
+	return []string{
+		"HOME=" + dir, "PATH=" + os.Getenv("PATH"), "GIT_CONFIG_NOSYSTEM=1",
+		"GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=maintenance.auto", "GIT_CONFIG_VALUE_0=false",
+	}
+}
+
 // Exercise the production GraphQL client against a temporary Git repository.
 // The Kubernetes endpoint models a ready Flux source and its applied inventory.
 func TestDNSGitLifecycle(t *testing.T) {
@@ -54,7 +63,7 @@ func TestDNSGitLifecycle(t *testing.T) {
 				t.Helper()
 				cmd := exec.Command(program, args...)
 				cmd.Dir = dir
-				cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + dir, "GIT_CONFIG_NOSYSTEM=1"}
+				cmd.Env = fixtureGitEnv(dir)
 				out, e := cmd.CombinedOutput()
 				if e != nil {
 					t.Fatalf("%s failed: %v", program, e)
@@ -70,6 +79,9 @@ func TestDNSGitLifecycle(t *testing.T) {
 				}
 			}
 			run("git", "init", "-q", "-b", "main")
+			if run("git", "config", "--bool", "--default=true", "maintenance.auto") != "false" {
+				t.Fatal("fixture must disable background Git maintenance before writing objects")
+			}
 			if e := os.Mkdir(filepath.Join(dir, "apps"), 0700); e != nil {
 				t.Fatal(e)
 			}

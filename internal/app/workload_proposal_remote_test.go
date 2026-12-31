@@ -17,7 +17,7 @@ func TestWorkloadProposalIsolatedRemote(t *testing.T) {
 		t.Helper()
 		cmd := exec.CommandContext(t.Context(), "git", append([]string{"-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid"}, args...)...)
 		cmd.Dir = dir
-		cmd.Env = []string{"HOME=" + dir, "PATH=" + os.Getenv("PATH"), "GIT_CONFIG_NOSYSTEM=1", "GIT_ALLOW_PROTOCOL=file"}
+		cmd.Env = append(fixtureGitEnv(dir), "GIT_ALLOW_PROTOCOL=file")
 		out, err := cmd.Output()
 		if err != nil {
 			t.Fatalf("local fixture git %s: %v", args[0], err)
@@ -32,6 +32,8 @@ func TestWorkloadProposalIsolatedRemote(t *testing.T) {
 	}
 	git("init", "-q", "-b", "main")
 	git("init", "-q", "--bare", "-b", "main", "origin.git")
+	// The receiving Git process schedules its own maintenance after pushes.
+	git("--git-dir=origin.git", "config", "receive.autoGC", "false")
 	git("remote", "add", "origin", filepath.Join(dir, "origin.git"))
 	if err := os.Mkdir(filepath.Join(dir, "apps"), 0700); err != nil {
 		t.Fatal(err)
