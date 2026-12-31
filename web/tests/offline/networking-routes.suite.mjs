@@ -75,4 +75,24 @@ export default function register() {
     assert.equal(await page.getByRole("button", {name:"Edit record"}).count(), 0);
     assert.equal(calls.filter(c => c.startsWith("GET dns/")).length, before);
   });
+  test("Networking route recovers an expired Ingress chunk and reconnects without writing", async t => {
+    const { page, writes } = await networkFixture(t);
+    const chunk = /\/assets\/ingresses-[\w-]+\.js$/;
+    await page.route(chunk, route => route.fulfill({status:404, body:""}));
+    await page.goto(base + "/#/ingresses?scope=lab&ingress=front");
+    const reload = page.getByRole("alert").getByRole("button", {name:"Reload"});
+    await reload.waitFor();
+    await page.unroute(chunk);
+    await reload.press("Enter");
+    const rules = page.getByRole("heading", {name:"Routing rules"});
+    await rules.waitFor();
+    await page.context().setOffline(true);
+    await page.waitForFunction(() => !navigator.onLine);
+    const resumed = page.waitForResponse("**/namespaces/lab/ingresses/front");
+    await page.context().setOffline(false);
+    await (await resumed).finished();
+    await rules.waitFor();
+    assert.equal(await reload.count(), 0);
+    assert.deepEqual(writes, []);
+  });
 }
