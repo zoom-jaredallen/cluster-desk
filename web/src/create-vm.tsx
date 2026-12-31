@@ -33,7 +33,7 @@ import {
   useTopology,
 } from "./boot-media";
 import {
-  evaluatePlacement, selectMedia, typeKey, type NodeChoice, type Mode, type TypeName,
+  evaluatePlacement, nodeChoice, selectMedia, typeKey, type NodeChoice, type Mode, type TypeName,
 } from "./vm-placement";
 import server from "./vm-server.svg";
 import "./create-vm.css";
@@ -160,7 +160,7 @@ export function CreateVM({
   if (choice && choice.scope !== scope) selectNode(undefined);
   if (lost) {
     // Discard the child’s UID and tolerations too. Going Back must fetch fresh evidence.
-    selectNode({ scope, value: null, listed: false });
+    selectNode({ scope, kind: "pending" });
     renewNodeReview(v => v + 1);
   }
   function resetPlacement() {
@@ -690,9 +690,7 @@ export function CreateVM({
                     nodes={eligible}
                     architecture={architecture}
                     value={placement}
-                    onChange={(value) => selectNode({
-                      scope, value, listed: !!value && nodes.some(n => n.name === value.node),
-                    })}
+                    onChange={(value) => selectNode(nodeChoice(scope, value, nodes))}
                     hint="Clear the field for automatic scheduling. Confirm a named host and its tolerations below."
                   />
                   {placement && (

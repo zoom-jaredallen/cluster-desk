@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { evaluatePlacement, selectMedia, unavailable } from "../src/vm-placement.ts";
+import { evaluatePlacement, nodeChoice, selectMedia, unavailable } from "../src/vm-placement.ts";
 
 const arm = { name: "worker", architecture: "arm64" };
 const x86 = { name: "tower", architecture: "amd64" };
@@ -55,7 +55,7 @@ test("VM placement retains a confirmed identity only in its reviewed scope", () 
   const input = {...base, profile, types:[type], bootTopology:restricted(arm)};
   const plan = evaluatePlacement(input);
   assert.equal(plan.placement, null);
-  const choice = {scope:plan.scope, value:named, listed:true};
+  const choice = nodeChoice(plan.scope, named, nodes);
   assert.equal(evaluatePlacement({...input, choice}).placement, named);
   for (const change of [
     {ns:"other"}, {boot:undefined}, {disk:"replacement"}, {revision:1}, {override:"amd64"},
@@ -63,4 +63,20 @@ test("VM placement retains a confirmed identity only in its reviewed scope", () 
   ]) assert.notEqual(evaluatePlacement({...input, choice, ...change}).placement, named);
   assert.equal(evaluatePlacement({...input, types:[]}).computeReady,false);
   assert.equal(evaluatePlacement({...input, override:"amd64"}).computeReady,false);
+});
+
+test("automatic placement and pending confirmation remain distinct after loss of a named host", () => {
+  const input = { ...base, bootTopology: restricted(arm) };
+  const { scope } = evaluatePlacement(input);
+  const automatic = nodeChoice(scope, undefined, nodes);
+  const pending = nodeChoice(scope, null, nodes);
+  assert.equal(evaluatePlacement({ ...input, choice: automatic }).placement, undefined);
+  assert.equal(evaluatePlacement({ ...input, choice: pending }).placement, null);
+  const choice = nodeChoice(scope, named, nodes);
+  const lost = evaluatePlacement({ ...input, choice, nodes: [] });
+  assert.equal(lost.lost, true);
+  assert.equal(lost.placement, null);
+  assert.equal(evaluatePlacement({ ...input, choice: pending }).placement, null);
+  const manual = nodeChoice(scope, named, []);
+  assert.equal(evaluatePlacement({ ...input, choice: manual, nodes: [] }).placement, named);
 });

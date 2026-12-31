@@ -2,11 +2,16 @@ import type { BootPlacement, Disk, InstanceType, InstanceTypeRef, Node, Placemen
 
 export type Mode = "disk" | "install" | "live";
 export type Topology = Pick<BootPlacement, "nodes"> & { state: BootPlacement["state"] | "checking" };
-export type NodeChoice = {
-  scope: string;
-  value: Placement | null | undefined;
-  listed: boolean;
-};
+export type NodeChoice =
+  | { scope: string; kind: "automatic" }
+  | { scope: string; kind: "pending" }
+  | { scope: string; kind: "confirmed"; value: Placement; listed: boolean };
+
+export function nodeChoice(scope: string, value: Placement | null | undefined, nodes: readonly Node[]): NodeChoice {
+  if (value === undefined) return { scope, kind: "automatic" };
+  if (value === null) return { scope, kind: "pending" };
+  return { scope, kind: "confirmed", value, listed: nodes.some(n => n.name === value.node) };
+}
 
 export type TypeName = Pick<InstanceTypeRef, "name" | "scope">;
 export function typeKey(type: TypeName) {
@@ -98,48 +103,32 @@ type PlacementInput = Omit<MediaInput, "disks"> & {
 };
 
 function mediaIssue({ boot, disk, mode, used, confirmed, target }: PlacementInput, volumes: Topology[]) {
-  const install = mode === "install";
-  return (
-    (!boot
-      ? disk
-        ? "Disk changed. Select it again."
-        : "Select boot media"
-      : unavailable(boot, mode, used)) ||
-    (install &&
-      (!target
-        ? "Select the installation target"
-        : unavailable(target, "target", used) ||
-          (!confirmed
-            ? "Confirm the installer can overwrite the target"
-            : ""))) ||
-    (volumes.some((v) => v.state === "changed")
-      ? "Storage changed. Check the claim and reselect the disk."
-      : ""));
+  if (!boot) return disk ? "Disk changed. Select it again." : "Select boot media";
+  const issue = unavailable(boot, mode, used);
+  if (issue) return issue;
+  if (mode === "install") {
+    if (!target) return "Select the installation target";
+    const targetIssue = unavailable(target, "target", used);
+    if (targetIssue) return targetIssue;
+    if (!confirmed) return "Confirm the installer can overwrite the target";
+  }
+  return volumes.some(v => v.state === "changed")
+    ? "Storage changed. Check the claim and reselect the disk."
+    : "";
 }
 
 function volumeSummary(volumes: Topology[], hosts: BootPlacement["nodes"] | undefined, boot?: Disk) {
-  const checking = volumes.some(v => v.state === "checking");
-  return checking
-    ? "Checking volume affinity…"
-    : volumes.some((v) => v.state === "changed")
-      ? "Review the current storage binding."
-      : hosts
-        ? hosts.length +
-          " matching storage " +
-          (hosts.length === 1 ? "node" : "nodes") +
-          " · " +
-          hosts
-            .slice(0, 4)
-            .map((n) => n.name)
-            .join(", ") +
-          (hosts.length > 4 ? " …" : "")
-        : volumes.some((v) => v.state === "unknown")
-          ? "Storage placement unknown. Verify the claim and host before starting."
-          : volumes.some((v) => v.state === "pending")
-            ? "Placement depends on claim binding."
-            : boot
-              ? "No volume node affinity. Kubernetes still checks scheduling."
-              : "";
+  if (volumes.some(v => v.state === "checking")) return "Checking volume affinity…";
+  if (volumes.some(v => v.state === "changed")) return "Review the current storage binding.";
+  if (hosts) {
+    const names = hosts.slice(0, 4).map(n => n.name).join(", ");
+    const unit = hosts.length === 1 ? "node" : "nodes";
+    return hosts.length + " matching storage " + unit + " · " + names + (hosts.length > 4 ? " …" : "");
+  }
+  if (volumes.some(v => v.state === "unknown"))
+    return "Storage placement unknown. Verify the claim and host before starting.";
+  if (volumes.some(v => v.state === "pending")) return "Placement depends on claim binding.";
+  return boot ? "No volume node affinity. Kubernetes still checks scheduling." : "";
 }
 
 function compute(input: PlacementInput, architecture: VMCreate["architecture"]) {
@@ -170,13 +159,30 @@ function resolveChoice(
   suggestedNode?: string,
 ) {
   const current = choice?.scope === scope ? choice : undefined;
-  const selected = current?.value;
+  if (!current) return { lost: false, placement: suggestedNode ? null : undefined };
+  if (current.kind === "automatic") return { lost: false, placement: undefined };
+  if (current.kind === "pending") return { lost: false, placement: null };
+
   // A manually entered host may be outside a partial inventory. Losing a
-  // previously visible host is different and invalidates its confirmation.
-  const lost = !!selected && (selected.architecture !== architecture ||
-    (current.listed && !nodes.some(n => n.name === selected.node && n.arch === architecture)));
-  const placement = lost ? null : current ? selected : suggestedNode ? null : undefined;
-  return { lost, placement };
+  // previously visible host invalidates its confirmation.
+  const selected = current.value;
+  const lost = selected.architecture !== architecture ||
+    (current.listed && !nodes.some(n => n.name === selected.node && n.arch === architecture));
+  return { lost, placement: lost ? null : selected };
+}
+
+function placementConflict(
+  checking: boolean,
+  hosts: BootPlacement["nodes"] | undefined,
+  fits: BootPlacement["nodes"] | undefined,
+  placement: Placement | null | undefined,
+) {
+  if (checking) return "Checking storage placement…";
+  if (hosts && !hosts.length) return "No visible node matches all selected volumes. Check storage affinity.";
+  if (fits && !fits.length) return "Storage requires a different architecture. Check the image and guest settings.";
+  if (placement && fits && !fits.some(n => n.name === placement.node))
+    return "This node cannot access all selected volumes. Choose a matching node.";
+  return placement === null ? "Review and confirm the target node" : "";
 }
 
 export function evaluatePlacement(input: PlacementInput) {
@@ -211,17 +217,7 @@ export function evaluatePlacement(input: PlacementInput) {
   const available = fits ? new Set(fits.map(n => n.name)) : undefined;
   const eligible = available ? nodes.filter(n => available.has(n.name)) : nodes;
   const { lost, placement } = resolveChoice(input, scope, architecture, suggestedNode);
-  const conflict = checking
-    ? "Checking storage placement…"
-    : hosts && !hosts.length
-      ? "No visible node matches all selected volumes. Check storage affinity."
-      : fits && !fits.length
-        ? "Storage requires a different architecture. Check the image and guest settings."
-        : placement && fits && !fits.some((n) => n.name === placement.node)
-          ? "This node cannot access all selected volumes. Choose a matching node."
-          : placement === null
-            ? "Review and confirm the target node"
-            : "";
+  const conflict = placementConflict(checking, hosts, fits, placement);
   return {
     ...sizing, architecture, onlyArch, scope, suggestedNode, hint, eligible,
     placement, conflict, lost, media: mediaIssue(input, volumes),
