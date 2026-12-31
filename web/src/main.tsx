@@ -24,7 +24,8 @@ import { Dashboard } from "./dashboard";
 import {
   resolveResource,
 } from "./resource-route";
-import { CustomResources, onDemand } from "./console-routes";
+import { ClusterAdministration, GuestAdministration, guestAdministrationPage } from "./administration-screen";
+import { onDemand } from "./console-routes";
 import { useConsoleNavigation, useReturnFocus } from "./use-console-navigation";
 import { useData } from "./use-data";
 import { pages } from "./model";
@@ -62,28 +63,9 @@ const Handover = onDemand<Parameters<typeof import("./sign-in").Handover>[0]>(
 const InventoryCatalog = onDemand<Parameters<typeof import("./catalog").InventoryCatalog>[0]>(
   () => import("./catalog").then((m) => ({ default: m.InventoryCatalog })),
 );
-const Platform = onDemand<Parameters<typeof import("./platform").Platform>[0]>(
-  () => import("./platform").then((m) => ({ default: m.Platform })),
-);
 const Activity = onDemand<Parameters<typeof import("./activity").Activity>[0]>(
   () => import("./activity").then((m) => ({ default: m.Activity })),
 );
-const VirtualNetworks = onDemand<
-  Parameters<typeof import("./virtual-networks").VirtualNetworks>[0]
->(() =>
-  import("./virtual-networks").then((m) => ({ default: m.VirtualNetworks })),
-);
-const SecurityGroups = onDemand<
-  Parameters<typeof import("./security-groups").SecurityGroups>[0]
->(() =>
-  import("./security-groups").then((m) => ({ default: m.SecurityGroups })),
-);
-const Namespaces = onDemand<
-  Parameters<typeof import("./namespaces").Namespaces>[0]
->(() => import("./namespaces").then((m) => ({ default: m.Namespaces })));
-const KeyLibrary = onDemand<
-  Parameters<typeof import("./ssh-keys").KeyLibrary>[0]
->(() => import("./ssh-keys").then((m) => ({ default: m.KeyLibrary })));
 const Launcher = onDemand<Parameters<typeof import("./launcher").default>[0]>(() => import("./launcher"));
 const Marketplace = onDemand<
   Parameters<typeof import("./marketplace").Marketplace>[0]
@@ -133,11 +115,11 @@ function Console({ loginState, revision, setRev }: {
   const navigationState = useConsoleNavigation(brand.name);
   const {
     route, sheet, setSheet, menu, notice, setNotice,
-    setTemplate, setGroupTitle, dirty,
+    dirty,
     networkQuery, networkScope, operations, networking, storagePage,
     observePage, itemPage, parentURL, detail, go, pick, returnRow,
   } = navigationState;
-  const { page, namespace, group, tab } = route;
+  const { page, namespace } = route;
   const [appSearch, setAppSearch] = useState<HTMLDivElement | null>(null);
   const [headerTarget, setHeaderTarget] = useState<HTMLDivElement | null>(null);
   const top = useRef<HTMLHeadingElement>(null);
@@ -180,6 +162,7 @@ function Console({ loginState, revision, setRev }: {
     deliveryEnabled, operationsEnabled, storageEnabled, showGuestAdministration,
     manageApps, writable, canPropose,
   } = access;
+  const guestPage = guestAdministrationPage(page,access);
   const known = useMemo(() => new Set(cap.data?.modules), [cap.data?.modules]);
   const networkAccess = networkingAccess(session.data, vmsEnabled, known.has("workloads"));
   const { dns: dnsEnabled, routing: routingEnabled } = networkAccess;
@@ -410,103 +393,18 @@ function Console({ loginState, revision, setRev }: {
                     }
                   />
                 </Suspense>
-              ) : page === "virtual-networks" &&
-                enabled &&
-                vmsEnabled &&
-                !proxyViewer ? (
-                <VirtualNetworks
-                  key={namespace}
-                  namespace={namespace}
-                  revision={inventoryRevision}
-                  vms={inv.data?.vms}
-                  partial={
-                    !!inv.error ||
-                    !!inv.data?.warnings?.some((w) =>
-                      w.startsWith("Virtual machines:"),
-                    )
-                  }
-                  allowed={allowed}
-                  admin={admin && writable}
-                  writable={(ns) => admin && canWrite(session.data, ns)}
+              ) : enabled && guestPage ? (
+                <GuestAdministration
+                  page={guestPage} state={navigationState} access={access}
+                  identity={session.data} inventory={inv} snapshot={s}
+                  revision={revision} inventoryRevision={inventoryRevision}
                 />
-              ) : page === "security-groups" && enabled ? (
-                showGuestAdministration ? (
-                  <SecurityGroups
-                    route={{
-                      id: group,
-                      tab,
-                      view: route.view,
-                      template: setTemplate,
-                      title: setGroupTitle,
-                      dirty,
-                    }}
-                    namespace={namespace}
-                    writable={!!session.data?.writable}
-                    revision={revision}
-                  />
-                ) : (
-                  <p>
-                    Security groups require administrator access and the VM
-                    module.
-                  </p>
-                )
-              ) : page === "ssh-keys" && enabled ? (
-                showGuestAdministration ? (
-                  <>
-                    {inv.error && (
-                      <p role="alert">VM inventory unavailable. {inv.error}</p>
-                    )}
-                    <KeyLibrary
-                      key={namespace}
-                      namespace={namespace}
-                      allowed={allowed}
-                      writable={writable}
-                      vms={s.vms}
-                      revision={revision}
-                    />
-                  </>
-                ) : (
-                  <p>
-                    SSH management requires VM support and administrator access.
-                  </p>
-                )
-              ) : page === "namespaces" && enabled ? (
-                admin && session.data?.writable && known.has("workloads") ? (
-                  <Namespaces
-                    key={sessionKey}
-                    receiptScope={sessionKey}
-                    renderResources={(ns) => (
-                      <CustomResources key={sessionKey + ":" + ns} namespace={ns} revision={revision} embedded />
-                    )}
-                    name={namespace}
-                    allowed={allowed}
-                    revision={revision}
-                  />
-                ) : (
-                  <p role="status">
-                    {cap.busy
-                      ? "Checking access…"
-                      : "Namespace administration requires administrator access and the Workloads module."}
-                  </p>
-                )
-              ) : platform && enabled ? (
-                admin && session.data?.writable && known.has("workloads") ? (
-                  <Platform
-                    deliveryEnabled={deliveryEnabled}
-                    key={platform + "/" + namespace}
-                    kind={platform}
-                    ns={namespace}
-                    choose={() => setSheet({ type: "scope" })}
-                    allowed={allowed}
-                    revision={revision}
-                  />
-                ) : (
-                  <p role="status">
-                    {cap.busy
-                      ? "Checking access…"
-                      : "Enable Workloads and sign in with administrator access."}
-                  </p>
-                )
+              ) : enabled && (page === "namespaces" || platform) ? (
+                <ClusterAdministration
+                  platform={platform} sessionKey={sessionKey} namespace={namespace}
+                  checking={cap.busy} access={access} allowed={allowed} revision={revision}
+                  choose={() => setSheet({ type: "scope" })}
+                />
               ) : enabled && page === "apps" ? (
                 <Launcher
                   canPublish={(ns) => admin && canWrite(session.data, ns)}
