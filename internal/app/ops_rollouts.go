@@ -69,14 +69,7 @@ func (q rolloutRequest) fetch(ctx context.Context, kind rolloutKind, name string
 }
 
 func rolloutReadError(err error, message string) error {
-	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
-		return err
-	}
-	var upstream *kube.Error
-	if errors.As(kube.SDKError(err), &upstream) {
-		return kube.E(upstream.Code, message)
-	}
-	return kube.E(502, message)
+	return operationError(err, message)
 }
 
 func rolloutIdentity(o meta.Object, ns, name string) bool {

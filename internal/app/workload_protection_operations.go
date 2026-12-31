@@ -667,12 +667,8 @@ func (s *Server) executeProtection(ctx context.Context, k *kube.Clients, rec *pr
 		if err != nil {
 			return err
 		}
-		n, err := c.Namespaces().Get(ctx, ns, meta.GetOptions{})
-		if err != nil {
-			return protectionAPIError(err, "Rehearsal namespace")
-		}
-		if n.Name != ns || string(n.UID) != rec.DestinationUID || n.DeletionTimestamp != nil || n.Labels[protectionRehearsal] != "true" {
-			return kube.E(409, "Choose a separate namespace approved for rehearsals.")
+		if err := rec.verifyRehearsalScope(ctx, c, ns, "Choose a separate namespace approved for rehearsals."); err != nil {
+			return err
 		}
 		a, err := k.AppsV1()
 		if err != nil {

@@ -60,14 +60,7 @@ func openStorage(base string, caller *http.Client) (storageAPI, error) {
 }
 
 func storageError(err error, message string) error {
-	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
-		return err
-	}
-	var upstream *kube.Error
-	if errors.As(kube.SDKError(err), &upstream) {
-		return kube.E(upstream.Code, message)
-	}
-	return kube.E(http.StatusBadGateway, message)
+	return operationError(err, message)
 }
 
 func storageReadState(err error, partial bool) string {

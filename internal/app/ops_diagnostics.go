@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"errors"
 	"net/http"
 	"slices"
 	"strings"
@@ -58,14 +57,7 @@ func (s *Server) operationsAccess(r *http.Request, namespace string) (diagnostic
 }
 
 func diagnosticReadError(err error, message string) error {
-	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
-		return err
-	}
-	var upstream *kube.Error
-	if errors.As(kube.SDKError(err), &upstream) {
-		return kube.E(upstream.Code, message)
-	}
-	return kube.E(http.StatusBadGateway, message)
+	return operationError(err, message)
 }
 
 type diagnosticList[T any] struct {
@@ -189,13 +181,9 @@ func (s *Server) diagnosticNodes(w http.ResponseWriter, r *http.Request, h *http
 }
 
 func (s *Server) diagnosticPods(w http.ResponseWriter, r *http.Request, h *http.Client) error {
-	access, err := s.operationsAccess(r, r.URL.Query().Get("namespace"))
+	access, api, err := s.diagnosticInventory(r, h, "Could not open the pending pod inventory.")
 	if err != nil {
 		return err
-	}
-	api, err := kube.NewClients(s.Cluster.Base, h).CoreV1()
-	if err != nil {
-		return diagnosticReadError(err, "Could not open the pending pod inventory.")
 	}
 	ctx := r.Context()
 	read := diagnosticPodList(ctx, api, access, fields.OneTermEqualSelector("status.phase", string(core.PodPending)), func(p *core.Pod) bool {
@@ -307,4 +295,16 @@ func diagnosticStamp(at time.Time) string {
 		return ""
 	}
 	return at.UTC().Format(time.RFC3339Nano)
+}
+
+func (s *Server) diagnosticInventory(r *http.Request, h *http.Client, message string) (diagnosticAccess, coreclient.CoreV1Interface, error) {
+	access, err := s.operationsAccess(r, r.URL.Query().Get("namespace"))
+	if err != nil {
+		return diagnosticAccess{}, nil, err
+	}
+	api, err := kube.NewClients(s.Cluster.Base, h).CoreV1()
+	if err != nil {
+		return diagnosticAccess{}, nil, diagnosticReadError(err, message)
+	}
+	return access, api, nil
 }

@@ -16,13 +16,9 @@ import (
 )
 
 func (s *Server) diagnosticEvents(w http.ResponseWriter, r *http.Request, h *http.Client) error {
-	access, err := s.operationsAccess(r, r.URL.Query().Get("namespace"))
+	access, api, err := s.diagnosticInventory(r, h, "Could not open the event inventory.")
 	if err != nil {
 		return err
-	}
-	api, err := kube.NewClients(s.Cluster.Base, h).CoreV1()
-	if err != nil {
-		return diagnosticReadError(err, "Could not open the event inventory.")
 	}
 	events := diagnosticEventList(r.Context(), api, access, nil)
 	return diagnosticOutput(r.Context(), w, client.OperationEventList{State: events.state, Items: events.items})

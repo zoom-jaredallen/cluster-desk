@@ -14,6 +14,7 @@ import (
 	"k8s.io/apimachinery/pkg/api/resource"
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/labels"
+	coreclient "k8s.io/client-go/kubernetes/typed/core/v1"
 	"k8s.io/utils/ptr"
 )
 
@@ -150,12 +151,8 @@ func (rec protectionRecord) checkIsolation(ctx context.Context, k *kube.Clients,
 	if err != nil {
 		return err
 	}
-	n, err := c.Namespaces().Get(ctx, ns, meta.GetOptions{})
-	if err != nil {
-		return protectionAPIError(err, "Rehearsal namespace")
-	}
-	if n.Name != ns || string(n.UID) != rec.DestinationUID || n.DeletionTimestamp != nil || n.Labels[protectionRehearsal] != "true" {
-		return kube.E(409, "Choose a separate namespace approved for network-isolated rehearsals.")
+	if err := rec.verifyRehearsalScope(ctx, c, ns, "Choose a separate namespace approved for network-isolated rehearsals."); err != nil {
+		return err
 	}
 	net, err := k.NetworkingV1()
 	if err != nil {
@@ -473,4 +470,16 @@ func (rec protectionRecord) validateRestoredClaim(ctx context.Context, k *kube.C
 
 func (rec protectionRecord) restoreSummary() string {
 	return fmt.Sprintf("%s/%s", rec.Request.DestinationNamespace, rec.Request.DestinationName)
+}
+
+// Re-read the live namespace on every verification and isolation check.
+func (rec protectionRecord) verifyRehearsalScope(ctx context.Context, c coreclient.CoreV1Interface, ns, message string) error {
+	n, err := c.Namespaces().Get(ctx, ns, meta.GetOptions{})
+	if err != nil {
+		return protectionAPIError(err, "Rehearsal namespace")
+	}
+	if n.Name != ns || string(n.UID) != rec.DestinationUID || n.DeletionTimestamp != nil || n.Labels[protectionRehearsal] != "true" {
+		return kube.E(409, message)
+	}
+	return nil
 }
