@@ -56,6 +56,12 @@ func TestLonghornReplicaRemovalReview(t *testing.T) {
 			case 8:
 				remote = strings.Replace(remote, "running", "stopped", 1)
 				spare = strings.Replace(spare, "running", "stopped", 1)
+			case 9:
+				remote = strings.Replace(remote, `"active":true`, `"active":false`, 1)
+			case 10:
+				remote = strings.Replace(remote, `"uid":"owner"`, `"uid":"recreated"`, 1)
+			case 11:
+				remote = strings.Replace(remote, `"nodeID":"remote"`, `"nodeID":"different"`, 1)
 			case 1:
 				remote, spare = spare, remote
 			}
@@ -95,7 +101,7 @@ func TestLonghornReplicaRemovalReview(t *testing.T) {
 	review := send(200)
 	in.Confirm = &client.StorageConfirm{Name: in.Name, Token: review.Token, Expires: *review.Expires}
 	// None of these changes may consume the token or reach the manager.
-	for i, name := range []string{"target revision", "volume health", "replica policy", "owner identity", "survivor identity", "deleting survivor", "no running survivor"} {
+	for i, name := range []string{"target revision", "volume health", "replica policy", "owner identity", "survivor identity", "deleting survivor", "no running survivor", "inactive survivor", "foreign owner", "moved survivor"} {
 		t.Log(name)
 		step.Store(int64(i + 2))
 		send(409)
