@@ -4,11 +4,12 @@ import { gzipSync, gunzipSync } from "node:zlib";
 import { compressAsset } from "../scripts/compression.mjs";
 
 test("large scripts retain the exact source bytes and never grow beyond ordinary gzip", async () => {
-  const source = Buffer.from(Array.from({length: 11000}, (_, i) =>
+  const source = Buffer.from(Array.from({length: 6000}, (_, i) =>
     "export const value" + i + " = " + (i % 17) + ";\n").join(""));
+  assert.ok(source.length >= 128 * 1024 && source.length < 256 * 1024);
   const encoded = await compressAsset("app-example.js", source);
   assert.deepEqual(gunzipSync(encoded), source);
-  assert.ok(encoded.length <= gzipSync(source, {level: 9}).length);
+  assert.ok(encoded.length < gzipSync(source, {level: 9}).length);
   assert.deepEqual(await compressAsset("app-example.js", source), encoded);
 });
 

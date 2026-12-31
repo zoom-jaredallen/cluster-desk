@@ -5,7 +5,7 @@ import { gunzipSync, gzipSync } from "node:zlib";
 // encoder and verify the exact bytes before publishing a different stream.
 export async function compressAsset(name, source) {
   const standard = gzipSync(source, { level: 9 });
-  const eligible = (name.endsWith(".js") && source.length >= 256 * 1024) ||
+  const eligible = (name.endsWith(".js") && source.length >= 128 * 1024) ||
     (name.endsWith(".css") && source.length >= 64 * 1024);
   if (!eligible) return standard;
   const smaller = await gzipAsync(source, { numiterations: 1 });
