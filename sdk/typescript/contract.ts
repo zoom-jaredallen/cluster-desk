@@ -63,7 +63,7 @@ export const schema = {
           },
           "listKind": {
             "type": "string",
-            "pattern": "^[A-Z][A-Za-z0-9]{0,62}$",
+            "pattern": "^[A-Za-z]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?$",
             "description": "Exact list envelope kind for a resource with a nonstandard list kind. Defaults to the declared kind plus List."
           },
           "columns": {

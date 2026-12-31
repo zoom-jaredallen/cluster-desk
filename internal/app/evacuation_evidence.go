@@ -457,16 +457,24 @@ func (q *evacuationLive) budgets(ns string) diagnosticList[policy.PodDisruptionB
 	}
 	page := diagnosticRead(q.ctx, []string{ns}, meta.ListOptions{}, func(scope string, o meta.ListOptions) ([]policy.PodDisruptionBudget, string, error) {
 		res := kube.PageResource{GroupVersionResource: policy.SchemeGroupVersion.WithResource("poddisruptionbudgets"), Kind: "PodDisruptionBudget"}
-		list, err := kube.ReadResourcePage[policy.PodDisruptionBudget](q.ctx, q.c, res, scope, kube.PageQuery{Continue: o.Continue, Limit: o.Limit})
+		type resourceRow struct {
+			kube.ItemType              `json:",inline"`
+			policy.PodDisruptionBudget `json:",inline"`
+		}
+		list, err := kube.ReadResourcePage[resourceRow](q.ctx, q.c, res, scope, kube.PageQuery{Continue: o.Continue, Limit: o.Limit})
 		if err != nil {
 			return nil, "", err
 		}
+		items := make([]policy.PodDisruptionBudget, len(list.Items))
 		for i := range list.Items {
-			if row := &list.Items[i]; !res.MatchesItem(row.Kind, row.APIVersion) || !diagnosticIdentity(row, scope, "") {
+			row := &list.Items[i]
+			if !row.ItemType.Matches(res) || !diagnosticIdentity(row, scope, "") {
 				return nil, "", kube.E(502, "Invalid PodDisruptionBudget identity.")
 			}
+			items[i] = row.PodDisruptionBudget
+			items[i].TypeMeta = row.ItemType.Meta()
 		}
-		return list.Items, list.Continue, nil
+		return items, list.Continue, nil
 	})
 	q.policies[ns] = page
 	return page
@@ -624,16 +632,24 @@ func (q *evacuationLive) storageAttached(v evacuationVolume, node string) bool {
 	if q.attachments == nil {
 		list := diagnosticRead(q.ctx, []string{""}, meta.ListOptions{}, func(_ string, o meta.ListOptions) ([]storage.VolumeAttachment, string, error) {
 			res := kube.PageResource{GroupVersionResource: storage.SchemeGroupVersion.WithResource("volumeattachments"), Kind: "VolumeAttachment"}
-			page, err := kube.ReadResourcePage[storage.VolumeAttachment](q.ctx, q.c, res, "", kube.PageQuery{Continue: o.Continue, Limit: o.Limit})
+			type resourceRow struct {
+				kube.ItemType            `json:",inline"`
+				storage.VolumeAttachment `json:",inline"`
+			}
+			page, err := kube.ReadResourcePage[resourceRow](q.ctx, q.c, res, "", kube.PageQuery{Continue: o.Continue, Limit: o.Limit})
 			if err != nil {
 				return nil, "", err
 			}
+			items := make([]storage.VolumeAttachment, len(page.Items))
 			for i := range page.Items {
-				if row := &page.Items[i]; !res.MatchesItem(row.Kind, row.APIVersion) || !diagnosticIdentity(row, "", "") {
+				row := &page.Items[i]
+				if !row.ItemType.Matches(res) || !diagnosticIdentity(row, "", "") {
 					return nil, "", fmt.Errorf("invalid volume attachment identity")
 				}
+				items[i] = row.VolumeAttachment
+				items[i].TypeMeta = row.ItemType.Meta()
 			}
-			return page.Items, page.Continue, nil
+			return items, page.Continue, nil
 		})
 		q.attachments = &list
 	}

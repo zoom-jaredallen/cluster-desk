@@ -2,6 +2,9 @@ package modules
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -62,7 +65,7 @@ func TestViewerRejectsInvalidSecondPage(t *testing.T) {
 		{"wrong group", `{"apiVersion":"other.example.org/v1","kind":"BackupList","items":[]}`, 200, 502},
 		{"duplicate envelope", `{"apiVersion":"backup.example.org/v1","kind":"OtherList","kind":"BackupList","items":[]}`, 200, 502},
 		{"repeat cursor", `{"apiVersion":"backup.example.org/v1","kind":"BackupList","metadata":{"continue":"next"},"items":[]}`, 200, 502},
-		{"oversized cursor", `{"apiVersion":"backup.example.org/v1","kind":"BackupList","metadata":{"continue":"` + strings.Repeat("x", 4097) + `"},"items":[]}`, 200, 502},
+		{"oversized cursor", `{"apiVersion":"backup.example.org/v1","kind":"BackupList","metadata":{"continue":"` + strings.Repeat("x", 8193) + `"},"items":[]}`, 200, 502},
 		{"truncated input", `{"apiVersion":"backup.example.org/v1","kind":"BackupList","items":[`, 200, 502},
 		{"expired cursor", `{}`, 410, 410},
 	} {
@@ -123,5 +126,95 @@ func TestViewerCancellationDiscardsPage(t *testing.T) {
 	result, err := reg.ReadPage(ctx, h, "https://example.test", "lab", "backups", "")
 	if err == nil || len(result.Items) != 0 || result.Next != "" || calls != 2 {
 		t.Fatalf("canceled read returned %+v, %v, %d requests", result, err, calls)
+	}
+}
+
+func TestViewerCursorHistoryAndLegacyLongTokens(t *testing.T) {
+	for _, tc := range []struct {
+		name          string
+		legacy, cycle bool
+	}{
+		{"current token", false, true},
+		{"legacy token", true, true},
+		{"long valid continuation", true, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			reg, err := custom(t, example)
+			if err != nil {
+				t.Fatal(err)
+			}
+			// Fill the previous token's entire 8,192-character budget.
+			empty, _ := json.Marshal(position{})
+			n := maxCursorLength*3/4 - sha256.Size - len(empty)
+			a, b, c := strings.Repeat("a", n), strings.Repeat("b", n), strings.Repeat("c", n)
+			lists := 0
+			h := &http.Client{Transport: moduleTransport(func(req *http.Request) (*http.Response, error) {
+				if req.URL.Path == "/apis/backup.example.org/v1" {
+					return moduleReply(req, 200, `{"groupVersion":"backup.example.org/v1","resources":[{"name":"backups","namespaced":true,"kind":"Backup","verbs":["list"]}]}`)
+				}
+				lists++
+				var next string
+				switch req.URL.Query().Get("continue") {
+				case "":
+					next = a
+				case a:
+					next = b
+				case b:
+					if tc.cycle {
+						next = a
+					} else {
+						next = c
+					}
+				case c:
+					// Final page.
+				default:
+					t.Fatal("upstream continuation changed")
+				}
+				return moduleReply(req, 200, fmt.Sprintf(`{"apiVersion":"backup.example.org/v1","kind":"BackupList","metadata":{"continue":%q},"items":[{"metadata":{"name":"item-%d","namespace":"lab"}}]}`, next, lists))
+			})}
+			read := func(token string) (Result, error) {
+				return reg.ReadPage(t.Context(), h, "https://example.test", "lab", "backups", token)
+			}
+			token := ""
+			wantLists := 3
+			if tc.legacy {
+				body, _ := json.Marshal(position{Continue: a})
+				scope := reg.modules["backups"].viewer.digest + "/lab/"
+				token = base64.RawURLEncoding.EncodeToString(append(cursorMAC(scope, body), body...))
+				if len(token) != maxCursorLength {
+					t.Fatal("fixture did not reach legacy limit")
+				}
+				wantLists--
+			} else {
+				first, err := read(token)
+				if err != nil || first.Next == "" || len(first.Items) != 1 {
+					t.Fatalf("first page: %+v, %v", first, err)
+				}
+				token = first.Next
+			}
+			second, err := read(token)
+			if err != nil || second.Next == "" || len(second.Items) != 1 {
+				t.Fatalf("second page: %+v, %v", second, err)
+			}
+			third, err := read(second.Next)
+			if tc.cycle {
+				var status *APIError
+				if !errors.As(err, &status) || status.StatusCode != 502 || len(third.Items) != 0 || third.Next != "" {
+					t.Fatalf("cycle: %+v, %v", third, err)
+				}
+			} else {
+				if err != nil || len(third.Items) != 1 || third.Next == "" {
+					t.Fatalf("third page: %+v, %v", third, err)
+				}
+				last, err := read(third.Next)
+				if err != nil || len(last.Items) != 1 || last.Next != "" {
+					t.Fatalf("last page: %+v, %v", last, err)
+				}
+				wantLists++
+			}
+			if lists != wantLists {
+				t.Fatalf("want %d list requests, got %d", wantLists, lists)
+			}
+		})
 	}
 }

@@ -2,7 +2,6 @@ package modules
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 
 	"clusterdesk.local/clusterdesk/internal/kube"
@@ -12,8 +11,7 @@ import (
 )
 
 type projectedRow struct {
-	Kind       json.RawMessage `json:"kind"`
-	APIVersion json.RawMessage `json:"apiVersion"`
+	kube.ItemType `json:",inline"`
 	projection.Object
 }
 
@@ -21,14 +19,6 @@ type resourcePage = kube.ResourcePage[projectedRow]
 
 func pageResource(res resource) kube.PageResource {
 	return kube.PageResource{GroupVersionResource: gvr(res), Kind: res.Kind, ListKind: string(res.ListKind)}
-}
-
-func matchingType(value json.RawMessage, wanted string) bool {
-	if value == nil {
-		return true
-	}
-	var decoded string
-	return json.Unmarshal(value, &decoded) == nil && decoded == wanted
 }
 
 func listPage(ctx context.Context, c *kube.Clients, res resource, custom bool, namespace, cursor string) (resourcePage, error) {
@@ -51,9 +41,9 @@ func listPage(ctx context.Context, c *kube.Clients, res resource, custom bool, n
 	if err := ctx.Err(); err != nil {
 		return resourcePage{}, err
 	}
-	version := id.GroupVersion().String()
-	for _, row := range page.Items {
-		if !matchingType(row.Kind, id.Kind) || !matchingType(row.APIVersion, version) || row.Metadata.Name == "" {
+	for i := range page.Items {
+		row := &page.Items[i]
+		if !row.ItemType.Matches(id) || row.Metadata.Name == "" {
 			return resourcePage{}, errors.New("invalid resource identity")
 		}
 	}

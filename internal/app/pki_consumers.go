@@ -15,7 +15,7 @@ import (
 // A scaled-to-zero application or a suspended CronJob may have no Pods.
 // Decode only the template from the caller's paginated workload responses.
 type pkiTemplate struct {
-	meta.TypeMeta   `json:",inline"`
+	kube.ItemType   `json:",inline"`
 	meta.ObjectMeta `json:"metadata"`
 	Spec            struct {
 		Template    core.PodTemplateSpec `json:"template"`
@@ -41,7 +41,7 @@ func pkiOtherConsumers(ctx context.Context, c *kube.Clients, ns, secret string, 
 			rows := []client.PKIRecord{}
 			for i := range list.Items {
 				item := &list.Items[i]
-				if !res.MatchesItem(item.Kind, item.APIVersion) || !diagnosticIdentity(item, ns, item.Name) {
+				if !item.ItemType.Matches(res) || !diagnosticIdentity(item, ns, item.Name) {
 					return nil, "", pkiStale()
 				}
 				spec := item.Spec.Template.Spec
@@ -87,17 +87,21 @@ func pkiOtherConsumers(ctx context.Context, c *kube.Clients, ns, secret string, 
 	}
 	pkiCollect(ctx, report, "Local Gateway listeners", []string{ns}, func(_ string, o meta.ListOptions) ([]client.PKIRecord, string, error) {
 		res := kube.PageResource{GroupVersionResource: gvr, Kind: "Gateway"}
-		list, err := kube.ReadResourcePage[gatewayv1.Gateway](ctx, c, res, ns, kube.PageQuery{Continue: o.Continue, Limit: o.Limit})
+		type gatewayRow struct {
+			kube.ItemType     `json:",inline"`
+			gatewayv1.Gateway `json:",inline"`
+		}
+		list, err := kube.ReadResourcePage[gatewayRow](ctx, c, res, ns, kube.PageQuery{Continue: o.Continue, Limit: o.Limit})
 		if err != nil {
 			return nil, "", err
 		}
 		rows := []client.PKIRecord{}
 		for i := range list.Items {
 			v := &list.Items[i]
-			if !res.MatchesItem(v.Kind, v.APIVersion) || !diagnosticIdentity(v, ns, v.Name) {
+			if !v.ItemType.Matches(res) || !diagnosticIdentity(v, ns, v.Name) {
 				return nil, "", pkiStale()
 			}
-			if pkiGatewayUses(v, secret) {
+			if pkiGatewayUses(&v.Gateway, secret) {
 				rows = append(rows, pkiRow("Gateway", v, "References Secret"))
 			}
 		}

@@ -85,12 +85,12 @@ test("list kind override is retained without adding permissions", () => {
   const draft = {
     name: widgets.name,
     version: widgets.version,
-    resources: [{ ...widgets.resources[0], listKind: "WidgetInventory" }],
+    resources: [{ ...widgets.resources[0], listKind: "widget-Inventory" }],
   };
   const manifest = defineViewer(draft);
-  assert.equal(JSON.parse(new TextDecoder().decode(encode(manifest))).resources[0].listKind, "WidgetInventory");
+  assert.equal(JSON.parse(new TextDecoder().decode(encode(manifest))).resources[0].listKind, "widget-Inventory");
   assert.deepEqual(requirements(manifest), requirements(widgets));
-  for (const listKind of ["", null, "bad-kind"]) {
+  for (const listKind of ["", null, "invalid/kind", widgets.resources[0].kind]) {
     assert.throws(() => defineViewer({
       ...draft,
       resources: [{ ...widgets.resources[0], listKind }],

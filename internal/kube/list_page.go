@@ -2,6 +2,7 @@ package kube
 
 import (
 	"context"
+	"encoding/json"
 	"strconv"
 
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -32,9 +33,32 @@ func (r PageResource) MatchesList(identity meta.TypeMeta) bool {
 	return identity.Kind == kind && identity.APIVersion == r.GroupVersion().String()
 }
 
-// Kubernetes list rows may omit type metadata.
-func (r PageResource) MatchesItem(kind, version string) bool {
-	return (kind == "" || kind == r.Kind) && (version == "" || version == r.GroupVersion().String())
+type itemTypeValue string
+
+func (v *itemTypeValue) UnmarshalJSON(raw []byte) error {
+	var value string
+	if json.Unmarshal(raw, &value) != nil || value == "" {
+		return E(502, "Invalid resource type metadata.")
+	}
+	*v = itemTypeValue(value)
+	return nil
+}
+
+// ItemType preserves absent row type fields and rejects a supplied null or
+// empty value. Embed it in the projection or beside an SDK object to validate
+// the identity during the same decode as the rest of the row.
+type ItemType struct {
+	ItemKind       itemTypeValue `json:"kind"`
+	ItemAPIVersion itemTypeValue `json:"apiVersion"`
+}
+
+func (t ItemType) Matches(r PageResource) bool {
+	return (t.ItemKind == "" || string(t.ItemKind) == r.Kind) &&
+		(t.ItemAPIVersion == "" || string(t.ItemAPIVersion) == r.GroupVersion().String())
+}
+
+func (t ItemType) Meta() meta.TypeMeta {
+	return meta.TypeMeta{Kind: string(t.ItemKind), APIVersion: string(t.ItemAPIVersion)}
 }
 
 type ResourcePage[T any] struct {
@@ -57,7 +81,7 @@ func DecodeResourcePage[T any](data []byte, res PageResource, query PageQuery) (
 // ValidPageBoundary checks the decoded rows and continuation against the
 // request. A missing or null items field is never an empty collection.
 func ValidPageBoundary(query PageQuery, next string, count int, hasItems bool) bool {
-	return hasItems && int64(count) <= query.Limit && len(next) <= 4096 &&
+	return hasItems && int64(count) <= query.Limit &&
 		(next == "" || next != query.Continue)
 }
 

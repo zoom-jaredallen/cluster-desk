@@ -2,11 +2,6 @@ package modules
 
 import (
 	"context"
-	"crypto/hmac"
-	"crypto/rand"
-	"crypto/sha256"
-	"encoding/base64"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -16,35 +11,6 @@ import (
 	"clusterdesk.local/clusterdesk/internal/projection"
 )
 
-// A cursor is only a position. Every call still checks discovery and reads
-// Kubernetes with the active caller's client. Restarting invalidates cursors.
-type position struct {
-	Resource int
-	Continue string
-}
-
-var cursorKey = func() []byte { b := make([]byte, 32); rand.Read(b); return b }()
-
-func cursorMAC(scope string, b []byte) []byte {
-	m := hmac.New(sha256.New, cursorKey)
-	m.Write([]byte(scope))
-	m.Write(b)
-	return m.Sum(nil)
-}
-func (p position) encode(scope string) string {
-	b, _ := json.Marshal(p)
-	return base64.RawURLEncoding.EncodeToString(append(cursorMAC(scope, b), b...))
-}
-func (p *position) decode(scope, token string) bool {
-	if token == "" {
-		return true
-	}
-	if len(token) > 8192 {
-		return false
-	}
-	b, err := base64.RawURLEncoding.Strict().DecodeString(token)
-	return err == nil && len(b) > 32 && hmac.Equal(b[:32], cursorMAC(scope, b[32:])) && json.Unmarshal(b[32:], p) == nil
-}
 func (r *Registry) ReadPage(ctx context.Context, c *http.Client, base, ns, name, token string) (Result, error) {
 	m, ok := r.modules[name]
 	if !ok || !r.Enabled(name) || m.viewer == nil {
@@ -93,14 +59,17 @@ func (r *Registry) ReadPage(ctx context.Context, c *http.Client, base, ns, name,
 			}
 		}
 		if page.Continue != "" {
-			pos.Continue = page.Continue
+			if !pos.advance(page.Continue) {
+				return Result{}, &APIError{502, "Repeated Kubernetes cursor"}
+			}
 		} else {
 			pos.Resource++
 			pos.Continue = ""
+			pos.recent = nil
 		}
 		if pos.Resource < len(m.resources) && (len(out.Items) > 0 || pos.Continue != "") {
 			out.Next = pos.encode(scope)
-			if len(out.Next) > 8192 {
+			if out.Next == "" {
 				return Result{}, &APIError{502, "Kubernetes cursor exceeds limit"}
 			}
 			break

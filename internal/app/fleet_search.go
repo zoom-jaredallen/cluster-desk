@@ -203,7 +203,7 @@ func fleetNamespaceUIDs(ctx context.Context, api coreclient.CoreV1Interface, nam
 // Only search results use this projection. Promotion reads the full object
 // separately. Omitted replicas default to one while an explicit zero is valid.
 type fleetDeployment struct {
-	meta.TypeMeta   `json:",inline"`
+	kube.ItemType   `json:",inline"`
 	meta.ObjectMeta `json:"metadata"`
 	Spec            struct {
 		Replicas *int32 `json:"replicas"`
@@ -240,7 +240,7 @@ func fleetDeploymentRows(ctx context.Context, clients *kube.Clients, namespace s
 	for i := range list.Items {
 		d := &list.Items[i]
 		id := d.Namespace + "/" + d.Name
-		if !res.MatchesItem(d.Kind, d.APIVersion) || seen[id] || !kube.Label(d.Namespace) || namespace != "" && d.Namespace != namespace || !diagnosticIdentity(d, d.Namespace, "") {
+		if !d.ItemType.Matches(res) || seen[id] || !kube.Label(d.Namespace) || namespace != "" && d.Namespace != namespace || !diagnosticIdentity(d, d.Namespace, "") {
 			return out, kube.E(502, "Unexpected Deployment identity or scope.")
 		}
 		seen[id] = true

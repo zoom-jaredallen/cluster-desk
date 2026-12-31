@@ -282,7 +282,7 @@ func (s *Server) imageObservations(r *http.Request, h *http.Client, ns string, o
 			out.State = "partial"
 		}
 	}
-	deployments, more, err := imageObservationPage[apps.Deployment](r.Context(), c, ns, "apps", "deployments", "Deployment")
+	deployments, more, err := imageObservationPage[imageDeployment](r.Context(), c, ns, "apps", "deployments", "Deployment")
 	if err != nil {
 		partial("Deployment consumers unavailable.")
 	} else {
@@ -301,7 +301,7 @@ func (s *Server) imageObservations(r *http.Request, h *http.Client, ns string, o
 		partial("Node visibility is restricted.")
 		return
 	}
-	nodes, more, err := imageObservationPage[core.Node](r.Context(), c, "", "", "nodes", "Node")
+	nodes, more, err := imageNodeObservations(r.Context(), c)
 	if err != nil {
 		partial("Node platforms and cache hints unavailable.")
 		return
@@ -330,10 +330,37 @@ func (s *Server) imageObservations(r *http.Request, h *http.Client, ns string, o
 	}
 }
 
+type imageDeployment struct {
+	kube.ItemType   `json:",inline"`
+	apps.Deployment `json:",inline"`
+}
+
+func (r *imageDeployment) observedType() kube.ItemType { return r.ItemType }
+
+type imageNode struct {
+	kube.ItemType `json:",inline"`
+	core.Node     `json:",inline"`
+}
+
+func (r *imageNode) observedType() kube.ItemType { return r.ItemType }
+
+func imageNodeObservations(ctx context.Context, c *kube.Clients) ([]*core.Node, bool, error) {
+	rows, more, err := imageObservationPage[imageNode](ctx, c, "", "", "nodes", "Node")
+	if err != nil {
+		return nil, false, err
+	}
+	nodes := make([]*core.Node, len(rows))
+	for i, row := range rows {
+		row.Node.TypeMeta = row.ItemType.Meta()
+		nodes[i] = &row.Node
+	}
+	return nodes, more, nil
+}
+
 type imageInventoryItem[T any] interface {
 	*T
 	meta.Object
-	GetObjectKind() schema.ObjectKind
+	observedType() kube.ItemType
 }
 
 func imageObservationPage[T any, Item imageInventoryItem[T]](ctx context.Context, c *kube.Clients, ns, group, resource, kind string) ([]Item, bool, error) {
@@ -360,8 +387,7 @@ func imageObservationPage[T any, Item imageInventoryItem[T]](ctx context.Context
 		if item == nil || !storageIdentity(item, ns, "") || names[item.GetName()] || uids[item.GetUID()] {
 			return nil, false, invalid
 		}
-		identity := item.GetObjectKind().GroupVersionKind()
-		if !res.MatchesItem(identity.Kind, identity.GroupVersion().String()) {
+		if !item.observedType().Matches(res) {
 			return nil, false, invalid
 		}
 		names[item.GetName()], uids[item.GetUID()] = true, true

@@ -161,7 +161,7 @@ func readCertificate(ctx context.Context, c *kube.Clients, namespace, name strin
 	}
 	for _, row := range page.Items {
 		if row.Metadata.Namespace != namespace || row.Metadata.Name != name ||
-			!matchingType(row.Kind, id.Kind) || !matchingType(row.APIVersion, id.GroupVersion().String()) {
+			!row.ItemType.Matches(id) {
 			return errors.New("unexpected certificate identity")
 		}
 		out.Items = append(out.Items, projection.Project(res, row.Object, true))
