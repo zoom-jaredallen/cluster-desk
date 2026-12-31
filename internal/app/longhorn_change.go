@@ -4,16 +4,13 @@ import (
 	"context"
 	"crypto/hmac"
 	"encoding/json"
-	"fmt"
 	"net/http"
-	"os"
 	"strconv"
 	"sync"
 	"time"
 
 	"clusterdesk.local/clusterdesk/api/client"
 	"clusterdesk.local/clusterdesk/internal/kube"
-	"k8s.io/apimachinery/pkg/api/resource"
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 	u "k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/types"
@@ -163,20 +160,7 @@ func (s *Server) lhChange(w http.ResponseWriter, caller *http.Request, h *http.C
 	if err = lhDecode(w, r, &in); err != nil {
 		return err
 	}
-	var cmd client.LonghornCommand
-	for _, c := range lhCommands(key) {
-		if c.Action == in.Action {
-			cmd = c
-			break
-		}
-	}
-	if cmd.Action == "" {
-		return kube.E(403, "This Longhorn operation is disabled.")
-	}
-	if !lhValidName(key, in.Name) || cmd.Create && (in.UID != "" || in.Revision != "") {
-		return kube.E(400, "Invalid Longhorn identity.")
-	}
-	body, err := lhValues(cmd, in.Values)
+	cmd, body, err := lhCommandInput(key, in)
 	if err != nil {
 		return err
 	}
@@ -190,115 +174,23 @@ func (s *Server) lhChange(w http.ResponseWriter, caller *http.Request, h *http.C
 		}
 	}
 	created(w, in.Name)
-	now := time.Now()
-	expires := int(now.Add(storageReviewLife).Unix())
-	if confirm != nil {
-		if confirm.Name != in.Name || len(confirm.Token) != 64 || confirm.Expires <= int(now.Unix()) || confirm.Expires > expires {
-			return storageStaleReview
-		}
-		expires = confirm.Expires
+	expires, err := lhReviewExpiry(in.Name, confirm)
+	if err != nil {
+		return err
 	}
 	p := lhPlan{longhornRequest: q, body: body, method: "POST", path: key, action: in.Action}
-	var source *u.Unstructured
-	if cmd.Create {
-		if in.Manifest != "" {
-			return storageStaleReview
-		}
-		if cmd.Action == "create" {
-			if _, err = p.get(key, in.Name, true); err != nil {
-				return err
-			}
-			body["name"] = in.Name
-		} else if in.Name != key {
-			return kube.E(400, "Invalid generated resource target.")
-		}
-	} else {
-		obj, e := p.get(key, in.Name, false)
-		if e != nil {
-			return e
-		}
-		if string(obj.GetUID()) != in.UID || obj.GetResourceVersion() != in.Revision {
-			return storageStaleReview
-		}
-		source = obj
-		p.managed = lhManaged(obj) || key == "settings" && lhChartKey(in.Name) != "" && os.Getenv("CLUSTERDESK_LONGHORN_FLUX_RELEASE") != ""
-		if p.managed && (!lhDesired(in.Action) || in.Manifest == "") {
-			return kube.E(409, "Change this resource at its verified management source.")
-		}
-		if !p.managed && in.Manifest != "" {
-			return storageStaleReview
-		}
-		p.owner = lhProject(key, obj).Fields["ownerName"]
-		if key == "backupbackingimages" {
-			p.owner = longhornString(obj.Object, "spec", "backingImage")
-		}
-		p.lastSync = longhornString(obj.Object, "status", "lastSyncedAt")
-		p.path += "/" + in.Name + "?action=" + in.Action
-		if err = p.resolve(key, in, obj); err != nil {
-			return err
-		}
+	source, err := p.bindTarget(key, in, cmd)
+	if err != nil {
+		return err
 	}
-	if key == "backuptargets" && body["pollInterval"] != nil {
-		d, _ := time.ParseDuration(in.Values["pollInterval"])
-		if d%time.Second != 0 {
-			return kube.E(400, "Use whole seconds.")
-		}
-		body["pollInterval"] = strconv.FormatInt(int64(d/time.Second), 10)
-	}
-	if p.path == "volumes" {
-		if body["dataLocality"] == "strict-local" && body["numberOfReplicas"] != int64(1) || body["dataEngine"] == "v1" && body["frontend"] == "ublk" || body["dataEngine"] == "v2" && body["frontend"] == "iscsi" {
-			return kube.E(400, "Incompatible volume placement or frontend.")
-		}
-		if cmd.Action != "create" {
-			if _, err = p.get("volumes", in.Values["name"], true); err != nil {
-				return err
-			}
-		}
+	if err = p.prepareDestination(key, in, cmd); err != nil {
+		return err
 	}
 	bundleKey := func(uid string) string {
 		return signReview([]string{s.principal(r).actor, s.Cluster.Base, q.providerNamespace, uid})
 	}
-	if key == "supportbundles" && in.Action == "download" {
-		node := lhBundleAccess(bundleKey(in.UID), "")
-		if node == "" {
-			return kube.E(403, "Only the requesting operator can download a bundle within 30 minutes of generation on this host.")
-		}
-		p.path = "supportbundles/" + node + "/" + in.Name + "/download"
-		p.method = "GET"
-	}
-	if key == "backingimages" && in.Action == "create" {
-		if err = p.imageSource(); err != nil {
-			return err
-		}
-	}
-	if key == "recurringjobs" && body["parameters"] != nil {
-		for k, v := range body["parameters"].(map[string]string) {
-			if k == "full-backup-interval" {
-				if n, e := strconv.Atoi(v); e == nil && n >= 0 {
-					continue
-				}
-			}
-			if k == "volume-backup-policy" && (v == "if-not-present" || v == "always" || v == "disabled") {
-				continue
-			}
-			return kube.E(400, "Check the recurring job policy and full backup interval.")
-		}
-	}
-	if key == "settings" {
-		var live struct {
-			Name, Value string
-			Definition  map[string]any
-		}
-		if err = s.lhManager(q, h, "GET", "settings/"+in.Name, nil, &live); err != nil {
-			return err
-		}
-		if live.Name != in.Name || live.Definition["readOnly"] != false || live.Definition["required"] == true && body["value"] == "" {
-			return kube.E(409, "This setting is read-only or requires a value.")
-		}
-		if err = lhSetting(live.Definition, live.Value, in.Values["value"]); err != nil {
-			return err
-		}
-		p.versions = append(p.versions, signReview(live))
+	if err := p.checkProvider(s, h, key, in, bundleKey); err != nil {
+		return err
 	}
 	if p.managed {
 		_, g := gitConfig()
@@ -334,41 +226,14 @@ func (s *Server) lhChange(w http.ResponseWriter, caller *http.Request, h *http.C
 	}
 	result.TaskId = task.ID
 	if cmd.Action == "upload" || cmd.Action == "download" {
-		// Only a revalidated and journaled transfer gets the longer
-		// deadline. Preserve any earlier caller deadline and cancellation.
-		if err := review.Err(); err != nil {
-			return s.lhAck(task, in.Name, "", err)
-		}
-		transfer, stop := context.WithDeadline(caller.Context(), task.At.Add(lhTransferTimeout))
-		defer stop()
-		p.ctx = transfer
-		err = s.lhTransfer(w, caller, h, &p, in)
-		ack := s.lhAck(task, in.Name, "", err)
-		// A transfer can fail after the response has started. Finish the
-		// receipt and audit before aborting, without writing a JSON trailer.
-		if err == http.ErrAbortHandler || err == nil && ack != nil {
-			if recorder, ok := w.(*activityWriter); ok {
-				recorder.status = http.StatusBadGateway
-				if ack != http.ErrAbortHandler {
-					recorder.status = http.StatusServiceUnavailable
-				} else if caller.Context().Err() != nil {
-					recorder.status = 499
-				}
-			}
-			panic(http.ErrAbortHandler)
-		}
-		return ack
+		return s.transferReviewed(w, caller, h, &p, in, task)
 	}
 	if cmd.Action == "generate" {
-		var bundle struct{ Name, NodeID string }
-		if err = s.lhManager(q, h, p.method, p.path, p.body, &bundle); err != nil {
+		name, err := s.generateBundle(h, &p, bundleKey)
+		if err != nil {
 			return s.lhAck(task, "", "", err)
 		}
-		rec, e := p.get("supportbundles", bundle.Name, false)
-		if e != nil || lhBundleAccess(bundleKey(string(rec.GetUID())), bundle.NodeID) == "" {
-			return s.lhAck(task, "", "", kube.E(502, "Collection was requested but ownership could not be verified. Check support bundles."))
-		}
-		result.Name = bundle.Name
+		result.Name = name
 	} else if p.apply != nil {
 		err = p.apply(false)
 	} else {
@@ -384,10 +249,48 @@ func (s *Server) lhChange(w http.ResponseWriter, caller *http.Request, h *http.C
 	return nil
 }
 
+func (s *Server) transferReviewed(w http.ResponseWriter, caller *http.Request, h *http.Client, p *lhPlan, in client.LonghornIntent, task lhTask) error {
+	// Only a revalidated and journaled transfer gets the longer
+	// deadline. Preserve any earlier caller deadline and cancellation.
+	if err := p.ctx.Err(); err != nil {
+		return s.lhAck(task, in.Name, "", err)
+	}
+	transfer, stop := context.WithDeadline(caller.Context(), task.At.Add(lhTransferTimeout))
+	defer stop()
+	p.ctx = transfer
+	err := s.lhTransfer(w, caller, h, p, in)
+	ack := s.lhAck(task, in.Name, "", err)
+	// A transfer can fail after the response has started. Finish the
+	// receipt and audit before aborting, without writing a JSON trailer.
+	if err == http.ErrAbortHandler || err == nil && ack != nil {
+		if recorder, ok := w.(*activityWriter); ok {
+			recorder.status = http.StatusBadGateway
+			if ack != http.ErrAbortHandler {
+				recorder.status = http.StatusServiceUnavailable
+			} else if caller.Context().Err() != nil {
+				recorder.status = 499
+			}
+		}
+		panic(http.ErrAbortHandler)
+	}
+	return ack
+}
+
+func (s *Server) generateBundle(h *http.Client, p *lhPlan, bundleKey func(string) string) (string, error) {
+	var bundle struct{ Name, NodeID string }
+	if err := s.lhManager(p.longhornRequest, h, p.method, p.path, p.body, &bundle); err != nil {
+		return "", err
+	}
+	rec, e := p.get("supportbundles", bundle.Name, false)
+	if e != nil || lhBundleAccess(bundleKey(string(rec.GetUID())), bundle.NodeID) == "" {
+		return "", kube.E(502, "Collection was requested but ownership could not be verified. Check support bundles.")
+	}
+	return bundle.Name, nil
+}
+
 func (p *lhPlan) resolve(key string, in client.LonghornIntent, obj *u.Unstructured) error {
 	f := lhProject(key, obj).Fields
-	a, b := in.Action, p.body
-	invalid := kube.E(409, "This action is unavailable in the current resource state.")
+	a := in.Action
 	switch key {
 	case "volumes":
 		if err := p.volumeChange(in, f, obj); err != nil {
@@ -402,111 +305,14 @@ func (p *lhPlan) resolve(key string, in client.LonghornIntent, obj *u.Unstructur
 	case "backuptargets", "backupvolumes", "backups":
 		return p.recoveryChange(key, in, obj, f)
 	case "snapshots", "replicas":
-		owner := f["ownerName"]
-		vol, err := p.get("volumes", owner, false)
-		if err != nil {
-			return err
-		}
-		if string(vol.GetUID()) != f["ownerUID"] || lhManaged(vol) {
-			return invalid
-		}
-		if err := p.verifyBinding(vol); err != nil {
-			return err
-		}
-		v := lhProject("volumes", vol).Fields
-		p.path = "volumes/" + owner + "?action=" + a
-		if key == "snapshots" {
-			if f["volume"] != owner || f["markRemoved"] == "true" {
-				return invalid
-			}
-			if a == "delete" {
-				return p.native(key, obj, true)
-			}
-			if f["readyToUse"] != "true" {
-				return invalid
-			}
-			if a == "cloneSnapshot" {
-				p.path = "volumes"
-				b["size"] = v["size"]
-				b["dataSource"] = "snap://" + owner + "/" + in.Name
-				return nil
-			}
-			if a == "snapshotRevert" && (v["state"] != "attached" || v["frontendDisabled"] != "true" || v["podName"] != "") {
-				return kube.E(409, "Revert requires maintenance mode with no active consumers.")
-			}
-			if a == "snapshotBackup" {
-				if err = p.availableTarget(v["backupTargetName"]); err != nil {
-					return err
-				}
-			}
-		} else {
-			if f["volumeName"] != owner {
-				return invalid
-			}
-			survivors := map[string][]string{}
-			err = p.list(longhornResource{"replicas", "Replica"}, "", func(candidate *u.Unstructured) error {
-				if candidate.GetDeletionTimestamp() != nil {
-					return nil
-				}
-				r := lhProject("replicas", candidate)
-				m := r.Fields
-				if r.Name != in.Name && m["ownerUID"] == f["ownerUID"] && m["volumeName"] == owner && m["healthyAt"] != "" && m["failedAt"] == "" && m["currentState"] == "running" && m["active"] == "true" {
-					survivors[r.Name] = []string{r.UID, m["nodeID"], m["diskID"], m["healthyAt"]}
-				}
-				return nil
-			})
-			if err != nil {
-				return err
-			}
-			if len(survivors) == 0 {
-				return kube.E(409, "No other healthy running copy was verified.")
-			}
-			p.versions = append(p.versions, signReview(survivors))
-		}
-		b["name"] = in.Name
+		return p.volumeChild(key, in, obj, f)
 	case "systembackups":
 		if a == "restoreSystem" {
-			v, err := p.get("settings", "current-longhorn-version", false)
-			if err != nil {
-				return err
-			}
-			if f["state"] != "Ready" || f["version"] == "" || f["version"] != longhornString(v.Object, "value") {
-				return kube.E(409, "A ready system backup matching this Longhorn version is required.")
-			}
-			if err = p.each("volumes", func(v client.LonghornRecord) error {
-				if v.Fields["state"] != "detached" || v.Fields["podName"] != "" {
-					return kube.E(409, "Stop consumers and detach all volumes before a system restore.")
-				}
-				p.versions = append(p.versions, v.UID, v.Revision)
-				return nil
-			}); err != nil {
-				return err
-			}
-			if err = p.each("systemrestores", func(v client.LonghornRecord) error {
-				if v.Fields["state"] != "Completed" && v.Fields["state"] != "Error" {
-					return kube.E(409, "Wait for the running system restore to finish.")
-				}
-				return nil
-			}); err != nil {
-				return err
-			}
-			if _, err = p.get("systemrestores", in.Values["name"], true); err != nil {
-				return err
-			}
-			p.path = "systemrestores"
-			b["systemBackup"] = in.Name
+			return p.restoreSystem(in, f)
 		}
 	case "backupbackingimages":
 		if a == "backupBackingImageRestore" {
-			if f["state"] != "Completed" || !kube.Name(f["backingImage"]) || (b["secret"] == nil) != (b["secretNamespace"] == nil) {
-				return invalid
-			}
-			if err := p.availableTarget(f["backupTargetName"]); err != nil {
-				return err
-			}
-			if _, err := p.get("backingimages", f["backingImage"], true); err != nil {
-				return err
-			}
+			return p.restoreBackingImage(f)
 		}
 	case "engineimages":
 		d, err := p.get("settings", "default-engine-image", false)
@@ -514,11 +320,11 @@ func (p *lhPlan) resolve(key string, in client.LonghornIntent, obj *u.Unstructur
 			return err
 		}
 		if f["refCount"] != "0" || f["image"] == longhornString(d.Object, "value") {
-			return invalid
+			return invalidLonghornState()
 		}
 	case "supportbundles":
 		if f["state"] != "ReadyForDownload" {
-			return invalid
+			return invalidLonghornState()
 		}
 		if size, _ := strconv.ParseInt(f["filesize"], 10, 64); size <= 0 || size > lhDownloadLimit {
 			return kube.E(413, "Bundle must be between 1 byte and 256 MiB.")
@@ -528,33 +334,12 @@ func (p *lhPlan) resolve(key string, in client.LonghornIntent, obj *u.Unstructur
 			return err
 		}
 	case "backingimages":
-		if a == "download" {
-			if size, _ := strconv.ParseInt(f["size"], 10, 64); size <= 0 || size > lhDownloadLimit {
-				return kube.E(413, "Image download limit is 256 MiB.")
-			}
-			p.path = key + "/" + in.Name + "/download"
-			p.method = "GET"
-		}
-		if a == "upload" {
-			n := b["bytes"].(int64)
-			if f["sourceType"] != "upload" || n > lhUploadLimit || n%512 != 0 || f["checksum"] == "" {
-				return kube.E(409, "A pending upload with an expected checksum and a 512-byte aligned image up to 8 GiB is required.")
-			}
-			p.path += "&size=" + strconv.FormatInt(n, 10)
-		}
-		if a == "delete" {
-			if err := p.each("volumes", func(r client.LonghornRecord) error {
-				if r.Fields["backingImage"] == in.Name {
-					return invalid
-				}
-				return nil
-			}); err != nil {
-				return err
-			}
+		if err := p.backingImageChange(in, f); err != nil {
+			return err
 		}
 	case "settings":
 		if _, ok := f["value"]; !ok {
-			return invalid
+			return invalidLonghornState()
 		}
 		p.method = "PUT"
 		p.path = "settings/" + in.Name
@@ -565,211 +350,14 @@ func (p *lhPlan) resolve(key string, in client.LonghornIntent, obj *u.Unstructur
 	return nil
 }
 
-func (p *lhPlan) volumeChange(in client.LonghornIntent, f map[string]string, obj *u.Unstructured) error {
-	if err := p.verifyBinding(obj); err != nil {
-		return err
+func lhReviewExpiry(name string, confirm *client.StorageConfirm) (int, error) {
+	now := time.Now()
+	expires := int(now.Add(storageReviewLife).Unix())
+	if confirm != nil {
+		if confirm.Name != name || len(confirm.Token) != 64 || confirm.Expires <= int(now.Unix()) || confirm.Expires > expires {
+			return 0, storageStaleReview
+		}
+		expires = confirm.Expires
 	}
-	b := p.body
-	invalid := kube.E(409, "Check volume state, engine and active consumers before retrying.")
-	switch in.Action {
-	case "clone":
-		p.path = "volumes"
-		b["dataSource"] = "vol://" + in.Name
-		b["size"] = f["size"]
-	case "delete":
-		if f["state"] != "detached" || f["podName"] != "" || f["claim"] != "" || longhornString(obj.Object, "status", "kubernetesStatus", "pvName") != "" {
-			return invalid
-		}
-		return p.unusedHandle(in.Name)
-	case "pvCreate":
-		if (b["secretName"] == nil) != (b["secretNamespace"] == nil) {
-			return kube.E(400, "Supply both the Secret name and namespace.")
-		}
-		if err := p.unusedHandle(in.Name); err != nil {
-			return err
-		}
-		api, e := p.c.CoreV1()
-		if e != nil {
-			return storageError(e, "Cannot check the PV name.")
-		}
-		_, e = api.PersistentVolumes().Get(p.ctx, in.Values["pvName"], meta.GetOptions{})
-		return storageAbsent(e, "Cannot verify the persistent volume name.")
-	case "pvcCreate":
-		ns := in.Values["namespace"]
-		if !kube.Label(ns) || !kube.Name(f["pv"]) {
-			return kube.E(409, "Verify the namespace and create a persistent volume first.")
-		}
-		api, e := p.c.CoreV1()
-		if e != nil {
-			return storageError(e, "Cannot check the claim name.")
-		}
-		pv, e := api.PersistentVolumes().Get(p.ctx, f["pv"], meta.GetOptions{})
-		if e != nil {
-			return storageError(e, "Cannot verify the existing persistent volume.")
-		}
-		if pv.Spec.CSI == nil || pv.Spec.CSI.Driver != longhornDriver || pv.Spec.CSI.VolumeHandle != in.Name || pv.Spec.ClaimRef != nil || externallyManaged(pv.ObjectMeta) {
-			return invalid
-		}
-		n, e := api.Namespaces().Get(p.ctx, ns, meta.GetOptions{})
-		if e != nil {
-			return storageError(e, "Cannot verify the namespace.")
-		}
-		if n.DeletionTimestamp != nil || n.Name != ns || n.UID == "" {
-			return invalid
-		}
-		p.versions = append(p.versions, string(pv.UID), pv.ResourceVersion, string(n.UID), n.ResourceVersion)
-		_, e = api.PersistentVolumeClaims(ns).Get(p.ctx, in.Values["pvcName"], meta.GetOptions{})
-		return storageAbsent(e, "Cannot verify the claim name.")
-	case "attach":
-		if f["state"] != "detached" {
-			return invalid
-		}
-		n, err := p.get("nodes", in.Values["hostId"], false)
-		if err != nil {
-			return err
-		}
-		if longhornCondition(n.Object, "Ready", "status", "conditions") != "True" {
-			return invalid
-		}
-	case "detach":
-		if f["podName"] != "" || f["state"] != "attached" || f["accessMode"] == "rwx" && f["shareState"] == "running" {
-			return invalid
-		}
-	case "expand":
-		requested, _ := resource.ParseQuantity(in.Values["size"])
-		size, err := resource.ParseQuantity(f["size"])
-		if err != nil || requested.Cmp(size) <= 0 {
-			return kube.E(409, "Choose a size larger than the current volume.")
-		}
-	case "cancelExpansion":
-		if f["expansionRequired"] != "true" {
-			return invalid
-		}
-	case "salvage":
-		if f["robustness"] != "faulted" {
-			return invalid
-		}
-		for _, id := range b["names"].([]string) {
-			copy, err := p.get("replicas", id, false)
-			if err != nil {
-				return err
-			}
-			fields := lhProject("replicas", copy).Fields
-			if fields["ownerUID"] != in.UID || fields["volumeName"] != in.Name || lhManaged(copy) {
-				return invalid
-			}
-		}
-	case "engineUpgrade":
-		found := false
-		err := p.each("engineimages", func(r client.LonghornRecord) error {
-			if r.Fields["image"] == in.Values["image"] && r.Fields["state"] == "deployed" && r.Fields["incompatible"] == "false" {
-				p.versions = append(p.versions, r.UID, r.Revision)
-				found = true
-			}
-			return nil
-		})
-		if err != nil {
-			return err
-		}
-		if !found {
-			return kube.E(409, "Select a deployed, compatible engine image.")
-		}
-	case "snapshotCRCreate":
-		_, err := p.get("snapshots", in.Values["name"], true)
-		return err
-	case "recurringJobAdd", "recurringJobDelete":
-		if b["isGroup"] == false {
-			_, err := p.get("recurringjobs", in.Values["name"], false)
-			return err
-		}
-	case "activate":
-		if f["isStandby"] != "true" || f["Standby"] != "true" {
-			return invalid
-		}
-		if err := p.availableTarget(f["backupTargetName"]); err != nil {
-			return err
-		}
-		if !p.synchronized(in.UID, in.Name, f["lastBackup"]) {
-			return kube.E(409, "Wait for all standby replicas to finish restoring the latest backup.")
-		}
-		return nil
-	case "updateRebuildConcurrentSyncLimit":
-		if f["dataEngine"] != "v1" {
-			return invalid
-		}
-	case "updateReplicaRebuildingBandwidthLimit":
-		if f["dataEngine"] != "v2" {
-			return invalid
-		}
-	case "updateUblkNumberOfQueue", "updateUblkQueueDepth":
-		if f["dataEngine"] != "v2" || f["frontend"] != "ublk" || f["state"] != "detached" {
-			return invalid
-		}
-	case "updateBackupTargetName":
-		return p.availableTarget(in.Values["backupTargetName"])
-	case "updateReplicaCount":
-		if f["dataLocality"] == "strict-local" && b["replicaCount"] != int64(1) {
-			return invalid
-		}
-	}
-	return nil
-}
-
-func (p *lhPlan) nodeChange(in client.LonghornIntent, f map[string]string, obj *u.Unstructured) error {
-	ready := f["condition.Ready"]
-	if in.Action == "delete" {
-		if ready != "False" || f["allowScheduling"] != "false" {
-			return kube.E(409, "Disable scheduling and verify the node is down first.")
-		}
-		if err := p.each("replicas", func(r client.LonghornRecord) error {
-			if r.Fields["nodeID"] == in.Name {
-				return kube.E(409, "Evacuate remaining replicas first.")
-			}
-			return nil
-		}); err != nil {
-			return err
-		}
-		disks, _, _ := u.NestedMap(obj.Object, "status", "diskStatus")
-		for _, entry := range disks {
-			d, _ := entry.(map[string]any)
-			if fmt.Sprint(d["storageScheduled"]) != "0" {
-				return kube.E(409, "Check remaining disk allocations first.")
-			}
-			for _, key := range []string{"scheduledReplica", "scheduledBackingImage"} {
-				if items, _ := d[key].(map[string]any); len(items) > 0 {
-					return kube.E(409, "Evacuate the remaining disk copies first.")
-				}
-			}
-		}
-		return p.native("nodes", obj, true)
-	}
-	if ready != "True" {
-		return kube.E(409, "Only ready nodes can be edited.")
-	}
-	if p.body["evictionRequested"] == true && p.body["allowScheduling"] == true {
-		return kube.E(409, "Disable scheduling before requesting eviction.")
-	}
-	if in.Action != "node" {
-		id := in.Values["disk"]
-		delete(p.body, "disk")
-		_, exists, _ := u.NestedMap(obj.Object, "spec", "disks", id)
-		if exists == (in.Action == "addDisk") {
-			return kube.E(409, "Check the selected disk name.")
-		}
-		if in.Action == "removeDisk" {
-			enabled, found, _ := u.NestedBool(obj.Object, "spec", "disks", id, "allowScheduling")
-			ds, ok, _ := u.NestedMap(obj.Object, "status", "diskStatus", id)
-			if !ok || !found || enabled || fmt.Sprint(ds["storageScheduled"]) != "0" {
-				return kube.E(409, "Disable scheduling and evacuate the disk first.")
-			}
-			for _, k := range []string{"scheduledReplica", "scheduledBackingImage"} {
-				if m, ok := ds[k].(map[string]any); ok && len(m) > 0 {
-					return kube.E(409, "The disk is still in use.")
-				}
-			}
-			p.body = nil
-		}
-		p.body = map[string]any{"disks": map[string]any{id: p.body}}
-	}
-	return p.native("nodes", obj, false)
+	return expires, nil
 }
