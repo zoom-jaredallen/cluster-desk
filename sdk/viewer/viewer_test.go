@@ -116,3 +116,30 @@ func TestSignForHost(t *testing.T) {
 		t.Fatal("accepted concatenated keys")
 	}
 }
+
+func TestListKindChangesEnvelopeOnly(t *testing.T) {
+	m := widgets()
+	ordinary, err := viewer.Encode(m)
+	if err != nil || bytes.Contains(ordinary, []byte("listKind")) {
+		t.Fatalf("default manifest changed: %v", err)
+	}
+	for _, kind := range []string{"WidgetCollection", "widgetCollection"} {
+		t.Run(kind, func(t *testing.T) {
+			m.Resources[0].ListKind = kind
+			wire, err := viewer.Encode(m)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var decoded viewer.Manifest
+			if err := json.Unmarshal(wire, &decoded); err != nil || decoded.Resources[0].ListKind != kind {
+				t.Fatalf("lost explicit list kind: %v", err)
+			}
+			report, err := viewer.Inspect(wire)
+			want := viewer.Requirement{Group: "example.org", Version: "v1", Resource: "widgets",
+				Kind: "Widget", Scope: "namespaced", Verb: "list"}
+			if err != nil || len(report.Requirements) != 1 || report.Requirements[0] != want {
+				t.Fatalf("unexpected permissions: %+v, %v", report.Requirements, err)
+			}
+		})
+	}
+}
