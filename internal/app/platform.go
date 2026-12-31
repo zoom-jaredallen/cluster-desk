@@ -5,17 +5,17 @@ import (
 	"clusterdesk.local/clusterdesk/internal/kube"
 	"encoding/base64"
 	"encoding/json"
-	"errors"
 	"fmt"
 	auth "k8s.io/api/authorization/v1"
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 	u "k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
-	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/client-go/dynamic"
+
 	"k8s.io/apimachinery/pkg/util/validation"
 	"net/http"
 	"net/url"
-	"slices"
+
 	"strings"
 )
 
@@ -42,7 +42,7 @@ func (s *Server) platform(w http.ResponseWriter, r *http.Request, c *http.Client
 		return kube.E(403, "Administration is unavailable for this scope.")
 	}
 	w.Header().Set("Cache-Control", "no-store")
-	ctx := r.Context()
+
 	clients := kube.NewClients(s.Cluster.Base, c)
 	dyn, err := clients.Dynamic()
 	if err != nil {
@@ -59,250 +59,49 @@ func (s *Server) platform(w http.ResponseWriter, r *http.Request, c *http.Client
 		gvr.Group = helmGroup
 		gvr.Version = "v2"
 	}
-	api := dyn.Resource(gvr).Namespace(ns)
-	allow := func(verb, name string) bool {
-		ok, err := clients.Review(ctx, auth.ResourceAttributes{Group: gvr.Group, Version: gvr.Version, Resource: k, Namespace: ns, Name: name, Verb: verb})
-		return err == nil && ok
+
+	q := managedResource{server: s, request: r, http: c, clients: clients, dyn: dyn, api: dyn.Resource(gvr).Namespace(ns), gvr: gvr, namespace: ns}
+	if r.Method == http.MethodGet {
+		return q.directory(w)
 	}
-	read := func(name string) (*u.Unstructured, error) {
-		if k == "secrets" {
-			items, _, err := secretMetadata(r, c, s.Cluster.Base, ns, name, "")
-			if err != nil {
-				return nil, err
-			}
-			if len(items) != 1 {
-				return nil, kube.E(404, "Secret unavailable.")
-			}
-			return &items[0], nil
-		}
-		o, err := api.Get(ctx, name, meta.GetOptions{})
+	return q.change(w)
+}
+
+// One request owns the transport, scope and authorization checks. Secret
+// reads must always use metadata negotiation, including conflict readback.
+type managedResource struct {
+	server    *Server
+	request   *http.Request
+	http      *http.Client
+	clients   *kube.Clients
+	dyn       dynamic.Interface
+	api       dynamic.ResourceInterface
+	gvr       schema.GroupVersionResource
+	namespace string
+}
+
+func (q managedResource) allow(verb, name string) bool {
+	ok, err := q.clients.Review(q.request.Context(), auth.ResourceAttributes{
+		Group: q.gvr.Group, Version: q.gvr.Version, Resource: q.gvr.Resource, Namespace: q.namespace, Name: name, Verb: verb,
+	})
+	return err == nil && ok
+}
+func (q managedResource) read(name string) (*u.Unstructured, error) {
+	if q.gvr.Resource != "secrets" {
+		o, err := q.api.Get(q.request.Context(), name, meta.GetOptions{})
 		return o, workErr(err)
 	}
-	if r.Method == "GET" {
-		name := r.URL.Query().Get("name")
-		if name != "" && !kube.Name(name) {
-			return kube.E(400, "Invalid name.")
-		}
-		// The scope picker only needs names. Avoid per-resource permissions,
-		// ownership checks, and the directory-wide storage inventory.
-		if k == "namespaces" && r.URL.Query().Get("view") == "scope" {
-			if name != "" {
-				return kube.E(400, "Scope selection requires a namespace list.")
-			}
-			names := client.ManagedList{Items: []client.ManagedItem{}}
-			cursor := ""
-			for {
-				list, e := api.List(ctx, meta.ListOptions{Limit: 250, Continue: cursor})
-				if e != nil {
-					return workErr(e)
-				}
-				for i := range list.Items {
-					names.Items = append(names.Items, client.ManagedItem{Name: list.Items[i].GetName(), Actions: []string{}})
-				}
-				cursor = list.GetContinue()
-				if cursor == "" {
-					break
-				}
-			}
-			output(w, 200, names)
-			return nil
-		}
-		result := client.ManagedList{Items: []client.ManagedItem{}, CanCreate: allow("create", "")}
-		if k == "helmreleases" && name == "" {
-			// Discovery is optional. Keep manual references available with narrower RBAC.
-			repos := dyn.Resource(schema.GroupVersionResource{Group: "source.toolkit.fluxcd.io", Version: "v1", Resource: "helmrepositories"})
-			scopes := []string{ns}
-			if ns != "flux-system" {
-				scopes = append(scopes, "flux-system")
-			}
-			for _, scope := range scopes {
-				list, e := repos.Namespace(scope).List(ctx, meta.ListOptions{Limit: 100})
-				if e == nil {
-					for i := range list.Items {
-						result.Sources = append(result.Sources, scope+"/"+list.Items[i].GetName())
-					}
-				}
-			}
-			slices.Sort(result.Sources)
-		}
-		patch, del := allow("patch", name), allow("delete", name)
-		var guard namespaceGuard
-		if k == "namespaces" {
-			guard = s.namespaceGuard(ctx, dyn)
-		}
-		add := func(o *u.Unstructured) {
-			v := managedSummary(k, o, name != "")
-			if k == "namespaces" {
-				v = guard.summary(o)
-				if name != "" {
-					namespaceImpact(ctx, dyn, &v)
-				}
-			}
-			v.Actions = slices.DeleteFunc(v.Actions, func(a string) bool {
-				if a == "delete" {
-					return !del
-				}
-				return !patch
-			})
-			result.Items = append(result.Items, v)
-		}
-		if name != "" {
-			o, err := read(name)
-			if err != nil {
-				return err
-			}
-			add(o)
-		} else {
-			cursor := ""
-			for {
-				if k == "secrets" {
-					items, next, err := secretMetadata(r, c, s.Cluster.Base, ns, "", cursor)
-					if err != nil {
-						return err
-					}
-					for i := range items {
-						add(&items[i])
-					}
-					cursor = next
-				} else {
-					list, err := api.List(ctx, meta.ListOptions{Limit: 50, Continue: cursor})
-					if err != nil {
-						return workErr(err)
-					}
-					for i := range list.Items {
-						add(&list.Items[i])
-					}
-					cursor = list.GetContinue()
-				}
-				if cursor == "" {
-					break
-				}
-				if len(result.Items) >= 2000 {
-					return kube.E(413, "Too many resources in this scope.")
-				}
-			}
-		}
-		if k == "namespaces" && name == "" {
-			directoryStorage(ctx, dyn, result.Items)
-		}
-		output(w, 200, result)
-		return nil
-	}
-	var in client.ManagedChange
-	if err := decode(w, r, &in); err != nil {
-		return err
-	}
-	if !kube.Name(in.Name) {
-		return kube.E(400, "Check the resource name.")
-	}
-	if k == "configmaps" && ns == "kube-system" && (in.Name == "coredns" || in.Name == "coredns-custom") {
-		return kube.E(403, "Manage cluster DNS through its source or the DNS workspace.")
-	}
-	created(w, in.Name)
-	verb := "patch"
-	if in.Action == "create" {
-		verb = "create"
-	} else if in.Action == "delete" {
-		verb = "delete"
-	}
-	target := in.Name
-	if verb == "create" {
-		target = ""
-	}
-	if !allow(verb, target) {
-		return kube.E(403, "Kubernetes denied this change.")
-	}
-	var current, result *u.Unstructured
-	if verb != "create" {
-		if in.ConfirmName != in.Name || in.UID == "" || in.ResourceVersion == "" {
-			return kube.E(400, "Review and confirm the exact resource.")
-		}
-		current, err = read(in.Name)
-		if err != nil {
-			return err
-		}
-		if string(current.GetUID()) != in.UID || current.GetResourceVersion() != in.ResourceVersion {
-			return kube.E(409, "Resource changed. Review again.")
-		}
-		if k == "namespaces" {
-			if err := verifyNamespaceChange(ctx, dyn, s.namespaceGuard(ctx, dyn), current, in); err != nil {
-				return err
-			}
-		} else if !slices.Contains(managedSummary(k, current, true).Actions, in.Action) {
-			return kube.E(403, "Change unavailable. Check ownership and resource state.")
-		}
-	}
-	if rec, ok := w.(*activityWriter); ok {
-		rec.action = in.Action
-	}
-	switch verb {
-	case "delete":
-		uid := types.UID(in.UID)
-		err = api.Delete(ctx, in.Name, meta.DeleteOptions{Preconditions: &meta.Preconditions{UID: &uid, ResourceVersion: &in.ResourceVersion}})
-		result = current
-	case "create":
-		if k == "namespaces" && s.Mode == "managed" && slices.Contains(s.Managed.namespaces, in.Name) {
-			return kube.E(409, "This name still has workload grants. Remove the old enrolment before reusing it.")
-		}
-		if (k == "namespaces" && reservedNamespace(in.Name)) || !kube.Label(in.Name) || (k == "helmreleases" && !strings.HasPrefix(in.Name, "desk-")) {
-			return kube.E(400, "Use an available DNS label outside protected namespaces. Helm release names must start with desk-.")
-		}
-		fields, errBuild := managedFields(k, ns, in, nil)
-		if errBuild != nil {
-			return errBuild
-		}
-		md := object{"name": in.Name, "labels": object{ownerKey: "true"}}
-		if ns != "" {
-			md["namespace"] = ns
-		}
-		if k == "namespaces" {
-			md["annotations"] = object{descriptionKey: in.Description, namespaceCreator: s.principal(r).actor}
-		}
-		obj := object{"apiVersion": gvr.GroupVersion().String(), "kind": kind, "metadata": md}
-		for key, val := range fields {
-			obj[key] = val
-		}
-		result, err = api.Create(ctx, &u.Unstructured{Object: obj}, meta.CreateOptions{FieldManager: "cluster-desk"})
-	default:
-		fields, buildErr := managedFields(k, ns, in, current)
-		if k == "namespaces" && in.Action == "adopt" {
-			fields = adoptionFields(current, s.principal(r).actor)
-		}
-		if buildErr != nil {
-			return buildErr
-		}
-		ops := []object{{"op": "test", "path": "/metadata/uid", "value": in.UID}, {"op": "test", "path": "/metadata/resourceVersion", "value": in.ResourceVersion}}
-		for key, val := range fields {
-			ops = append(ops, object{"op": "add", "path": "/" + key, "value": val})
-		}
-		body, marshalErr := json.Marshal(ops)
-		if marshalErr != nil {
-			return kube.E(400, "Invalid change.")
-		}
-		result, err = api.Patch(ctx, in.Name, types.JSONPatchType, body, meta.PatchOptions{FieldManager: "cluster-desk"})
-		// A failed JSON Patch version test is reported as Invalid by Kubernetes.
-		var status *kube.Error
-		if errors.As(err, &status) && status.Code == 422 {
-			latest, readErr := read(in.Name)
-			if readErr == nil && (string(latest.GetUID()) != in.UID || latest.GetResourceVersion() != in.ResourceVersion) {
-				return kube.E(409, "Resource changed. Review again.")
-			}
-		}
-	}
+	items, _, err := q.secretPage(name, "")
 	if err != nil {
-		return workErr(err)
+		return nil, err
 	}
-	if result == nil || result.GetUID() == "" {
-		return kube.E(502, "Refresh to verify the change.")
+	if len(items) != 1 {
+		return nil, kube.E(404, "Secret unavailable.")
 	}
-	if verb == "patch" {
-		s.rememberConfigEdit(ns, kind, in.Name, in.UID, current, result)
-	}
-	if k == "configmaps" && verb == "patch" {
-		s.rememberConfigMapRevision(current, result)
-	}
-	output(w, 202, client.WorkloadResult{Name: result.GetName(), UID: string(result.GetUID())})
-	return nil
+	return &items[0], nil
+}
+func (q managedResource) secretPage(name, cursor string) ([]u.Unstructured, string, error) {
+	return secretMetadata(q.request, q.http, q.server.Cluster.Base, q.namespace, name, cursor)
 }
 
 // Request metadata only. Do not fall back to full Secret lists or forward API error bodies.
