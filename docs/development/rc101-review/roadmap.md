@@ -41,6 +41,8 @@ These phases start from RC101. Each phase is independently releasable. No releas
 
 ## Phase 16
 
+[Baseline and fixtures](../phase-16-baseline.md) · [Local verification and recovery](../phase-16-verification.md)
+
 ### R3 Application assessment
 
 **Owner and dependency.** The application maintainer owns [assessment](../../../internal/app/application_evidence.go). Capture existing error precedence, evidence keys, digest inputs and read order before extraction. Reuse Phase 15 page behavior where applicable.

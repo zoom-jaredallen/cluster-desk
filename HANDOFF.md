@@ -9,6 +9,7 @@ documented results. Verify live state before testing or deploying.
 
 | Scope | Last documented state |
 | --- | --- |
+| Phase 16 | [Application assessment, DNS operations and Longhorn recovery](docs/development/phase-16-verification.md) passed local verification at `af5bae6`. The labs run Phase 15. No client, schema or deployment changes. |
 | Phase 15 | [Release pairing and resource identity](docs/development/phase-15-verification.md) integrated at `ceb8c4c`. The [loopback download option](docs/development/release.md#verify-before-switching) at `e8f7491` retains live identity and archive checks when the Service proxy fails. |
 | Phase 14 | [Backup inventory and table performance](docs/development/phase-14-verification.md) reached main at `50cd3b7`. Keep complete listing validation and cancellation checks before changing ownership. Limit selector reuse to immutable inventory. All main workflows passed. |
 | Phase 13 | [Server policy, recovery and delivery](docs/development/phase-13-verification.md) reached main at `e903a5f`. Verification and CodeQL passed. Preserve the [route matrix](internal/app/testdata/routes.tsv) and create a new claim decision at each apply or observation. |
@@ -25,7 +26,7 @@ documented results. Verify live state before testing or deploying.
 
 Verify Pi5 network, SSH and cluster identity before resuming the pending RC102 upgrade and two-hour endurance run. Review [nonstandard viewer list kinds](docs/modules.md). Kubelab has completed the staged migration. Retain the RC101 source and follow the [paired rollback procedure](docs/validation.md#rc102-on-kubelab) if needed.
 
-The [RC101 engineering review](docs/development/rc101-review/README.md) scored 81.8/100. [Phase 16](docs/development/rc101-review/roadmap.md#phase-16) is next. Capture application evidence precedence and read order before moving storage decisions. Retain Phase 15 rejection tests and remeasure page decoding on the next Pi5 endurance run.
+The [RC101 engineering review](docs/development/rc101-review/README.md) scored 81.8/100. Review the [Phase 16 results](docs/development/phase-16-verification.md), including the stricter backup source check. Verify hosted checks on the integration commit when authorized. [Phase 17](docs/development/rc101-review/roadmap.md#phase-17) is planned next.
 
 Review the Milestone 8 [trust model](docs/development/multi-cluster-management/trust.md) before connecting installations. Peer registration is opt-in. Keep promotions disabled until each destination has the intended write grants, registry access and persistent receipts. Reserve separate exercises for native mixed-architecture promotion, live GitHub and Flux, and stateful recovery. Compare the next Pi5 build with revision 47. Final idle memory and reconnect p95 improved. Recheck the Dashboard median, which rose from 47 to 53 ms.
 

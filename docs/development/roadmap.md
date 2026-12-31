@@ -2,7 +2,7 @@
 
 ## Proposed engineering phases
 
-The [RC101 review](rc101-review/README.md) ranks ten changes and records the [measurements](rc101-review/evidence.md) behind them. The [implementation plan](rc101-review/roadmap.md) includes dependencies, acceptance tests and recovery. [Phase 15](phase-15-verification.md) shipped in [RC102](../validation.md#rc102-on-kubelab). Phases 16–18 remain proposed.
+The [RC101 review](rc101-review/README.md) ranks ten changes and records the [measurements](rc101-review/evidence.md) behind them. The [implementation plan](rc101-review/roadmap.md) includes dependencies, acceptance tests and recovery. [Phase 15](phase-15-verification.md) shipped in [RC102](../validation.md#rc102-on-kubelab). [Phase 16](phase-16-verification.md) passed local verification. Phases 17 and 18 remain proposed.
 
 | Phase | Outcome | Focused effort |
 | --- | --- | ---: |

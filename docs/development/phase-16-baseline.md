@@ -2,7 +2,7 @@
 
 31 December 2026 AEDT · [Phase 16 acceptance and rollback](rc101-review/roadmap.md#phase-16) · [RC102 qualification](../candidate-qualification.md#rc102-on-kubelab)
 
-Parent `630e221` on main contains the same application code as RC102. This is a control for the three server changes. The Pi5 upgrade and two-hour comparison are still outstanding. Keep any subsequent work separate from release operations.
+Parent `630e221` on main contains the same application code as RC102. This is a control for the three server changes. At capture time the Pi5 upgrade was outstanding. See the [release record](../validation.md#rc102-on-kubelab) for subsequent deployment and the [candidate measurements](phase-16-verification.md) for the local branch.
 
 ## R3 · Application assessment
 
