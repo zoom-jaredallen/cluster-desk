@@ -1,28 +1,22 @@
+import { useInstallationPlan } from "./use-installation-plan";
 import { InstallationReview } from "./market-review";
-import { installationActions, message } from "./market-submission";
-import { reviewState, transition, type InstallState } from "./market-review-state";
+import { installationActions } from "./market-submission";
+import { transition, type InstallState } from "./market-review-state";
 import { useEffect, useReducer, useRef, useState } from "react";
 import type {
-  ApplicationAssessment,
   ApplicationDetail,
   ApplicationIntent,
   ApplicationOperation,
   ApplicationProfileGuide,
   Identity,
-  StorageClaimList,
 } from "./api/generated";
 import {
-  allowed,
   audiences,
   cleanIntent,
   initialIntent,
   initialNamespace,
-  installPath,
-  request,
-  visibleFields,
 } from "./market-intent";
 import { Findings, GuidanceFields, Requirements } from "./market-fields";
-import { useData } from "./use-data";
 import { OperationView } from "./market-operation";
 import { validNamespace } from "./model";
 import { CatalogIcon } from "./market-icon";
@@ -35,7 +29,7 @@ import {
   encodeValues,
 } from "./market-values";
 import { stringify } from "yaml";
-import { ResourceSettings, useResources } from "./market-resources";
+import { ResourceSettings } from "./market-resources";
 import { HelmEditor } from "./market-helm";
 
 function ChartVersion({
@@ -314,12 +308,7 @@ function SetupForm({
     phase: { kind: "setup" },
     error: "",
   }));
-  const { ns, draft, authored, recover, tick, phase, plan, error } = state;
-  const review = "review" in phase ? phase.review : undefined;
-  const op = phase.kind === "operation" ? phase.operation : undefined;
-  const unknown = phase.kind === "unknown" || phase.kind === "checking" ? phase.body : undefined;
-  const busy = phase.kind === "provisioning" || phase.kind === "previewing" ||
-    phase.kind === "confirming" || phase.kind === "checking";
+  const { ns, draft, authored, recover, phase, error } = state;
   const [editing, setEditing] = useState<{
     original: string;
     baseline?: string;
@@ -336,88 +325,14 @@ function SetupForm({
   // Lock synchronously before React commits the corresponding busy phase.
   const lock = useRef(false);
   const pendingEdit = useRef(false);
-  const canWrite =
-    !!ns && validNamespace(ns) && allowed(identity, ns) && !unavailable;
-  const fields = visibleFields(detail.fields, draft);
-  const volumes = fields.filter((f) => f.type === "existingFilesystemClaim");
-  const unsupported = fields.some(
-    (f) =>
-      ![
-        "existingFilesystemClaim",
-        "existingSecret",
-        "configMapRef",
-        "integer",
-        "text",
-        "enum",
-        "quantity",
-        "boolean",
-      ].includes(f.type),
-  );
-  const storage = useData<StorageClaimList>(
-    canWrite && !op && volumes.length
-      ? "/api/v1/storage/claims?" + new URLSearchParams({ namespace: ns })
-      : "",
-    revision + tick,
-    undefined,
-    10000,
-  );
-  const claims =
-    storage.data?.items.filter(
-      (c) =>
-        c.namespace === ns &&
-        c.uid &&
-        (c.phase === "Bound" || c.phase === "Pending") &&
-        c.volumeMode !== "Block",
-    ) ?? [];
-  const validClaims =
-    !volumes.length ||
-    (!storage.busy &&
-      storage.data?.state === "available" &&
-      volumes.every((f) => {
-        const selected = draft.answers[f.id];
-        return (
-          (!selected && !f.required) ||
-          claims.some(
-            (c) => c.uid === selected?.uid && c.name === selected?.name,
-          )
-        );
-      }));
-  const supported = profile.endpoints.every((ep) =>
-    ep.options.some(
-      (o) =>
-        o.audience ===
-        draft.access.find((a) => a.endpoint === ep.endpoint)?.audience,
-    ),
-  );
-  const intent = cleanIntent(detail.fields, draft);
-  const serialized = JSON.stringify(intent);
-  const url = installPath(ns);
-  const resources = useResources(
-    url,
-    serialized,
-    revision + tick,
-    canWrite &&
-      !op &&
-      !unknown &&
-      !review &&
-      fields.some(
-        (f) =>
-          f.type === "existingSecret" || f.type === "existingFilesystemClaim",
-      ),
-  );
-  const managed = new Set(resources.data?.resources.map((r) => r.id));
-  useEffect(() => {
-    const claims = resources.ready?.resources.filter(
-      (r) =>
-        r.kind === "PersistentVolumeClaim" &&
-        r.uid &&
-        !draft.answers[r.id]?.uid,
-    );
-    if (!claims?.length || editing || busy) return;
-    const answers = { ...draft.answers };
-    for (const c of claims) answers[c.id] = { name: c.name, uid: c.uid };
-    dispatch({ type: "adopt", expected: draft, draft: { ...draft, answers } });
-  }, [resources.ready, draft, editing, busy]);
+  const planState = useInstallationPlan({
+    detail, identity, profile, revision, unavailable, state, dispatch, editing: !!editing, pendingEdit,
+  });
+  const {
+    review, op, unknown, busy, canWrite, fields, resources, managed, claims, volumes,
+    intent, serialized, url, current, assessment, eligible, key, setBinding,
+    storage, supported, unsupported, validClaims,
+  } = planState;
   async function provision() {
     if (lock.current || phase.kind !== "setup" || !resources.reviewing) return;
     lock.current = true;
@@ -432,99 +347,9 @@ function SetupForm({
       lock.current = false;
     }
   }
-  const complete =
-    !resources.needed &&
-    canWrite &&
-    supported &&
-    validClaims &&
-    !unsupported &&
-    fields.every(
-      (f) =>
-        !f.required ||
-        f.type === "existingSecret" ||
-        f.type === "configMapRef" ||
-        draft.answers[f.id]?.value ||
-        draft.answers[f.id]?.uid,
-    ) &&
-    draft.name.length <= 53;
-  const key = JSON.stringify([ns, serialized, revision, tick]);
-  const { assessment, eligible, current } = reviewState(
-    key, complete, plan, review, recover, Date.now(),
-  );
-  // Refresh the claim inventory while a reviewed volume binds.
-  // Delayed binding is eligible immediately. Never repeat resource creation.
-  const pendingClaim = resources.ready?.resources.find(
-    (r) =>
-      r.kind === "PersistentVolumeClaim" &&
-      r.uid &&
-      claims.some((c) => c.uid === r.uid && c.phase === "Pending"),
-  );
-  const [binding, setBinding] = useState<{ uid: string; attempt: number }>();
-  const attempt =
-    pendingClaim && binding?.uid === pendingClaim.uid ? binding.attempt : 0;
-  const waiting =
-    !!pendingClaim &&
-    !eligible &&
-    attempt < 8 &&
-    !editing &&
-    !review &&
-    !op &&
-    !unknown &&
-    !busy;
-  useEffect(() => {
-    if (!waiting || !pendingClaim) return;
-    const timer = setTimeout(
-      () => {
-        setBinding({ uid: pendingClaim.uid, attempt: attempt + 1 });
-        dispatch({ type: "refresh" });
-      },
-      Math.min(3000 * (attempt + 1), 12000),
-    );
-    return () => clearTimeout(timer);
-  }, [waiting, pendingClaim?.uid, attempt]);
   const stage = useStage(
     current || resources.reviewing ? "review" : op ? "operation" : "setup",
   );
-  useEffect(() => {
-    if (!complete || op || unknown || review) return;
-    // Keep local validation immediate. Wait for a pause between edits before
-    // reading live cluster state, and discard any superseded assessment.
-    const controller = new AbortController();
-    const timer = setTimeout(() => {
-      pendingEdit.current = false;
-      request<ApplicationAssessment>(
-        url + "/plan",
-        JSON.parse(serialized),
-        controller.signal,
-      )
-        .then((result) => {
-          if (!controller.signal.aborted) dispatch({ type: "assessed", plan: { key, result } });
-        })
-        .catch((err) => {
-          if (!controller.signal.aborted)
-            dispatch({ type: "assessed", plan: { key, error: message(err) } });
-        });
-    }, pendingEdit.current ? 450 : 200);
-    return () => {
-      clearTimeout(timer);
-      controller.abort();
-    };
-  }, [key, url, serialized, complete, op, unknown, review]);
-  useEffect(() => {
-    if (!review || busy) return;
-    function invalidate() {
-      dispatch({ type: "expire" });
-    }
-    if (!current) {
-      invalidate();
-      return;
-    }
-    const timer = setTimeout(
-      invalidate,
-      Math.max(0, Date.parse(current.expiresAt) - Date.now()),
-    );
-    return () => clearTimeout(timer);
-  }, [review, current, busy]);
   useEffect(() => {
     function escape(e: KeyboardEvent) {
       if (
@@ -799,138 +624,16 @@ function SetupForm({
                 {resources.needed && !!editable(fields).length && (
                   <small>Create the resources above to edit Helm values.</small>
                 )}
-                <div className="helm-secondary">
-                  {(!!editable(fields).length ||
-                    assessment?.helmValuesJson) && (
-                    <button
-                      ref={editButton}
-                      disabled={
-                        !canWrite ||
-                        resources.needed ||
-                        resources.pending ||
-                        (!assessment?.helmValuesJson &&
-                          editable(fields).every(
-                            (f) => f.type === "existingFilesystemClaim",
-                          ) &&
-                          !validClaims)
-                      }
-                      onClick={() => {
-                        const baseline = assessment?.helmValuesJson;
-                        let original = baseline
-                          ? stringify(JSON.parse(baseline), { lineWidth: 0 })
-                          : encodeValues(fields, draft.answers);
-                        if (authored) {
-                          try {
-                            decodeValues(
-                              authored,
-                              fields,
-                              draft.answers,
-                              claims,
-                              baseline,
-                            );
-                            original = authored;
-                          } catch {
-                            /* Rebuild from current bindings. */
-                          }
-                        }
-                        setEditing({ baseline, original });
-                      }}
-                    >
-                      <CodeXml size={16} aria-hidden />
-                      {editable(fields).length
-                        ? "Edit Helm values"
-                        : "View Helm values"}
-                    </button>
-                  )}
-
-                  {canWrite && (
-                    <button
-                      onClick={() => {
-                        setBinding(undefined);
-                        dispatch({ type: "refresh" });
-                      }}
-                    >
-                      Recheck settings
-                    </button>
-                  )}
-                </div>
-                {waiting ? (
-                  <p role="status">
-                    Waiting for storage. Checking again automatically…
-                  </p>
-                ) : assessment ? (
-                  <Findings assessment={assessment} profile={profile} />
-                ) : (
-                  complete && (
-                    <p role="status">
-                      {(plan?.key === key && plan.error) ||
-                        "Checking compatibility…"}
-                    </p>
-                  )
-                )}
+                <PlanTools planState={planState} state={state} profile={profile} editButton={editButton}
+                  setEditing={setEditing} refresh={() => dispatch({ type: "refresh" })} />
               </>
             )}
           </fieldset>
         )}
         {!editing && (
-          <div className="guide-actions">
-            {resources.needed ? (
-              <button
-                className="primary"
-                disabled={
-                  busy ||
-                  !resources.ready?.reviewToken ||
-                  unsupported ||
-                  !supported
-                }
-                onClick={() =>
-                  resources.reviewing
-                    ? provision()
-                    : resources.show(resources.ready?.reviewToken)
-                }
-              >
-                {resources.reviewing ? "Create resources" : "Review resources"}
-              </button>
-            ) : current ? (
-              <button
-                className="primary"
-                disabled={busy}
-                onClick={() => confirm()}
-              >
-                {current.delivery === "git"
-                  ? "Prepare Git proposal"
-                  : "Install " + summary.title}
-              </button>
-            ) : (
-              <button
-                className="primary"
-                disabled={busy || !eligible}
-                onClick={preview}
-              >
-                Review installation
-              </button>
-            )}
-            <button
-              disabled={busy}
-              onClick={() =>
-                resources.reviewing
-                  ? resources.show(undefined)
-                  : current
-                    ? dispatch({ type: "back" })
-                    : returnToDetails()
-              }
-            >
-              Back
-            </button>
-            <button
-              disabled={busy}
-              onClick={() => {
-                if (window.confirm("Discard this installation draft?")) close();
-              }}
-            >
-              Cancel
-            </button>
-          </div>
+          <InstallationActions state={planState} title={summary.title} provision={provision}
+            confirm={confirm} preview={preview} close={close} returnToDetails={returnToDetails}
+            back={() => dispatch({ type: "back" })} />
         )}{" "}
         {busy && (
           <p role="status">
@@ -977,5 +680,163 @@ function SetupForm({
         </section>
       )}
     </section>
+  );
+}
+
+function InstallationActions({ state, title, provision, confirm, preview, close, returnToDetails, back }: {
+  state: ReturnType<typeof useInstallationPlan>;
+  title: string;
+  provision: () => void;
+  confirm: () => void;
+  preview: () => void;
+  close: () => void;
+  returnToDetails: () => void;
+  back: () => void;
+}) {
+  const { resources, busy, current, eligible, supported, unsupported } = state;
+  return (
+    <div className="guide-actions">
+      {resources.needed ? (
+        <button
+          className="primary"
+          disabled={
+            busy ||
+            !resources.ready?.reviewToken ||
+            unsupported ||
+            !supported
+          }
+          onClick={() =>
+            resources.reviewing
+              ? provision()
+              : resources.show(resources.ready?.reviewToken)
+          }
+        >
+          {resources.reviewing ? "Create resources" : "Review resources"}
+        </button>
+      ) : current ? (
+        <button
+          className="primary"
+          disabled={busy}
+          onClick={() => confirm()}
+        >
+          {current.delivery === "git"
+            ? "Prepare Git proposal"
+            : "Install " + title}
+        </button>
+      ) : (
+        <button
+          className="primary"
+          disabled={busy || !eligible}
+          onClick={preview}
+        >
+          Review installation
+        </button>
+      )}
+      <button
+        disabled={busy}
+        onClick={() =>
+          resources.reviewing
+            ? resources.show(undefined)
+            : current
+              ? back()
+              : returnToDetails()
+        }
+      >
+        Back
+      </button>
+      <button
+        disabled={busy}
+        onClick={() => {
+          if (window.confirm("Discard this installation draft?")) close();
+        }}
+      >
+        Cancel
+      </button>
+    </div>
+  );
+}
+
+function PlanTools({ planState, state, profile, editButton, setEditing, refresh }: {
+  planState: ReturnType<typeof useInstallationPlan>;
+  state: InstallState;
+  profile: ApplicationProfileGuide;
+  editButton: React.RefObject<HTMLButtonElement | null>;
+  setEditing: (editor: { original: string; baseline?: string }) => void;
+  refresh: () => void;
+}) {
+  const { draft, authored, plan } = state;
+  const { fields, assessment, canWrite, resources, validClaims, claims, setBinding, waiting, complete, key } = planState;
+  return (
+    <>
+      <div className="helm-secondary">
+        {(!!editable(fields).length ||
+          assessment?.helmValuesJson) && (
+          <button
+            ref={editButton}
+            disabled={
+              !canWrite ||
+              resources.needed ||
+              resources.pending ||
+              (!assessment?.helmValuesJson &&
+                editable(fields).every(
+                  (f) => f.type === "existingFilesystemClaim",
+                ) &&
+                !validClaims)
+            }
+            onClick={() => {
+              const baseline = assessment?.helmValuesJson;
+              let original = baseline
+                ? stringify(JSON.parse(baseline), { lineWidth: 0 })
+                : encodeValues(fields, draft.answers);
+              if (authored) {
+                try {
+                  decodeValues(
+                    authored,
+                    fields,
+                    draft.answers,
+                    claims,
+                    baseline,
+                  );
+                  original = authored;
+                } catch {
+                  /* Rebuild from current bindings. */
+                }
+              }
+              setEditing({ baseline, original });
+            }}
+          >
+            <CodeXml size={16} aria-hidden />
+            {editable(fields).length
+              ? "Edit Helm values"
+              : "View Helm values"}
+          </button>
+        )}
+
+        {canWrite && (
+          <button
+            onClick={() => {
+              setBinding(undefined);
+              refresh();
+            }}
+          >
+            Recheck settings
+          </button>
+        )}
+      </div>
+      {waiting ? (
+        <p role="status">
+          Waiting for storage. Checking again automatically…
+        </p>
+      ) : assessment ? (
+        <Findings assessment={assessment} profile={profile} />
+      ) : (
+        complete && (
+          <p role="status">
+            {(plan?.key === key && plan.error) ||
+              "Checking compatibility…"}
+          </p>
+        )
+      )}
+    </>
   );
 }
