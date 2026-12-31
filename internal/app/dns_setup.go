@@ -117,219 +117,302 @@ type dnsSetupPlan struct {
 
 func (s *Server) dnsSetup(grants *dnsGrants) func(http.ResponseWriter, *http.Request, *http.Client) error {
 	return func(w http.ResponseWriter, r *http.Request, h *http.Client) error {
-		w.Header().Set("Cache-Control", "no-store")
-		if !s.dnsAdmin(r) {
-			return kube.E(403, "DNS setup requires a cluster administrator.")
+		return s.serveDNSSetup(w, r, h, grants)
+	}
+}
+
+func (s *Server) serveDNSSetup(w http.ResponseWriter, r *http.Request, h *http.Client, grants *dnsGrants) error {
+	w.Header().Set("Cache-Control", "no-store")
+	if !s.dnsAdmin(r) {
+		return kube.E(403, "DNS setup requires a cluster administrator.")
+	}
+	ctx := r.Context()
+	c := kube.NewClients(s.Cluster.Base, h)
+	d, err := readDNSRegistry(ctx, c)
+	if err != nil {
+		return err
+	}
+	pkg, result := d.setupState()
+	if r.Method == http.MethodGet {
+		d.describeProfiles(&result)
+		output(w, http.StatusOK, result)
+		return nil
+	}
+	if !s.writable(r) {
+		return kube.E(403, "Write access is required.")
+	}
+	var in client.DNSSetupInput
+	if e := decodeLimit(w, r, &in, 8192); e != nil {
+		return e
+	}
+
+	if err := d.checkPackage(in, pkg, result, r.URL.Path == dnsMarketPath); err != nil {
+		return err
+	}
+	profile, err := d.resolveProfile(&in, result.Installed)
+	if err != nil {
+		return err
+	}
+	var authProof []string
+	if providerLookup(in.Action) {
+		if err := s.authorizeLookup(r, grants, result.Installed); err != nil {
+			return err
 		}
-		ctx := r.Context()
-		c := kube.NewClients(s.Cluster.Base, h)
-		d, err := readDNSRegistry(ctx, c)
+		authProof, err = profile.lookup(ctx, c, s.dnsProviderTransport, &in, &result)
 		if err != nil {
 			return err
 		}
-		pkg, pkgErr := externaldns.Load()
-		result := client.DNSSetupState{Choices: []client.DNSProviderChoice{}}
-		if pkgErr == nil {
-			pkg = d.describePackage(&result, pkg)
-			if pkg != nil && result.PendingVersion == "" {
-				result.Authentication = pkg.Authentication
-				for _, profile := range pkg.Template.Spec.Deployment.Profiles {
-					if _, ok := dnsProviders[profile.ID]; ok {
-						result.Providers = append(result.Providers, profile.ID)
-					}
-				}
-			}
-		}
-		if r.Method == "GET" {
-			if info, _ := gitConfig(); info.Configured {
-				result.GitRepository = info.Repository + " @ " + info.Branch
-			}
-			for _, v := range d.added {
-				if m, ok := d.managed(v); ok {
-					result.Profiles = append(result.Profiles, m.Profile)
-				}
-			}
-			for _, v := range d.added {
-				if v.Kind == "core" {
-					result.PodProfile = v.ID
-					break
-				}
-			}
-			output(w, 200, result)
+		if in.Action != "connect" && in.Action != "rotate" {
+			output(w, http.StatusOK, result)
 			return nil
 		}
-		if !s.writable(r) {
-			return kube.E(403, "Write access is required.")
+	}
+	all, err := joinDNS(d.configured, d.added)
+	if err != nil {
+		return err
+	}
+	if err := d.authorizeWrite(ctx, c); err != nil {
+		return err
+	}
+	plan := dnsSetupPlan{result: result, proof: []string{string(d.cm.UID), d.cm.ResourceVersion}}
+
+	if err := plan.prepare(ctx, c, d, all, pkg, profile, in); err != nil {
+		return err
+	}
+	plan.describeCredentials(in, authProof)
+	return plan.submit(w, grants, s.principal(r).actor, in, all, result.Installed)
+}
+
+func (d dnsRegistry) authorizeWrite(ctx context.Context, c *kube.Clients) error {
+	registryWrite := auth.ResourceAttributes{Verb: "update", Resource: "configmaps", Namespace: coreNS, Name: dnsRegistryName}
+	if d.cm.UID == "" {
+		registryWrite.Verb = "create"
+		registryWrite.Name = ""
+	}
+	return dnsPermissions(ctx, c, registryWrite)
+}
+
+func (d dnsRegistry) setupState() (*externaldns.Package, client.DNSSetupState) {
+	pkg, pkgErr := externaldns.Load()
+	result := client.DNSSetupState{Choices: []client.DNSProviderChoice{}}
+	if pkgErr != nil {
+		return nil, result
+	}
+	pkg = d.describePackage(&result, pkg)
+	if pkg == nil || result.PendingVersion != "" {
+		return pkg, result
+	}
+	result.Authentication = pkg.Authentication
+	for _, profile := range pkg.Template.Spec.Deployment.Profiles {
+		if _, ok := dnsProviders[profile.ID]; ok {
+			result.Providers = append(result.Providers, profile.ID)
 		}
-		var in client.DNSSetupInput
-		if e := decodeLimit(w, r, &in, 8192); e != nil {
-			return e
+	}
+	return pkg, result
+}
+
+func (d dnsRegistry) describeProfiles(result *client.DNSSetupState) {
+	if info, _ := gitConfig(); info.Configured {
+		result.GitRepository = info.Repository + " @ " + info.Branch
+	}
+	for _, v := range d.added {
+		if m, ok := d.managed(v); ok {
+			result.Profiles = append(result.Profiles, m.Profile)
 		}
-		if in.Action != "core" && (pkgErr != nil || pkg == nil) {
-			return kube.E(409, "ExternalDNS package verification failed.")
+	}
+	for _, v := range d.added {
+		if v.Kind == "core" {
+			result.PodProfile = v.ID
+			break
 		}
-		change := in.Action == "upgrade" || in.Action == "rollbackPackage"
-		market := in.Action == "install" || in.Action == "uninstall" || change
-		if !change && in.Action != "core" && d.cm.Data["pending"] != "" {
-			return kube.E(409, "Finish the ExternalDNS version change in Marketplace first.")
+	}
+}
+
+func (d dnsRegistry) checkPackage(in client.DNSSetupInput, pkg *externaldns.Package, result client.DNSSetupState, marketplace bool) error {
+	if in.Action != "core" && pkg == nil {
+		return kube.E(409, "ExternalDNS package verification failed.")
+	}
+	change := in.Action == "upgrade" || in.Action == "rollbackPackage"
+	market := in.Action == "install" || in.Action == "uninstall" || change
+	if !change && in.Action != "core" && d.cm.Data["pending"] != "" {
+		return kube.E(409, "Finish the ExternalDNS version change in Marketplace first.")
+	}
+	expected := result.Digest
+	if in.Action == "uninstall" {
+		expected = result.InstalledDigest
+	}
+	if marketplace != market || market && !change && (in.Digest == "" || in.Digest != expected) {
+		return kube.E(409, "Refresh Marketplace and select the verified ExternalDNS package.")
+	}
+	if !market && in.Action != "core" && !slices.Contains(result.Providers, in.Provider) {
+		return kube.E(409, "This provider is unavailable. Check the installed ExternalDNS version in Marketplace.")
+	}
+
+	return nil
+}
+
+type dnsSetupProfile struct {
+	binding DNSBinding
+	managed dnsManaged
+}
+
+// Resolve the live owner before using any caller-supplied provider details.
+func (d dnsRegistry) resolveProfile(in *client.DNSSetupInput, installed bool) (dnsSetupProfile, error) {
+	if !slices.Contains([]string{"rotate", "retire", "rollback", "remove", "finishTest", "verifyRecords"}, in.Action) {
+		return dnsSetupProfile{}, nil
+	}
+	binding, err := dnsFind(d.added, in.Id)
+	managed, ok := d.managed(binding)
+	if err != nil || !ok || !installed || in.Zone != binding.Zone || in.Host != managed.Profile.Host || in.Provider != managed.Profile.Provider {
+		return dnsSetupProfile{}, kube.E(409, "Refresh the installed profile. Its identity or ownership changed.")
+	}
+	if in.Action == "rotate" {
+		if (in.AuthMethod == "unifi-cloud") != (managed.Profile.ConsoleId != "") || in.ConsoleId != "" && in.ConsoleId != managed.Profile.ConsoleId {
+			return dnsSetupProfile{}, kube.E(409, "Keep the same UniFi console when rotating credentials.")
 		}
-		expected := result.Digest
-		if in.Action == "uninstall" {
-			expected = result.InstalledDigest
+		in.ConsoleId = managed.Profile.ConsoleId
+	}
+	in.Target = managed.Target
+	in.Account = managed.Account
+	in.Resolver = binding.Resolver
+	in.Flux = managed.Profile.Flux
+
+	return dnsSetupProfile{binding: binding, managed: managed}, nil
+}
+
+func providerLookup(action string) bool {
+	switch action {
+	case "consoles", "verifyRecords", "probe", "inspect", "discover", "connect", "rotate":
+		return true
+	}
+	return false
+}
+
+func (s *Server) authorizeLookup(r *http.Request, grants *dnsGrants, installed bool) error {
+	if s.Mode != "local" && (!strings.HasPrefix(r.Header.Get("Origin"), "https://") || (r.TLS == nil && !strings.HasPrefix(s.PublicURL, "https://"))) {
+		return kube.E(403, "Use the secure Cluster Desk origin to connect a provider.")
+	}
+	if !installed {
+		return kube.E(409, "Install the verified ExternalDNS application first.")
+	}
+	if !grants.allowLookup() {
+		return kube.E(429, "Wait before retrying provider discovery.")
+	}
+
+	return nil
+}
+
+func (profile dnsSetupProfile) lookup(ctx context.Context, c *kube.Clients, transport http.RoundTripper, in *client.DNSSetupInput, result *client.DNSSetupState) ([]string, error) {
+	if in.Action == "verifyRecords" {
+		if in.Provider != "cloudflare" || profile.managed.Profile.Phase != "" {
+			return nil, kube.E(409, "Select an active Cloudflare profile.")
 		}
-		if (r.URL.Path == dnsMarketPath) != market || market && !change && (in.Digest == "" || in.Digest != expected) {
-			return kube.E(409, "Refresh Marketplace and select the verified ExternalDNS package.")
+		if err := verifyCloudflareRecords(ctx, transport, *in, profile.binding.Labels[dnsOwnerLabel]); err != nil {
+			return nil, err
 		}
-		if !market && in.Action != "core" && !slices.Contains(result.Providers, in.Provider) {
-			return kube.E(409, "This provider is unavailable. Check the installed ExternalDNS version in Marketplace.")
+		result.Message = "Cloudflare confirms the A record and ownership TXT."
+
+		return nil, nil
+	}
+	authProof, err := resolveDNSAuth(ctx, c, in, result.Authentication)
+	if err != nil {
+		return nil, err
+	}
+	result.Choices, err = discoverDNSProviders(ctx, *in, transport)
+	if err != nil {
+		return nil, err
+	}
+	if len(result.Choices) == 0 {
+		return nil, kube.E(422, "No accessible sites or public hosted zones were found.")
+	}
+
+	return authProof, nil
+}
+
+func (plan *dnsSetupPlan) prepare(ctx context.Context, c *kube.Clients, d dnsRegistry, all []DNSBinding, pkg *externaldns.Package, profile dnsSetupProfile, in client.DNSSetupInput) error {
+	binding, managed := profile.binding, profile.managed
+	switch in.Action {
+	case "upgrade", "rollbackPackage":
+		return plan.changeVersion(ctx, c, d, pkg, in)
+	case "uninstall":
+		if !plan.result.Installed || in.Zone != "ExternalDNS" || slices.ContainsFunc(d.added, func(v DNSBinding) bool { return v.Kind == "external" }) {
+			return kube.E(409, "Remove all installed provider profiles before uninstalling ExternalDNS.")
 		}
-		var authProof []string
-		var managed dnsManaged
-		var binding DNSBinding
-		if slices.Contains([]string{"rotate", "retire", "rollback", "remove", "finishTest", "verifyRecords"}, in.Action) {
-			binding, err = dnsFind(d.added, in.Id)
-			var ok bool
-			managed, ok = d.managed(binding)
-			if err != nil || !ok || !result.Installed || in.Zone != binding.Zone || in.Host != managed.Profile.Host || in.Provider != managed.Profile.Provider {
-				return kube.E(409, "Refresh the installed profile. Its identity or ownership changed.")
-			}
-			if in.Action == "rotate" {
-				if (in.AuthMethod == "unifi-cloud") != (managed.Profile.ConsoleId != "") || in.ConsoleId != "" && in.ConsoleId != managed.Profile.ConsoleId {
-					return kube.E(409, "Keep the same UniFi console when rotating credentials.")
-				}
-				in.ConsoleId = managed.Profile.ConsoleId
-			}
-			in.Target = managed.Target
-			in.Account = managed.Account
-			in.Resolver = binding.Resolver
-			in.Flux = managed.Profile.Flux
+		plan.result.Summary = "Uninstall ExternalDNS from Marketplace."
+		plan.result.Warning = "CoreDNS, the shared DNSEndpoint API, namespaces and provider records will remain."
+		plan.result.Message = "ExternalDNS uninstalled."
+		plan.apply = func() error {
+			delete(d.cm.Data, "package")
+			delete(d.cm.Data, "rollback")
+			return d.save(ctx, c)
 		}
-		if in.Action == "consoles" || in.Action == "verifyRecords" || in.Action == "probe" || in.Action == "inspect" || in.Action == "discover" || in.Action == "connect" || in.Action == "rotate" {
-			if s.Mode != "local" && (!strings.HasPrefix(r.Header.Get("Origin"), "https://") || (r.TLS == nil && !strings.HasPrefix(s.PublicURL, "https://"))) {
-				return kube.E(403, "Use the secure Cluster Desk origin to connect a provider.")
-			}
-			if !result.Installed {
-				return kube.E(409, "Install the verified ExternalDNS application first.")
-			}
-			if !grants.allowLookup() {
-				return kube.E(429, "Wait before retrying provider discovery.")
-			}
-			if in.Action == "verifyRecords" {
-				if in.Provider != "cloudflare" || managed.Profile.Phase != "" {
-					return kube.E(409, "Select an active Cloudflare profile.")
-				}
-				if err := verifyCloudflareRecords(ctx, s.dnsProviderTransport, in, binding.Labels[dnsOwnerLabel]); err != nil {
-					return err
-				}
-				result.Message = "Cloudflare confirms the A record and ownership TXT."
-				output(w, 200, result)
-				return nil
-			}
-			authProof, err = resolveDNSAuth(ctx, c, &in, result.Authentication)
-			if err != nil {
-				return err
-			}
-			result.Choices, err = discoverDNSProviders(ctx, in, s.dnsProviderTransport)
-			if err != nil {
-				return err
-			}
-			if len(result.Choices) == 0 {
-				return kube.E(422, "No accessible sites or public hosted zones were found.")
-			}
-			if in.Action == "consoles" || in.Action == "probe" || in.Action == "inspect" || in.Action == "discover" {
-				output(w, 200, result)
-				return nil
-			}
+		return nil
+	case "finishTest":
+		return plan.finishTest(ctx, c, d, binding, managed, in)
+	case "rotate", "retire", "rollback", "remove":
+		if in.Action == "remove" && managed.Profile.TestName != "" {
+			return kube.E(409, "Resume the DNS test and confirm cleanup before disconnecting this domain.")
 		}
-		all, err := joinDNS(d.configured, d.added)
+		return plan.lifecycle(ctx, c, d, pkg, binding, managed, in)
+	case "install":
+		if plan.result.Installed || d.cm.Data["package"] != "" {
+			return kube.E(409, "ExternalDNS already has an installation. Refresh the application.")
+		}
+		return plan.install(ctx, c, d, pkg)
+	case "core":
+		return plan.core(ctx, c, d, all, in)
+	case "connect":
+		return plan.connect(ctx, c, d, all, pkg, in)
+	default:
+		return kube.E(422, "Choose a supported DNS setup operation.")
+	}
+}
+
+func (plan *dnsSetupPlan) describeCredentials(in client.DNSSetupInput, authProof []string) {
+	if in.Provider == "cloudflare" && (in.Action == "connect" || in.Action == "rotate") {
+		plan.result.Summary += " Cloudflare account " + in.Account + "."
+		plan.result.Warning += " DNS Edit permits deletion. Changing an address can replace the old record. Removing a source leaves provider records behind."
+	}
+	if len(authProof) > 0 {
+		plan.proof = append(plan.proof, authProof...)
+		plan.result.Warning += " Copy credentials once from " + in.SecretNamespace + "/" + in.SecretName + ". Rotate to import changes. The source Secret stays in place."
+	}
+}
+
+func (plan *dnsSetupPlan) submit(w http.ResponseWriter, grants *dnsGrants, actor string, in client.DNSSetupInput, all []DNSBinding, installed bool) error {
+	ticket, confirm := in.Ticket, in.Confirm
+	in.Ticket = ""
+	in.Confirm = ""
+	// The browser resubmits credentials. The pending grant retains only a digest.
+	data, err := json.Marshal([]any{"dns-setup", in, plan.proof, plan.result.Digest, all})
+	if err != nil {
+		return err
+	}
+	digest := sha256.Sum256(data)
+	if a, ok := w.(*activityWriter); ok {
+		a.action = "review-" + in.Action
+		if ticket != "" {
+			a.action = "apply-" + in.Action
+		}
+	}
+	if ticket == "" {
+		plan.result.Ticket, err = grants.put(dnsGrant{actor: actor, digest: digest, expires: time.Now().Add(5 * time.Minute)})
 		if err != nil {
 			return err
 		}
-		registryWrite := auth.ResourceAttributes{Verb: "update", Resource: "configmaps", Namespace: coreNS, Name: dnsRegistryName}
-		if d.cm.UID == "" {
-			registryWrite.Verb = "create"
-			registryWrite.Name = ""
-		}
-		if err := dnsPermissions(ctx, c, registryWrite); err != nil {
-			return err
-		}
-		plan := dnsSetupPlan{result: result, proof: []string{string(d.cm.UID), d.cm.ResourceVersion}}
-		switch in.Action {
-		case "upgrade", "rollbackPackage":
-			err = plan.changeVersion(ctx, c, d, pkg, in)
-		case "uninstall":
-			if !result.Installed || in.Zone != "ExternalDNS" || slices.ContainsFunc(d.added, func(v DNSBinding) bool { return v.Kind == "external" }) {
-				return kube.E(409, "Remove all installed provider profiles before uninstalling ExternalDNS.")
-			}
-			plan.result.Summary = "Uninstall ExternalDNS from Marketplace."
-			plan.result.Warning = "CoreDNS, the shared DNSEndpoint API, namespaces and provider records will remain."
-			plan.result.Message = "ExternalDNS uninstalled."
-			plan.apply = func() error { delete(d.cm.Data, "package"); delete(d.cm.Data, "rollback"); return d.save(ctx, c) }
-		case "finishTest":
-			err = plan.finishTest(ctx, c, d, binding, managed, in)
-		case "rotate", "retire", "rollback", "remove":
-			if in.Action == "remove" && managed.Profile.TestName != "" {
-				return kube.E(409, "Resume the DNS test and confirm cleanup before disconnecting this domain.")
-			}
-			err = plan.lifecycle(ctx, c, d, pkg, binding, managed, in)
-		case "install":
-			if result.Installed || d.cm.Data["package"] != "" {
-				return kube.E(409, "ExternalDNS already has an installation. Refresh the application.")
-			}
-			err = plan.install(ctx, c, d, pkg)
-		case "core":
-			err = plan.core(ctx, c, d, all, in)
-		case "connect":
-			err = plan.connect(ctx, c, d, all, pkg, in)
-		default:
-			return kube.E(422, "Choose a supported DNS setup operation.")
-		}
-		if err != nil {
-			return err
-		}
-		if in.Provider == "cloudflare" && (in.Action == "connect" || in.Action == "rotate") {
-			plan.result.Summary += " Cloudflare account " + in.Account + "."
-			plan.result.Warning += " DNS Edit permits deletion. Changing an address can replace the old record. Removing a source leaves provider records behind."
-		}
-		if len(authProof) > 0 {
-			plan.proof = append(plan.proof, authProof...)
-			plan.result.Warning += " Copy credentials once from " + in.SecretNamespace + "/" + in.SecretName + ". Rotate to import changes. The source Secret stays in place."
-		}
-		actor := s.principal(r).actor
-		ticket, confirm := in.Ticket, in.Confirm
-		in.Ticket = ""
-		in.Confirm = ""
-		// The browser resubmits credentials. The pending grant retains only a digest.
-		data, err := json.Marshal([]any{"dns-setup", in, plan.proof, plan.result.Digest, all})
-		if err != nil {
-			return err
-		}
-		digest := sha256.Sum256(data)
-		if a, ok := w.(*activityWriter); ok {
-			a.action = "review-" + in.Action
-			if ticket != "" {
-				a.action = "apply-" + in.Action
-			}
-		}
-		if ticket == "" {
-			plan.result.Ticket, err = grants.put(dnsGrant{actor: actor, digest: digest, expires: time.Now().Add(5 * time.Minute)})
-			if err != nil {
-				return err
-			}
-			output(w, 200, plan.result)
-			return nil
-		}
-		g, ok := grants.take(ticket, actor)
-		if !ok || g.digest != digest || confirm != in.Zone {
-			return kube.E(409, "Review expired or configuration changed. Review again.")
-		}
-		if err = plan.apply(); err != nil {
-			return err
-		}
-		plan.result.Installed = in.Action != "uninstall" && (result.Installed || in.Action == "install")
 		output(w, 200, plan.result)
 		return nil
 	}
+	g, ok := grants.take(ticket, actor)
+	if !ok || g.digest != digest || confirm != in.Zone {
+		return kube.E(409, "Review expired or configuration changed. Review again.")
+	}
+	if err = plan.apply(); err != nil {
+		return err
+	}
+	plan.result.Installed = in.Action != "uninstall" && (installed || in.Action == "install")
+	output(w, 200, plan.result)
+	return nil
 }
 
 func (p *dnsSetupPlan) core(ctx context.Context, c *kube.Clients, d dnsRegistry, all []DNSBinding, in client.DNSSetupInput) error {
