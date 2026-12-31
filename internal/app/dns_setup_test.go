@@ -186,6 +186,21 @@ func TestDNSSetupCoreAndInstall(t *testing.T) {
 	}
 	pkg, _ := externaldns.Load()
 	in = client.DNSSetupInput{Action: "install", Digest: pkg.Digest}
+	// A harmless registry update still invalidates an outstanding review.
+	ticket := post(in, 200).Ticket
+	if ticket == "" {
+		t.Fatal("missing install ticket")
+	}
+	in.Ticket = ticket
+	version := stored.ResourceVersion
+	stored.ResourceVersion = "9"
+	post(in, 409)
+	stored.ResourceVersion = version
+	post(in, 409)
+	if len(writes) != 2 {
+		t.Fatal("stale review reached the writer", writes)
+	}
+	in.Ticket = ""
 	in.Ticket = post(in, 200).Ticket
 	// The API was created but a concurrent registry update won. Only a
 	// fresh review can register the package, reusing the existing API.
