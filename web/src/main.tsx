@@ -1,3 +1,7 @@
+import { shouldReadInventory } from "./console-reads";
+import { completionHandlers, useCreationActions } from "./console-actions";
+import { useLauncherInventory } from "./use-launcher-inventory";
+import { useConsolePreferences } from "./use-console-preferences";
 import { PermissionScope } from "./permission-scope";
 import { permissionReads } from "./permission-reads";
 import { useMemo } from "react";
@@ -5,13 +9,12 @@ import "./welcome-code";
 import { useConsoleSession } from "./use-console-session";
 import { useConsoleInventory, useModuleInventory } from "./use-console-inventory";
 import type { Observation } from "./certificate-health-model";
-import type { LauncherInventory } from "./api/generated";
 import { ProfileProvider } from "./desk-profile";
 import { VMPanels } from "./guest-packages";
 import { VMWorkspace } from "./guest-packages";
 import { VMTasks } from "./vm-tasks";
 import { NetworkingScreen, networkingAccess } from "./networking-routes";
-import { NamespaceDiscovery, canReadInstallations } from "./access";
+import { NamespaceDiscovery } from "./access";
 import { sections } from "./platform-sections";
 import "./platform.css";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
@@ -19,30 +22,25 @@ import { createRoot } from "react-dom/client";
 import { HeaderTarget, Warnings } from "./components";
 import { Dashboard } from "./dashboard";
 import {
-  inventoryURL,
   resolveResource,
 } from "./resource-route";
 import { CustomResources, onDemand } from "./console-routes";
-import { useConsoleNavigation, useReturnFocus, type Sheet } from "./use-console-navigation";
-import type { KnownDisk } from "./actions";
+import { useConsoleNavigation, useReturnFocus } from "./use-console-navigation";
 import { useData } from "./use-data";
-import { pages, namespaced } from "./model";
+import { pages } from "./model";
 import type { Page } from "./model";
 // Tool buttons and their portal tooltips are shared across workspaces.
 import "./vm-toolbar.css";
 import "./style.css";
 import type { Capabilities } from "./api/generated";
 import { useMainActivity } from "./activity-history";
-import { canWrite, consoleAccess } from "./console-access";
+import { canReadInstallations, canWrite, consoleAccess } from "./console-access";
 import "./administration.css";
 import "./resource-table.css";
 import "./adaptive.css";
 import "./action-icons.css";
 import { DeskNavigation, Library } from "./desk-navigation";
-import { type Hit } from "./navigation";
-import { pageURL } from "./resource-route";
 import { clearTab } from "./tab-memory";
-import { preferenceKey, setPreferenceScope } from "./preference-key";
 import { AppearanceProvider } from "./appearance";
 import { useBrand } from "./brand";
 import { useUpdateNotice } from "./update-notice";
@@ -141,7 +139,7 @@ function Console({ loginState, revision, setRev }: {
     route, sheet, setSheet, menu, notice, setNotice,
     setTemplate, setGroupTitle, dirty,
     networkQuery, networkScope, operations, networking, storagePage,
-    observePage, itemPage, parentURL, detail, navigate, go, pick, intent, returnRow,
+    observePage, itemPage, parentURL, detail, go, pick, returnRow,
   } = navigationState;
   const { page, namespace, group, tab } = route;
   const [appSearch, setAppSearch] = useState<HTMLDivElement | null>(null);
@@ -149,7 +147,7 @@ function Console({ loginState, revision, setRev }: {
   const top = useRef<HTMLHeadingElement>(null);
   const {
     session, sessionRevision, enabled, arrive, handover, ended, signIn, finishHandover,
-    sessionKey, readScope, clusterID, actor,
+    sessionKey, readScope,
   } = loginState;
   const permissions = useMemo(permissionReads, [readScope]);
   // Console remounts on a grant change. Late probes can only write to the
@@ -201,20 +199,10 @@ function Console({ loginState, revision, setRev }: {
       ? networkQuery.get("context") || ""
       : namespace;
   const personal = page === "favourites" || page === "recent";
-  const needsInventory =
-    enabled &&
-    !observePage &&
-    (operations?.inventory ?? true) &&
-    !storagePage &&
-    (networking?.inventory ?? true) &&
-    page !== "security-groups" &&
-    page !== "namespaces" &&
-    !platform &&
-    !optional &&
-    !store &&
-    !personal &&
-    page !== "settings" &&
-    !activityPage;
+  const needsInventory = shouldReadInventory(page, {
+    enabled, observePage: !!observePage, storagePage: !!storagePage, operations: operations?.inventory, networking: networking?.inventory,
+    platform: !!platform, optional,
+  });
   const { inv, snapshot: s, history, totals, refreshInventory, inventoryRevision } =
     useConsoleInventory(needsInventory, namespace, readScope, revision);
   const { mod, singleKind, tokens, token, pagedViewer, moveBatch, retryBatch, refreshModule, moduleRevision } =
@@ -231,45 +219,10 @@ function Console({ loginState, revision, setRev }: {
     ? resolveResource(page, networkQuery, s, mod.data?.items || [])
     : undefined;
   useReturnFocus(returnRow, route.navKey, result.data);
-  const diskRoute = location.hash;
-  function diskDone(message: string, disk?: KnownDisk, removed = false) {
-    refreshInventory();
-    if (location.hash !== diskRoute) {
-      if (message) setNotice(message);
-      return;
-    }
-    let q =
-      page === "disks"
-        ? new URLSearchParams(location.hash.split("?")[1])
-        : new URLSearchParams(namespaced(namespace));
-    if (!disk) {
-      navigate(removed ? inventoryURL("disks", q) : location.hash, message);
-      return;
-    }
-    if (!disk.uid) {
-      navigate(
-        inventoryURL("disks", q),
-        message + " Check the disk identity in inventory.",
-      );
-      return;
-    }
-    if (namespace && namespace !== disk.namespace)
-      q = new URLSearchParams({ namespace: disk.namespace });
-    q.set("item", disk.name);
-    q.set("target", disk.namespace);
-    q.set("uid", disk.uid);
-    navigate("#/disks?" + q, message);
-  }
   const allowed = session.data?.writeNamespaces;
-  const workloadDone = (message: string, removed = false) => {
-    refreshModule();
-    navigate(removed ? parentURL : location.hash, message);
-  };
-  const vmDone = (message: string) => {
-    setSheet(null);
-    setNotice(message);
-    refreshInventory();
-  };
+  const { diskDone, vmDone, workloadDone } = completionHandlers(
+    navigationState, refreshInventory, refreshModule,
+  );
   const login = session.data?.authenticated === false,
     passwordLogin =
       session.data?.authMethod === "password" && (login || handover.length > 0),
@@ -278,72 +231,15 @@ function Console({ loginState, revision, setRev }: {
     (session.busy && !session.data) ||
     (enabled &&
       ((optional && cap.busy && !cap.data) || (result.busy && !result.data)));
-  const launcherURL =
-    enabled && page === "apps" && operationsEnabled &&
-    (session.data?.mode !== "managed" || manageApps)
-      ? "/api/v1/launcher" + namespaced(namespace) +
-        (canReadInstallations(session.data)
-          ? (namespace ? "&" : "?") + "includeInstallations=true"
-          : "")
-      : "";
-  const launcher = useData<LauncherInventory>(launcherURL, revision, readScope);
-  // Keep the display name when navigating away from the launcher. Never use
-  // a changing node label to identify the account or its saved preferences.
-  const [nodeHint, setNodeHint] = useState({ key: "", name: "" });
-  const checkedNodes = launcherURL && launcher.url === launcherURL && !launcher.error
-    ? launcher.data
-    : undefined;
-  useEffect(() => {
-    if (checkedNodes) setNodeHint({ key: sessionKey, name: checkedNodes.nodeName ?? "" });
-  }, [checkedNodes, sessionKey]);
-  const clusterName =
-    session.data?.clusterName ||
-    (nodeHint.key === sessionKey && nodeHint.name) ||
-    (inv.data?.nodes?.length === 1 && inv.data.nodes[0].name) ||
-    (/^(localhost|[0-9.]+|\[.*\])$/.test(location.hostname)
-      ? "K3s cluster"
-      : location.hostname);
-  setPreferenceScope(
-    clusterID,
-    actor,
-    session.data?.mode !== "local" && session.data?.authMethod !== "password",
+  const { launcher, launcherURL, clusterName } = useLauncherInventory(
+    loginState, page, namespace, revision, access, inv.data,
   );
-
+  useConsolePreferences(loginState, context);
   const updateVersion = useUpdateNotice(
     session.data?.applicationAdmin && session.data.consoleUpdates
       ? session.data.profileID
       : undefined,
   );
-  useEffect(() => {
-    if (!session.data) {
-      if (session.status === 401 || session.status === 403) clearTab();
-      return;
-    }
-    try {
-      const key = "clusterdesk.ui.active";
-      if (sessionStorage.getItem(key) !== sessionKey) {
-        clearTab();
-        sessionStorage.setItem(key, sessionKey);
-      }
-    } catch {}
-    if (!enabled) {
-      clearTab();
-      return;
-    }
-    try {
-      const key = preferenceKey("namespace");
-      const saved = sessionStorage.getItem(key);
-      if (!location.hash && localStorage.getItem(preferenceKey("landing")) === "apps") {
-        location.replace(pageURL("apps", saved && /^[a-z0-9-]{1,63}$/.test(saved) ? saved : ""));
-        return;
-      }
-      if (!location.hash && saved && /^[a-z0-9-]{1,63}$/.test(saved)) {
-        location.replace(pageURL("dashboard", saved));
-        return;
-      }
-      sessionStorage.setItem(key, context);
-    } catch {}
-  }, [sessionKey, context, enabled, !!session.data, session.status]);
   const [compactNav, collapseNav] = useState(() => {
     try {
       return localStorage.getItem("clusterdesk.collapsed") === "1";
@@ -351,39 +247,7 @@ function Console({ loginState, revision, setRev }: {
       return false;
     }
   });
-  const canCreate = canWrite(session.data, context);
-  const uploadConfigured = session.data?.uploadConfigured;
-  const actions = useMemo(() => {
-    const actions: Hit[] = [];
-    function action(name: string, target: Page, sheet: Sheet) {
-      const hash = pageURL(target, context);
-      actions.push({
-        name,
-        page: target,
-        meta: "Open form · " + (context || "All namespaces"),
-        url: hash + "#" + sheet.type,
-        run: () => {
-          if (location.hash === hash) setSheet(sheet);
-          else {
-            intent.current = { hash, sheet };
-            location.hash = hash;
-          }
-        },
-      });
-    }
-    if (canCreate) {
-      if (vmsEnabled && disksEnabled)
-        action("Create VM", "vms", { type: "create" });
-      if (disksEnabled) {
-        action("Create blank disk", "disks", { type: "blank" });
-        if (uploadConfigured)
-          action("Upload image", "disks", { type: "upload" });
-      }
-      if (manageApps)
-        action("Create workload", "workloads", { type: "workload" });
-    }
-    return actions;
-  }, [context, intent, setSheet, canCreate, vmsEnabled, disksEnabled, uploadConfigured, manageApps]);
+  const actions = useCreationActions(context, navigationState, session.data, access);
   const layout = (
     <div
       className={
