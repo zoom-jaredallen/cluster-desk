@@ -2,6 +2,38 @@
 
 The 1.0 series covers the [0.5–1.0 implementation milestones](superpowers/plans/2026-12-03-release-roadmap.md). Use the [release record](validation.md) for published digests. Treat migration on heterogeneous-core RK3588 hosts as experimental.
 
+## RC101 on Pi5 and Kubelab
+
+31 December 2026 AEDT · [Publication and rollback](validation.md#rc101-on-pi5-and-kubelab) · [Phase 14 qualification](development/phase-14-verification.md)
+
+**Candidate.** The combined offline suite passed on `6501bbd`, including 654 Chromium cases, 131 web units, Go race and vet, contract, chart and framework checks. Native ARM64 and AMD64 jobs passed. Both lab Pods ran on ARM64. The remote backup benchmark and 5,000-option tests used disposable local data. The Pi5 window exercised the standard console workflow.
+
+**Pi5 endurance.** The private ARM64 manifest was `sha256:ee66f6dbd77031baf0ca10bb7cfaccc367d0627016bd9c0dfed25d7c04a9513e` at Helm revision 52. The independent preflight pinned the same seven-Pod topology, claim, boot and six other Pods as the previous run. From 12:35:53 to 14:35:53 AEDT, 241 samples, 25 health and protected inventory probe pairs and 20 authenticated journeys passed. All 20 paged. Seven Pods stayed ready, aggregate restarts held at 27 with zero on the console, and both leases stayed current. No OOMs, observer alerts, slow SQL messages or lost leases were recorded.
+
+| Measure | [Baseline 47](#phase-9-on-pi5) | [RC100 private 50](#rc100-on-pi5-and-kubelab) | RC101 private 52 |
+| --- | ---: | ---: | ---: |
+| Mean CPU (mCPU) | 0.669 | 0.716 | 0.674 |
+| Peak working set (MiB) | 65.531 | 63.641 | 63.523 |
+| Active median (MiB) | 19.094 | 18.652 | 20.430 |
+| Median change between hours (MiB) | −0.330 | −0.232 | −0.463 |
+| Initial / final idle median (MiB) | 16.707 / 16.563 | 17.020 / 17.016 | 19.479 / 18.830 |
+| API reads | 595 | 593 | 593 |
+| Browser step median / p95 (ms) | 48.5 / 64 | 49 / 69 | 49 / 73 |
+| Dashboard median / p95 (ms) | 53 / 56 | 47 / 63 | 48 / 54 |
+| Refresh median / p95 (ms) | 51 / 60 | 52 / 61 | 50.5 / 58 |
+| Scoped workloads median / p95 (ms) | 41 / 46 | 42 / 48 | 43 / 57 |
+| All workloads median / p95 (ms) | 49 / 54 | 52 / 55 | 51 / 57 |
+| Reconnect median / p95 (ms) | 60.5 / 68 | 63.5 / 72 | 64.5 / 78 |
+| Discover median / p95 (ms) | 19 / 25 | 19.5 / 31 | 18 / 27 |
+
+Dashboard and Discover p95 improved relative to RC100. Scoped reads took 136 ms on the first cycle and 57 ms on cycle seven, when all workloads took 113 ms and reconnect took 90 ms. Twenty separate diagnostic journeys with 15-second pauses had scoped and reconnect p95 of 42 and 54 ms. That shorter cadence may favor warm caches. Keep revision 47 as the reference and repeat the original cadence before attributing the higher tail or idle memory to the application.
+
+**Pi5 rollout.** The public chart matched the private chart after extraction. The ARM64 configuration matched the published manifest. Both upgrades preserved the deployment identity, grants, effective settings except image, NVMe-backed claim and other running Pods. The console could list and patch Deployments. The namespace default account could not patch them. Promotion writes stayed off. Four home probes returned 503 during private installation. Seven returned 503 and one 502 during the public switch. Health, home and readiness recovered to 200, anonymous inventory to 401. Desktop and phone checks covered the live Deployment, storage, keyboard, search, comparison, recovery, history, Apps, Marketplace reloads and sign-out. Each build also passed a separate 41-read smoke cycle. The public build at revision 53 received smoke checks only.
+
+**Kubelab.** The Helm comparison, Kustomize build and strict dry run of both Flux objects passed. All seven nodes were ready. The console on ARM64 worker `radxa-cm5-4` reached a ready endpoint with zero restarts. The Deployment, claim, volume and grant identities and CronJob schedule remained unchanged. The service account could list Pods and could not create ClusterRoleBindings. The RC101 scheduled verification passed at 15:10 AEDT. One unrelated late lease predated the upgrade and stayed unchanged.
+
+Home, health and readiness returned 200 authenticated and 401 anonymously. Anonymous inventory also returned 401. The managed browser session matched the live Deployment and application asset on Pi5. Detail reload, dark phone Dashboard, Apps and Marketplace passed. Neither lab reported unexpected browser failures. No application upgrade or change to promotion permissions was requested or applied.
+
 ## RC100 on Pi5 and Kubelab
 
 31 December 2026 AEDT · [Publication, digests and recovery](validation.md#rc100-on-pi5-and-kubelab)
