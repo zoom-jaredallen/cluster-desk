@@ -9,6 +9,7 @@ documented results. Verify live state before testing or deploying.
 
 | Scope | Last documented state |
 | --- | --- |
+| Phases 19–39 | Local branch `codex/phase-39` includes the [tested application](docs/development/phase-19-39-verification.md) at `3928bd9`. [42 of 43 criteria](docs/development/refactoring-to-nine.md#phase-39-assessment) meet 9/10. Hosted test parity remains open. Main and the labs retain the RC102 release line. |
 | Phase 18 | [Backup status and promotion recovery](docs/development/phase-18-verification.md) passed local checks at `b34abc7`. Preserve the journal and keep promotion writes off. |
 | Phase 17 | [Web delivery, networking and VM placement](docs/development/phase-17-verification.md) passed local checks on `ade6392`. Monitor the toolbar under zoom. |
 | Phase 16 | [Application assessment, DNS operations and Longhorn recovery](docs/development/phase-16-verification.md) passed local verification at `af5bae6`. The labs run Phase 15. No client, schema or deployment changes. |
@@ -28,7 +29,7 @@ documented results. Verify live state before testing or deploying.
 
 Keep revision 47 as the Pi5 performance reference. Review [nonstandard viewer list kinds](docs/modules.md). Kubelab has completed the staged migration. Retain the RC101 source and follow the [paired rollback procedure](docs/validation.md#rc102-on-kubelab) if needed.
 
-The [RC101 engineering review](docs/development/rc101-review/README.md) scored 81.8/100. Review the [Phase 16 results](docs/development/phase-16-verification.md), including the stricter backup source check. Verify hosted checks on the integration commit when authorized. Follow the [43-criterion plan](docs/development/refactoring-to-nine.md) and qualify backup status and promotion recovery next.
+The next check is a hosted run of the local candidate on an authorized GitHub branch. Verify the contracts job and the blocking native test steps for both Linux AMD64 and ARM64 on the same revision. Record the result against criterion 39 before integration. Keep the earlier [RC101 review](docs/development/rc101-review/README.md) as the baseline. Recheck [release requirements](docs/development/release.md) before publication or deployment.
 
 Review the Milestone 8 [trust model](docs/development/multi-cluster-management/trust.md) before connecting installations. Peer registration is opt-in. Keep promotions disabled until each destination has the intended write grants, registry access and persistent receipts. Reserve separate exercises for native mixed-architecture promotion, live GitHub and Flux, and stateful recovery. Compare the next Pi5 build with revision 47. Final idle memory and reconnect p95 improved. Recheck the Dashboard median, which rose from 47 to 53 ms.
 

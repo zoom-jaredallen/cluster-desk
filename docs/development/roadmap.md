@@ -1,8 +1,8 @@
 # K3s management roadmap
 
-## Proposed engineering phases
+## Engineering phases since RC101
 
-The [RC101 review](rc101-review/README.md) ranks ten changes and records the [measurements](rc101-review/evidence.md) behind them. The [implementation plan](rc101-review/roadmap.md) includes dependencies, acceptance tests and recovery. [Phase 15](phase-15-verification.md) shipped in [RC102](../validation.md#rc102-on-kubelab). [Phase 16](phase-16-verification.md) passed local verification. Phases 17 and 18 remain proposed.
+The [RC101 review](rc101-review/README.md) ranks ten changes and records the [measurements](rc101-review/evidence.md) behind them. The [implementation plan](rc101-review/roadmap.md) includes dependencies, acceptance tests and recovery. [Phase 15](phase-15-verification.md) shipped in [RC102](../validation.md#rc102-on-kubelab). [Phase 16](phase-16-verification.md) passed local verification. [Phase 17](phase-17-verification.md) and [Phase 18](phase-18-verification.md) passed local verification. [Phases 19–39](phase-19-39-verification.md) extended this work across the [43 criteria](refactoring-to-nine.md). Check the candidate revision and outstanding hosted tests before integrating. The effort estimates below are from the original plan.
 
 | Phase | Outcome | Focused effort |
 | --- | --- | ---: |
@@ -19,7 +19,7 @@ The [RC99 engineering review](engineering-review/README.md) covers [refactoring 
 
 ## Next four milestones
 
-This historical plan covers the four product milestones integrated after Milestone 4. See the [current engineering phases](#proposed-engineering-phases) for proposed work after RC101.
+This historical plan covers the four product milestones integrated after Milestone 4. See the [engineering phases since RC101](#engineering-phases-since-rc101) for the subsequent refactoring work.
 
 | Order and implementation plan | Features in build order | Exit demonstration |
 | --- | --- | --- |
