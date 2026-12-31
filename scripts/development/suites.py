@@ -29,9 +29,24 @@ def manifest():
     workflow = Path(".github/workflows/verify.yml").read_text()
     # Compare the portable targets wired to the two jobs, rather than a second
     # hand-maintained list of the individual tests each job should execute.
-    jobs = workflow.split("  dependencies:\n", 1)[0] + workflow.split(
-        "  native:\n", 1
-    )[1].split("  developer:\n", 1)[0]
+    # Only accept the checked-in job layout. Fail explicitly on unfamiliar
+    # syntax so a job-level condition cannot hide an otherwise valid step.
+    blocks = []
+    for name in ("contracts", "native"):
+        found = re.findall(rf"^  {name}:\n((?:    .*\n|\n)+)", workflow, re.MULTILINE)
+        if len(found) != 1:
+            raise ValueError(f"missing or ambiguous {name} job")
+        if re.search(r"^    (?:if|continue-on-error):", found[0], re.MULTILINE):
+            raise ValueError(f"{name} must run unconditionally and block failures")
+        blocks.append(found[0])
+    native = blocks[1]
+    platforms = re.findall(r"^          - arch: (\w+)$", native, re.MULTILINE)
+    if sorted(platforms) != ["amd64", "arm64"]:
+        raise ValueError("expected native checks on AMD64 and ARM64")
+    if not re.search(r'^          docker buildx build --output type=cacheonly '
+                     r'--platform "linux/\$ARCH" --target test \.$', native, re.MULTILINE):
+        raise ValueError("native Docker test must propagate failure")
+    jobs = "\n".join(blocks)
     targets = re.findall(r"^        run: make (verify-[a-z-]+)$", jobs, re.MULTILINE)
     for step in re.split(r"^      - ", jobs, flags=re.MULTILINE):
         if "run: make verify-" in step or "--target test ." in step:
