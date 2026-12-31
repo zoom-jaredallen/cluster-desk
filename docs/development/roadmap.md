@@ -1,10 +1,25 @@
 # K3s management roadmap
 
+## Proposed engineering phases
+
+The [RC101 review](rc101-review/README.md) ranks ten changes and records the [measurements](rc101-review/evidence.md) behind them. The [implementation plan](rc101-review/roadmap.md) includes dependencies, acceptance tests and recovery. Start with the two failure cases in Phase 15. All four phases are proposals.
+
+| Phase | Outcome | Focused effort |
+| --- | --- | ---: |
+| [15](rc101-review/roadmap.md#phase-15) | Keep chart and image paired during Flux upgrades and validate resource identity before displaying rows | 6–9 days |
+| [16](rc101-review/roadmap.md#phase-16) | Isolate application storage, DNS and Longhorn recovery decisions | 13–20 days |
+| [17](rc101-review/roadmap.md#phase-17) | Make room in cold bundles, consolidate networking routes and separate VM placement from the form | 11–17 days |
+| [18](rc101-review/roadmap.md#phase-18) | Measure and bound backup status costs and protect promotion recovery as the journal grows | 7–12 days |
+
+## Completed engineering phases
+
 The [RC99 engineering review](engineering-review/README.md) covers [refactoring Phases 11–14](engineering-review/roadmap.md) after the [Phase 9](phase-9-performance.md) and [Phase 10](phase-10-performance.md) performance work. Phases [11](phase-11-verification.md), [12](phase-12-verification.md) and [13](phase-13-verification.md) shipped in [RC100](../validation.md#rc100-on-pi5-and-kubelab). [Phase 14](phase-14-verification.md) shipped in [RC101](../validation.md#rc101-on-pi5-and-kubelab). The [scorecard](engineering-review/scorecard.md) separates measured results from future targets.
 
 **28 December 2026 · Planning baseline [`fb97392`](https://github.com/zoom-jaredallen/cluster-desk/commit/fb973923ff03e8c58a79fad6ce33d18dfc400dc4).** Milestones 1–8 are integrated on main. Milestone 5 passed [Pi5 endurance](../candidate-qualification.md#milestone-5-on-pi5). See its [acceptance evidence](../evidence/application-intelligence.md) and [operator guide](../application-intelligence.md). Milestone 6 passed [Pi5 endurance](../candidate-qualification.md#milestone-6-on-pi5) on Helm revision 44. See its [operator guide](../resilience-and-infrastructure.md) and [qualification limits](../evidence/resilience-and-infrastructure.md#limits). Milestone 7 passed [Pi5 endurance](../candidate-qualification.md#milestone-7-on-pi5) on Helm revision 45 with [integrated design B](application-lifecycle/README.md). [External Git and Flux qualification](../evidence/application-lifecycle.md#limits) remains open. Milestone 8 passed [Pi5 endurance](../candidate-qualification.md#milestone-8-on-pi5) on Helm revision 46 with promotions disabled, using [A for Clusters and D for recovery](multi-cluster-management/README.md). Review the [qualification record](../evidence/multi-cluster-management.md) and [operator guide](../multi-cluster-management.md) before rollout. The plan assigns no release number or deployment date.
 
 ## Next four milestones
+
+This historical plan covers the four product milestones integrated after Milestone 4. See the [current engineering phases](#proposed-engineering-phases) for proposed work after RC101.
 
 | Order and implementation plan | Features in build order | Exit demonstration |
 | --- | --- | --- |

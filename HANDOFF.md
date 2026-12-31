@@ -22,6 +22,8 @@ documented results. Verify live state before testing or deploying.
 
 ## Next work
 
+The [RC101 engineering review](docs/development/rc101-review/README.md) reassessed the release at 81.8/100. [Phases 15–18](docs/development/rc101-review/roadmap.md) are proposed. Start Phase 15 by reproducing the mixed chart and image revision in an isolated Flux fixture and the two [resource page cases](docs/development/rc101-review/evidence.md#local-probes) locally. Changes to the Kubelab repository and live rollout are separate from the plan. The test-only Git maintenance fix at `c73621d` followed the RC101 tag.
+
 Review the Milestone 8 [trust model](docs/development/multi-cluster-management/trust.md) before connecting installations. Peer registration is opt-in. Keep promotions disabled until each destination has the intended write grants, registry access and persistent receipts. Reserve separate exercises for native mixed-architecture promotion, live GitHub and Flux, and stateful recovery. Compare the next Pi5 build with revision 47. Final idle memory and reconnect p95 improved. Recheck the Dashboard median, which rose from 47 to 53 ms.
 
 Before wider promotion of Milestone 7, review [remaining qualification](docs/evidence/application-lifecycle.md#limits). Use a separately authorized disposable Git repository, human reviewer and Flux target to prove the proposal and reverse proposal paths. Preserve the database and receipt IDs. Inspect outstanding Kubernetes changes and Git proposals before disabling an operation or reverting the console. Both lifecycle write switches stayed off on Pi5. Recheck Discover p95 on the next comparable run. The latest median held at 20 ms while p95 moved from 28 to 31 ms.
