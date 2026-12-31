@@ -25,11 +25,12 @@ export function NodePlacement({
 }) {
   const list = useId();
   const [name, setName] = useState(initialNode);
-  // Inventory can change between a successful GET and the first confirmation.
-  // Invalidate that response immediately, including while a replacement GET is pending.
   const listedArch = automatic ? nodes.find(n => n.name === name.trim())?.arch : undefined;
   const [observation, setObservation] = useState<{ node: Placement; listedArch?: string }>();
-  const node = observation?.listedArch === listedArch ? observation?.node : undefined;
+  // Forget the old UID before scheduling the next read. Matching the same
+  // name and architecture later cannot restore a lost observation.
+  if (observation && observation.listedArch !== listedArch) setObservation(undefined);
+  const node = observation?.node;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(0);

@@ -5,67 +5,96 @@ import { base } from "../fixtures/runtime.mjs";
 import { nextVM } from "../fixtures/vm.mjs";
 
 export default function register() {
-  test("VM builder invalidates unconfirmed evidence if the host disappears before selection", async t => {
-    const { page, calls, disks, nodes, vms } = await fixture(t);
-    vms.length = 0;
-    disks[0].provisioningNode = "pi5";
-    await page.route("**/placement/nodes/pi5", r => r.fulfill({json: {
-      node: "pi5", expectedNodeUID: "n1", architecture: "arm64", tolerations: [],
-    }}));
-    await page.goto(base + "/#/disks?namespace=lab");
-    await page.getByRole("button", { name: "root", exact: true }).click();
-    await page.getByRole("button", { name: "Create VM from disk" }).click();
-    const dialog = page.getByRole("dialog");
-    await dialog.getByLabel("VM name").fill("pinned");
-    await dialog.getByLabel(/Use this node/).waitFor();
-    let retries = 0;
-    await page.route("**/placement/nodes/pi5", r => {
-      retries++;
-      return r.fulfill({status:404,json:{message:"Placement no longer available"}});
+  for (const [stage, scenario] of [
+    ["before", "unconfirmed evidence if the host disappears before selection"],
+    ["review", "confirmed placement if the host disappears during review"],
+    ["restore", "old evidence if the host returns before the next lookup"],
+  ]) {
+    test("VM builder invalidates " + scenario, async t => {
+      const { page, calls, disks, nodes, vms } = await fixture(t);
+      vms.length = 0;
+      disks[0].provisioningNode = "pi5";
+      await page.route("**/placement/nodes/pi5", r => r.fulfill({json: {
+        node: "pi5", expectedNodeUID: "n1", architecture: "arm64", tolerations: [],
+      }}));
+      await page.goto(base + "/#/disks?namespace=lab");
+      await page.getByRole("button", { name: "root", exact: true }).click();
+      await page.getByRole("button", { name: "Create VM from disk" }).click();
+      const dialog = page.getByRole("dialog");
+      await dialog.getByLabel("VM name").fill("pinned");
+      const submit = dialog.getByRole("button", { name: "Create VM", exact: true });
+      const useNode = dialog.getByLabel(/Use this node/);
+      await useNode.waitFor();
+      if (stage === "review") {
+        await useNode.check();
+        await nextVM(page);
+        assert.equal(await submit.isEnabled(), true);
+      }
+      // Hold the next placement debounce across two inventory updates so the
+      // assertion is independent of rendering speed and network latency.
+      if (stage === "restore") await page.evaluate(() => {
+        const schedule = window.setTimeout.bind(window);
+        window.setTimeout = (callback, delay, ...args) => {
+          if (delay !== 350) return schedule(callback, delay, ...args);
+          window.releasePlacement = callback;
+          return schedule(() => {}, 60000);
+        };
+      });
+      const removed = nodes[0];
+      let retries = 0;
+      const reply = Promise.withResolvers();
+      t.after(() => reply.resolve());
+      await page.route("**/placement/nodes/pi5", async r => {
+        retries++;
+        if (stage !== "restore")
+          return r.fulfill({status:404,json:{message:"Placement no longer available"}});
+        await reply.promise;
+        return r.fulfill({ json: {
+          node: "pi5", expectedNodeUID: "replacement", architecture: "arm64", tolerations: [],
+        } });
+      });
+      async function refresh() {
+        const inventory = page.waitForResponse("**/api/v1/inventory*");
+        await page.locator(".topbar .refresh").evaluate(button => button.click());
+        await (await inventory).finished();
+      }
+      nodes.length = 0;
+      await refresh();
+      if (stage === "restore") {
+        await useNode.waitFor({state:"detached", timeout:3000});
+        await page.waitForFunction(() => !!window.releasePlacement);
+        await page.evaluate(() => { delete window.releasePlacement; });
+        nodes.push(removed);
+        await refresh();
+        await page.waitForFunction(() => !!window.releasePlacement, null, {timeout:3000});
+        assert.equal(await useNode.count(), 0);
+        assert.equal(retries, 0);
+        const lookup = page.waitForRequest("**/placement/nodes/pi5");
+        await page.evaluate(() => window.releasePlacement());
+        await lookup;
+        assert.equal(await useNode.count(), 0);
+        reply.resolve();
+        await useNode.check();
+        await nextVM(page);
+        await submit.click();
+        await page.waitForURL(/#\/vms\?namespace=lab/);
+        const writes = calls.filter(c => c.method === "POST");
+        assert.equal(writes.length, 1);
+        assert.equal(writes[0].body.placement.expectedNodeUID, "replacement");
+        assert.equal(retries, 1);
+        return;
+      }
+      if (stage === "review") {
+        await dialog.getByText(/The configuration changed/).waitFor({timeout: 3000});
+        assert.equal(await submit.isEnabled(), false);
+        await dialog.getByRole("button", { name: "Back", exact: true }).click();
+      }
+      await dialog.getByText("Placement no longer available").waitFor({ timeout: 3000 });
+      assert.equal(await useNode.count(), 0);
+      assert.equal(retries, 1);
+      assert.equal(calls.filter(c => c.method === "POST").length, 0);
     });
-    nodes.length = 0;
-    const inventory = page.waitForResponse("**/api/v1/inventory*");
-    await page.locator(".topbar .refresh").evaluate(button => button.click());
-    await (await inventory).finished();
-    await dialog.getByText("Placement no longer available").waitFor({ timeout: 3000 });
-    assert.equal(await dialog.getByLabel(/Use this node/).count(), 0);
-    assert.equal(retries, 1);
-    assert.equal(calls.filter(c => c.method === "POST").length, 0);
-  });
-
-  test("VM builder invalidates confirmed placement if the host disappears during review", async t => {
-    const { page, calls, disks, nodes, vms } = await fixture(t);
-    vms.length = 0;
-    disks[0].provisioningNode = "pi5";
-    await page.route("**/placement/nodes/pi5", r => r.fulfill({json: {
-      node: "pi5", expectedNodeUID: "n1", architecture: "arm64", tolerations: [],
-    }}));
-    await page.goto(base + "/#/disks?namespace=lab");
-    await page.getByRole("button", { name: "root", exact: true }).click();
-    await page.getByRole("button", { name: "Create VM from disk" }).click();
-    const dialog = page.getByRole("dialog");
-    await dialog.getByLabel("VM name").fill("pinned");
-    await dialog.getByLabel(/Use this node/).check();
-    await nextVM(page);
-    const submit = dialog.getByRole("button", { name: "Create VM", exact: true });
-    assert.equal(await submit.isEnabled(), true);
-    let retries = 0;
-    await page.route("**/placement/nodes/pi5", r => {
-      retries++;
-      return r.fulfill({status:404,json:{message:"Placement no longer available"}});
-    });
-    nodes.length = 0;
-    const inventory = page.waitForResponse("**/api/v1/inventory*");
-    await page.locator(".topbar .refresh").evaluate(button => button.click());
-    await (await inventory).finished();
-    await dialog.getByText(/The configuration changed/).waitFor({timeout: 3000});
-    assert.equal(await submit.isEnabled(), false);
-    await dialog.getByRole("button", { name: "Back", exact: true }).click();
-    await dialog.getByText("Placement no longer available").waitFor({ timeout: 3000 });
-    assert.equal(await dialog.getByLabel(/Use this node/).count(), 0);
-    assert.equal(retries, 1);
-    assert.equal(calls.filter(c => c.method === "POST").length, 0);
-  });
+  }
 
   test("create a stopped VM directly from a ready imported disk with reviewed placement", async (t) => {
     const { page, calls, disks, nodes, vms } = await fixture(t, { touch: true });
