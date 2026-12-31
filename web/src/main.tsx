@@ -221,6 +221,260 @@ function Console({ loginState, revision, setRev }: {
       return false;
     }
   });
+  // Dedicated screens own their reads and errors. Only inventory-backed
+  // routes fall through to the shared loading, paging and error states.
+  function renderPage() {
+    if (login) return (
+      <section className="panel empty">
+        <h2>Sign in to your cluster</h2>
+        {session.data?.loginURL === "/auth/login" ? (
+          <a className="primary" href="/auth/login">
+            Sign in
+          </a>
+        ) : (
+          <p>
+            Configure browser sign-in for this deployment, or use the
+            authenticated local server.
+          </p>
+        )}
+      </section>
+    );
+    if (!enabled) return renderInventory();
+    if (personal) return (
+      <Library recent={page === "recent"} />
+    );
+    if (page === "settings") return (
+      <Suspense fallback={<p>Opening settings…</p>}>
+        <DeskSettings identity={session.data!} revision={revision} />
+      </Suspense>
+    );
+    if (networking) return (
+      <NetworkingScreen
+        route={networking}
+        access={networkAccess}
+        checking={cap.busy}
+        unavailable={!!cap.error}
+        namespace={namespace}
+        scope={networkScope}
+        name={detail}
+        revision={revision}
+        session={session.data}
+        admin={admin}
+        writable={writable}
+        vms={vmsEnabled}
+        workloads={known.has("workloads")}
+      />
+    );
+    if (observePage && !proxyViewer) return (
+      <ObservationScreen
+        page={observePage} delivery={deliveryEnabled} operations={operationsEnabled}
+        checking={cap.busy} namespace={namespace} scope={networkScope} revision={revision}
+        session={session.data} admin={admin} canPropose={canPropose}
+      />
+    );
+    if (operations) return (
+      operationsEnabled ? (
+        <Suspense
+          fallback={<p role="status">Loading cluster operations…</p>}
+        >
+          <operations.Screen
+            key={operations.scope({ namespace, readScope, sessionKey, navKey: route.navKey })}
+            namespace={namespace}
+            sessionKey={sessionKey}
+            revision={revision}
+            query={networkQuery}
+            allowed={allowed}
+            admin={admin}
+            sessionWritable={!!session.data?.writable}
+            namespaceWritable={admin && writable}
+            writable={admin && canWrite(session.data, networkScope)}
+            nodeMaintenance={session.data?.nodeMaintenance}
+            dirty={dirty}
+            chooseNamespace={() => setSheet({ type: "scope" })}
+          />
+        </Suspense>
+      ) : (
+        <p role="status">
+          {cap.busy
+            ? "Checking access…"
+            : "Enable Workloads in a full console session to use cluster operations."}
+        </p>
+      )
+    );
+    if (storagePage) return (
+      <StorageScreen
+        page={storagePage} enabled={storageEnabled} checking={cap.busy}
+        namespace={namespace} scope={networkScope} revision={revision}
+        session={session.data} sessionKey={sessionKey} admin={admin}
+      />
+    );
+    return renderAdministration();
+  }
+
+  function renderAdministration() {
+    if (certificateWorkspace && known.has("certificates")) return (
+      <Suspense fallback={<p role="status">Loading workspace…</p>}>
+        <Certificates
+          observations={certificateObservations}
+          ingressesEnabled={routingEnabled}
+          key={namespace}
+          namespace={namespace}
+          revision={revision}
+          writable={
+            admin &&
+            canWrite(
+              session.data,
+              networkQuery.get("issuerNamespace") || networkScope,
+            )
+          }
+          canWrite={(ns) => admin && canWrite(session.data, ns)}
+          logAccess={
+            admin &&
+            !!session.data?.writable &&
+            (session.data.mode !== "managed" ||
+              !!session.data.allNamespaceAdmin)
+          }
+        />
+      </Suspense>
+    );
+    if (guestPage) return (
+      <GuestAdministration
+        page={guestPage} state={navigationState} access={access}
+        identity={session.data} inventory={inv} snapshot={s}
+        revision={revision} inventoryRevision={inventoryRevision}
+      />
+    );
+    if ((page === "namespaces" || platform)) return (
+      <ClusterAdministration
+        platform={platform} sessionKey={sessionKey} namespace={namespace}
+        checking={cap.busy} access={access} allowed={allowed} revision={revision}
+        choose={() => setSheet({ type: "scope" })}
+      />
+    );
+    if (page === "apps") return (
+      <Launcher
+        canPublish={(ns) => admin && canWrite(session.data, ns)}
+        dnsEnabled={dnsEnabled}
+        guided={operationsEnabled && canReadInstallations(session.data)}
+        revision={revision}
+        key={JSON.stringify([sessionKey, namespace, session.data?.role,
+          session.data?.allNamespaceAdmin, session.data?.writeNamespaces])}
+        searchTarget={appSearch}
+        namespace={namespace}
+        apps={launcher}
+        url={launcherURL}
+        retry={() => setRev((v) => v + 1)}
+      />
+    );
+    if (store) return (
+      <Marketplace
+        identity={session.data}
+        searchTarget={appSearch}
+        namespace={namespace}
+        key={JSON.stringify([
+          session.data?.mode,
+          session.data?.username,
+          session.data?.role,
+          session.data?.writable,
+          session.data?.allNamespaceAdmin,
+          session.data?.writeNamespaces,
+        ])}
+        revision={revision}
+        refreshViewers={() => setRev((current) => current + 1)}
+        installed={known}
+        openModule={(id) =>
+          go(
+            id === "workloads" ||
+              id === "certificates" ||
+              id === "gitops"
+              ? id
+              : (("module/" + id) as Page),
+          )
+        }
+      />
+    );
+    return renderInventory();
+  }
+
+  function renderInventory() {
+    if (error) return (
+      <InventoryError
+        inventory={moduleInventory} sessionError={!!session.error} error={error}
+        pageName={pageName} refresh={() => setRev((v) => v + 1)}
+      />
+    );
+    if (moduleMissing) return (
+      <div className="panel empty">
+        This module is unavailable in this installation.
+      </div>
+    );
+    if (enabled && activityPage) return (
+      <Activity
+        key={JSON.stringify([readScope, namespace])}
+        error={activity.error}
+        retry={() => setRev((v) => v + 1)}
+        cancelExpansion={activity.cancelExpansion}
+        items={activity.data?.items}
+        namespace={namespace}
+        loadAll={activity.loadAll}
+        loadMore={activity.loadMore}
+      />
+    );
+    if (loading) return (
+      <div className="panel empty" role="status">
+        Loading inventory…
+      </div>
+    );
+    if (enabled && result.data) return (
+      <>
+        <Warnings
+          items={
+            "warnings" in result.data
+              ? result.data.warnings || []
+              : []
+          }
+        />
+        {itemPage ? (
+          activeItem ? (
+            <ResourceScreen
+              selection={activeItem} state={navigationState} identity={session.data}
+              access={access} routingEnabled={routingEnabled} snapshot={s}
+              revision={optional ? moduleRevision : inventoryRevision}
+              refresh={optional ? refreshModule : refreshInventory}
+              diskDone={diskDone} workloadDone={workloadDone}
+            />
+          ) : (
+            <MissingResource inventory={moduleInventory} state={navigationState} pageName={pageName} />
+          )
+        ) : page === "dashboard" ? (
+          <Dashboard
+            monitoring={operationsEnabled}
+            history={history}
+            totals={totals}
+            vmDetail={(vm) => pick({ type: "vms", item: vm })}
+            featureEnabled={access.featureEnabled}
+            snapshot={s}
+            namespace={namespace}
+            go={go}
+            nodeDetail={(h) => pick({ type: "nodes", item: h })}
+          />
+        ) : page === "vms" ? (
+          <GuestScreen
+            state={navigationState} identity={session.data} access={access} snapshot={s}
+            refresh={refreshInventory} revision={revision} done={vmDone}
+          />
+        ) : (
+          <InventoryCatalog
+            inventory={moduleInventory} namespace={namespace} page={page} s={s}
+            select={pick} canManage={(ns) => canWrite(session.data, ns)}
+            refresh={optional ? refreshModule : refreshInventory}
+          />
+        )}
+      </>
+    );
+    return null;
+  }
+
   const layout = (
     <div
       className={
@@ -287,229 +541,7 @@ function Console({ loginState, revision, setRev }: {
                   {notice}
                 </div>
               )}
-              {login ? (
-                <section className="panel empty">
-                  <h2>Sign in to your cluster</h2>
-                  {session.data?.loginURL === "/auth/login" ? (
-                    <a className="primary" href="/auth/login">
-                      Sign in
-                    </a>
-                  ) : (
-                    <p>
-                      Configure browser sign-in for this deployment, or use the
-                      authenticated local server.
-                    </p>
-                  )}
-                </section>
-              ) : enabled && personal ? (
-                <Library recent={page === "recent"} />
-              ) : enabled && page === "settings" ? (
-                <Suspense fallback={<p>Opening settings…</p>}>
-                  <DeskSettings identity={session.data!} revision={revision} />
-                </Suspense>
-              ) : enabled && networking ? (
-                <NetworkingScreen
-                  route={networking}
-                  access={networkAccess}
-                  checking={cap.busy}
-                  unavailable={!!cap.error}
-                  namespace={namespace}
-                  scope={networkScope}
-                  name={detail}
-                  revision={revision}
-                  session={session.data}
-                  admin={admin}
-                  writable={writable}
-                  vms={vmsEnabled}
-                  workloads={known.has("workloads")}
-                />
-              ) : enabled && observePage && !proxyViewer ? (
-                <ObservationScreen
-                  page={observePage} delivery={deliveryEnabled} operations={operationsEnabled}
-                  checking={cap.busy} namespace={namespace} scope={networkScope} revision={revision}
-                  session={session.data} admin={admin} canPropose={canPropose}
-                />
-              ) : enabled && operations ? (
-                operationsEnabled ? (
-                  <Suspense
-                    fallback={<p role="status">Loading cluster operations…</p>}
-                  >
-                    <operations.Screen
-                      key={operations.scope({ namespace, readScope, sessionKey, navKey: route.navKey })}
-                      namespace={namespace}
-                      sessionKey={sessionKey}
-                      revision={revision}
-                      query={networkQuery}
-                      allowed={allowed}
-                      admin={admin}
-                      sessionWritable={!!session.data?.writable}
-                      namespaceWritable={admin && writable}
-                      writable={admin && canWrite(session.data, networkScope)}
-                      nodeMaintenance={session.data?.nodeMaintenance}
-                      dirty={dirty}
-                      chooseNamespace={() => setSheet({ type: "scope" })}
-                    />
-                  </Suspense>
-                ) : (
-                  <p role="status">
-                    {cap.busy
-                      ? "Checking access…"
-                      : "Enable Workloads in a full console session to use cluster operations."}
-                  </p>
-                )
-              ) : enabled && storagePage ? (
-                <StorageScreen
-                  page={storagePage} enabled={storageEnabled} checking={cap.busy}
-                  namespace={namespace} scope={networkScope} revision={revision}
-                  session={session.data} sessionKey={sessionKey} admin={admin}
-                />
-              ) : enabled && certificateWorkspace && known.has("certificates") ? (
-                <Suspense fallback={<p role="status">Loading workspace…</p>}>
-                  <Certificates
-                    observations={certificateObservations}
-                    ingressesEnabled={routingEnabled}
-                    key={namespace}
-                    namespace={namespace}
-                    revision={revision}
-                    writable={
-                      admin &&
-                      canWrite(
-                        session.data,
-                        networkQuery.get("issuerNamespace") || networkScope,
-                      )
-                    }
-                    canWrite={(ns) => admin && canWrite(session.data, ns)}
-                    logAccess={
-                      admin &&
-                      !!session.data?.writable &&
-                      (session.data.mode !== "managed" ||
-                        !!session.data.allNamespaceAdmin)
-                    }
-                  />
-                </Suspense>
-              ) : enabled && guestPage ? (
-                <GuestAdministration
-                  page={guestPage} state={navigationState} access={access}
-                  identity={session.data} inventory={inv} snapshot={s}
-                  revision={revision} inventoryRevision={inventoryRevision}
-                />
-              ) : enabled && (page === "namespaces" || platform) ? (
-                <ClusterAdministration
-                  platform={platform} sessionKey={sessionKey} namespace={namespace}
-                  checking={cap.busy} access={access} allowed={allowed} revision={revision}
-                  choose={() => setSheet({ type: "scope" })}
-                />
-              ) : enabled && page === "apps" ? (
-                <Launcher
-                  canPublish={(ns) => admin && canWrite(session.data, ns)}
-                  dnsEnabled={dnsEnabled}
-                  guided={operationsEnabled && canReadInstallations(session.data)}
-                  revision={revision}
-                  key={JSON.stringify([sessionKey, namespace, session.data?.role,
-                    session.data?.allNamespaceAdmin, session.data?.writeNamespaces])}
-                  searchTarget={appSearch}
-                  namespace={namespace}
-                  apps={launcher}
-                  url={launcherURL}
-                  retry={() => setRev((v) => v + 1)}
-                />
-              ) : enabled && store ? (
-                <Marketplace
-                  identity={session.data}
-                  searchTarget={appSearch}
-                  namespace={namespace}
-                  key={JSON.stringify([
-                    session.data?.mode,
-                    session.data?.username,
-                    session.data?.role,
-                    session.data?.writable,
-                    session.data?.allNamespaceAdmin,
-                    session.data?.writeNamespaces,
-                  ])}
-                  revision={revision}
-                  refreshViewers={() => setRev((current) => current + 1)}
-                  installed={known}
-                  openModule={(id) =>
-                    go(
-                      id === "workloads" ||
-                        id === "certificates" ||
-                        id === "gitops"
-                        ? id
-                        : (("module/" + id) as Page),
-                    )
-                  }
-                />
-              ) : error ? (
-                <InventoryError
-                  inventory={moduleInventory} sessionError={!!session.error} error={error}
-                  pageName={pageName} refresh={() => setRev((v) => v + 1)}
-                />
-              ) : moduleMissing ? (
-                <div className="panel empty">
-                  This module is unavailable in this installation.
-                </div>
-              ) : enabled && activityPage ? (
-                <Activity
-                  key={JSON.stringify([readScope, namespace])}
-                  error={activity.error}
-                  retry={() => setRev((v) => v + 1)}
-                  cancelExpansion={activity.cancelExpansion}
-                  items={activity.data?.items}
-                  namespace={namespace}
-                  loadAll={activity.loadAll}
-                  loadMore={activity.loadMore}
-                />
-              ) : loading ? (
-                <div className="panel empty" role="status">
-                  Loading inventory…
-                </div>
-              ) : enabled && result.data ? (
-                <>
-                  <Warnings
-                    items={
-                      "warnings" in result.data
-                        ? result.data.warnings || []
-                        : []
-                    }
-                  />
-                  {itemPage ? (
-                    activeItem ? (
-                      <ResourceScreen
-                        selection={activeItem} state={navigationState} identity={session.data}
-                        access={access} routingEnabled={routingEnabled} snapshot={s}
-                        revision={optional ? moduleRevision : inventoryRevision}
-                        refresh={optional ? refreshModule : refreshInventory}
-                        diskDone={diskDone} workloadDone={workloadDone}
-                      />
-                    ) : (
-                      <MissingResource inventory={moduleInventory} state={navigationState} pageName={pageName} />
-                    )
-                  ) : page === "dashboard" ? (
-                    <Dashboard
-                      monitoring={operationsEnabled}
-                      history={history}
-                      totals={totals}
-                      vmDetail={(vm) => pick({ type: "vms", item: vm })}
-                      featureEnabled={access.featureEnabled}
-                      snapshot={s}
-                      namespace={namespace}
-                      go={go}
-                      nodeDetail={(h) => pick({ type: "nodes", item: h })}
-                    />
-                  ) : page === "vms" ? (
-                    <GuestScreen
-                      state={navigationState} identity={session.data} access={access} snapshot={s}
-                      refresh={refreshInventory} revision={revision} done={vmDone}
-                    />
-                  ) : (
-                    <InventoryCatalog
-                      inventory={moduleInventory} namespace={namespace} page={page} s={s}
-                      select={pick} canManage={(ns) => canWrite(session.data, ns)}
-                      refresh={optional ? refreshModule : refreshInventory}
-                    />
-                  )}
-                </>
-              ) : null}
+              {renderPage()}
             </HeaderTarget.Provider>
           )}
           </WorkspaceBoundary>
