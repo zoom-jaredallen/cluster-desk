@@ -9,6 +9,7 @@ documented results. Verify live state before testing or deploying.
 
 | Scope | Last documented state |
 | --- | --- |
+| Phase 18 | [Backup status and promotion recovery](docs/development/phase-18-verification.md) passed local checks at `b34abc7`. Preserve the journal and keep promotion writes off. |
 | Phase 17 | [Web delivery, networking and VM placement](docs/development/phase-17-verification.md) passed local checks on `ade6392`. Monitor the toolbar under zoom. |
 | Phase 16 | [Application assessment, DNS operations and Longhorn recovery](docs/development/phase-16-verification.md) passed local verification at `af5bae6`. The labs run Phase 15. No client, schema or deployment changes. |
 | Phase 15 | [Release pairing and resource identity](docs/development/phase-15-verification.md) integrated at `ceb8c4c`. The [loopback download option](docs/development/release.md#verify-before-switching) at `e8f7491` retains live identity and archive checks when the Service proxy fails. |
