@@ -36,8 +36,11 @@ export async function prepare(page) {
 function registerPromotionBrowserTests(helpers) {
   test("M8-F16 independent sessions and Back never recover a previous promotion draft", async t => {
     let writes = 0;
+    let leavingStream;
     const [first, other] = await Promise.all([
       openFleet(t, helpers, {
+        // Firefox reports a deliberate EventSource.close() as NS_ERROR_ABORT.
+        expectedAbort: request => request === leavingStream,
         async configure(page) {
           await page.route("**/api/v1/namespaces/lab/promotions/**", route => {
             if (!route.request().url().endsWith("/review")) writes++;
@@ -54,11 +57,16 @@ function registerPromotionBrowserTests(helpers) {
     await other.page.getByText("Only this installation is configured.").waitFor();
     assert.equal(await other.page.getByText("we-41", { exact: true }).count(), 0);
     assert.equal(await other.page.getByRole("dialog").count(), 0);
+    const streamURL = helpers.base() + "/api/v1/events";
+    await page.route(streamURL, route => route.continue());
+    const stream = page.waitForResponse(streamURL);
     await page.goto(helpers.base() + "/#/dashboard");
+    assert.equal((await stream).status(), 200);
     await input.waitFor({ state: "detached" });
     const idle = first.calls.length;
     await page.getByRole("heading", { name: "Dashboard", exact: true }).first().waitFor();
     assert.equal(first.calls.length, idle);
+    leavingStream = (await stream).request();
     await page.goBack();
     await page.getByRole("tab", { name: "Clusters" }).waitFor();
     assert.equal(await input.count(), 0);

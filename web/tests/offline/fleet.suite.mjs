@@ -46,6 +46,7 @@ export async function openFleet(t, { fixture, base }, options = {}) {
   const failed = [];
   const consoleErrors = [];
   page.on("requestfailed", req => {
+    if (req.failure()?.errorText === "NS_ERROR_ABORT" && options.expectedAbort?.(req)) return;
     if (req.url().startsWith(base()) && req.failure()?.errorText !== "net::ERR_ABORTED" &&
         !req.url().endsWith("/promotions/apply")) failed.push(req.url());
   });

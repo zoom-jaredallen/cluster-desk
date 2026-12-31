@@ -20,6 +20,13 @@ export async function startBrowser() {
       return;
     }
     const pathname = url.pathname;
+    // Keep an idle EventSource open until the page leaves the dashboard.
+    // Firefox treats a synthetic 204 as a connection error.
+    if (pathname === "/api/v1/events" && req.method === "GET" && req.headers.accept === "text/event-stream") {
+      res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-store" });
+      res.write(": connected\n\n");
+      return;
+    }
     const file = resolve(
       directory,
       "." + (pathname === "/" || pathname === "/welcome" ? "/index.html" : pathname),
