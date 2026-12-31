@@ -2,7 +2,7 @@
 
 [Review](README.md) · [Ten detailed work items](findings.md) · [Scorecard](scorecard.md) · [Measurements](evidence.md)
 
-**[Phase 11](../phase-11-verification.md) and [Phase 12](../phase-12-verification.md) are on main. [Phase 13](../phase-13-verification.md) joined them in [RC100](../../validation.md#rc100-on-pi5-and-kubelab). Phase 14 remains proposed.** Each phase should produce a releasable checkpoint with unchanged user behavior, supported wire formats and on-disk recovery semantics. A checkpoint does not authorize publication or rollout. Keep unrelated feature development independent. Never use a target score as a reason to weaken a check.
+**[Phase 11](../phase-11-verification.md) and [Phase 12](../phase-12-verification.md) are on main. [Phase 13](../phase-13-verification.md) joined them in [RC100](../../validation.md#rc100-on-pi5-and-kubelab). [Phase 14](../phase-14-verification.md) is implemented locally.** Each phase should produce a releasable checkpoint with unchanged user behavior, supported wire formats and on-disk recovery semantics. A checkpoint does not authorize publication or rollout. Keep unrelated feature development independent. Never use a target score as a reason to weaken a check.
 
 | Phase | Outcome | Work | Added effort | Cumulative days | Target /100 |
 | --- | --- | --- | ---: | ---: | ---: |
@@ -55,6 +55,8 @@ See the [implementation plan](../phase-13-plan.md) and [verification results](..
 
 ## Phase 14 · Optimize only measured work
 
+See the [plan](../phase-14-plan.md), [results](../phase-14-verification.md), [six exercises](../phase-14-exercises.md) and [assessed scores](scorecard.md#phase-14-assessment).
+
 **Prerequisites.** Phases 11–13 and fresh same-revision profiles. Compare paired runs against both the immediate parent and the original RC99 fixtures. Earlier Phase 9 and 10 improvements must remain intact.
 
 1. **Backup owner, [R6](findings.md#r6).** Time-box the inventory prototype. Start with 10,001 objects, then 87,600, duplicate pages, overflow and interruption. Measure bytes allocated, peak live heap, CPU, page count, writes and ownership after restart. Keep SDK parsing and the receipt order. Stop if savings depend on weakening completeness or adding persistent writes.
@@ -83,7 +85,7 @@ These are **proposed additions and extensions**. Existing limits remain enforcea
 
 ## Acceptance record for each checkpoint
 
-The [Phase 13 evidence record](../phase-13-verification.md#checkpoint) separates results from the targets below. Copy this table into the dated evidence record. The [scorecard](scorecard.md) contains all criterion targets. A phase is complete only with actual results, test links and an explicit disposition for every missed or deferred goal.
+The [Phase 13](../phase-13-verification.md#checkpoint) and [Phase 14](../phase-14-verification.md#checkpoint) evidence records separate results from the targets below. Copy this table into the dated evidence record. The [scorecard](scorecard.md) contains all criterion targets. A phase is complete only with actual results, test links and an explicit disposition for every missed or deferred goal.
 
 | Check | Baseline | P11 | P12 | P13 | P14 |
 | --- | --- | --- | --- | --- | --- |
@@ -94,8 +96,8 @@ The [Phase 13 evidence record](../phase-13-verification.md#checkpoint) separates
 | Shell policy and runner | Multiple decisions, manual import | Snapshot | 1 policy edit, 0 runner edits | Retain | Repeat exercises |
 | Delivery errors and claim reads | Ignored error, up to 8 scans for 8 claims | Characterize | Retain fixtures | 1 signal, 1 scan | Retain |
 | Dashboard and remote sync | 148,472 B and 333.3 MB/op | Set guards | Within caps | Within caps | <150 kB and ≤300 MB/op |
-| Actual revision, reviewer, date | ca60388, 30 Dec 2026 | Pending | Pending | Pending | Pending |
-| Actual score, checks, exceptions, rollback revision | [Evidence](evidence.md) | Pending | Pending | Pending | Pending |
+| Actual revision, reviewer, date | ca60388, 30 Dec 2026 | [Phase 11](../phase-11-verification.md) | [Phase 12](../phase-12-verification.md) | [Phase 13](../phase-13-verification.md) | d90bb6e, Codex, 31 Dec 2026 |
+| Actual score, checks, exceptions, rollback revision | [Evidence](evidence.md) | [Phase 11](../phase-11-verification.md) | [Phase 12](../phase-12-verification.md#checkpoint) | [80.4](../phase-13-verification.md#checkpoint) | [81.8](../phase-14-verification.md#checkpoint) |
 
 **Authorized endurance protocol.** Confirm the identity, build, topology, permissions and observer schema independently before starting. Compare with [revision 47](../../candidate-qualification.md#phase-9-on-pi5). Collect 241 half-minute samples over two hours, 25 probe pairs and 20 authenticated journeys five minutes apart with stable identities and no counter resets. Keep every working-set sample below 192 MiB and median growth at most 16 MiB. Report mean CPU, peak, final idle, request counts, p50/p95 by action, errors and restarts. Investigate recurrent workload or reconnect regression under the original cadence. Keep raw host evidence private and record only sanitized aggregates. A smoke test cannot replace this window.
 

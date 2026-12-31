@@ -2,7 +2,7 @@
 
 [Review](README.md) · [Findings](findings.md) · [Baseline](evidence.md) · [Roadmap](roadmap.md)
 
-Scores are a structured opinion about [ca60388](https://github.com/zoom-jaredallen/cluster-desk/commit/ca603885853be6b1d968474eb98b46db00873a42). **Only Now is assessed.** P11–P14 are cumulative planning targets conditional on passing the listed checks. Scores never override a failed safety or performance check.
+Scores are a structured opinion about [ca60388](https://github.com/zoom-jaredallen/cluster-desk/commit/ca603885853be6b1d968474eb98b46db00873a42). The original table keeps its RC99 assessment and P11–P14 planning targets. See the [Phase 14 assessment](#phase-14-assessment) for actual results. Scores never override a failed safety or performance check.
 
 Use 1 for a critical recurring failure, 3 for fragile manual controls, 5 for average inconsistent practice, 7 for sound practice with visible debt, 8 for strong practice with contained gaps, 9 for repeatably excellent results and 10 for exceptional practice independently verified across representative cases. Intermediate values indicate partial evidence. H means direct inspection or a repeatable measurement and M means sampled evidence or judgment about broader use. Confidence applies to today's observation. All projections have lower confidence.
 
@@ -17,6 +17,27 @@ Each criterion has equal weight within its area. Multiply the unrounded area mea
 | Performance | 20% | 7.57 | 7.57 | 7.71 | 8.00 | 8.86 |
 | Reliability | 10% | 7.14 | 7.86 | 8.14 | 8.71 | 9.00 |
 | **Weighted /100** | 100% | **70.8** | **72.4** | **77.1** | **82.0** | **84.7** |
+
+## Phase 14 assessment
+
+31 December 2026 AEDT · [Measurements and exceptions](../phase-14-verification.md) · [Change exercises](../phase-14-exercises.md)
+
+The same weighting gives **81.8/100**, up from 80.4 for Phase 13 and 70.8 for RC99. The 84.7 projection was missed. This assessment credits observed changes only. Read each sequence in criterion order. The following sections preserve the original review and targets.
+
+| Area | Criteria | Phase 13 | Phase 14 | Actual mean |
+| --- | --- | --- | --- | ---: |
+| Architecture | 1–6 | 8 8 8 8 8 7 | 8 8 8 8 8 7 | 7.83 |
+| Code quality | 7–13 | 8 8 8 8 8 8 8 | 8 8 8 8 8 8 8 | 8.00 |
+| Frontend | 14–21 | 7 8 7 7 8 8 7 8 | 7 8 7 9 8 8 7 8 | 7.75 |
+| Backend | 22–29 | 9 7 9 9 9 8 8 9 | 9 7 9 9 9 8 8 9 | 8.50 |
+| Performance | 30–36 | 8 7 8 8 8 8 9 | 8 9 8 8 9 8 9 | 8.43 |
+| Reliability | 37–43 | 9 9 8 9 9 8 9 | 9 9 8 9 9 9 9 | 8.86 |
+
+- **17, rendering.** Zero closed matching work and counted selector reuse, including refresh and keyboard regressions. One storage pilot gives limited evidence about other hooks and screens.
+- **31 and 34, allocation and scale.** Both large fixtures used fewer allocated bytes. A single bounded map preserves incomplete-list safety. Process CPU and API counts were broadly unchanged.
+- **42, repeatability.** Nine matched rounds on three builds, pinned fixtures and rejection tests for incomplete or mixed samples. CI parity remains at the prior score until the candidate runs on hosted workers.
+
+Broader shell separation, legacy server policy, independent assistive technology checks and live resource measurements still limit confidence. No uplift is assigned for unchanged areas or projected savings.
 
 ## Architecture
 
