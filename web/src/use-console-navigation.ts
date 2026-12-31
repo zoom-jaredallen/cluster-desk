@@ -1,3 +1,5 @@
+import { observationRoute } from "./observation-screen";
+import { storageRoute } from "./storage-screen";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { operationsRoute } from "./console-routes";
 import { routeFor } from "./group-route";
@@ -49,8 +51,7 @@ export function useConsoleNavigation(brandName: string) {
       : page === "rollouts"
         ? networkQuery.get("workload")
         : networkQuery.get("policy") || networkQuery.get("scope");
-  const storagePage =
-    page === "storage" || page === "snapshots" || page === "longhorn";
+  const storagePage = storageRoute(page);
   const storageDetail =
     page === "storage"
       ? (networkQuery.get("scope") && networkQuery.get("claim")) ||
@@ -59,11 +60,7 @@ export function useConsoleNavigation(brandName: string) {
       : page === "snapshots"
         ? networkQuery.get("snapshot")
         : networkQuery.get("volume");
-  const observePage =
-    page === "logs" ||
-    page === "monitoring" ||
-    page === "drift" ||
-    page === "gitops";
+  const observePage = observationRoute(page);
   const itemPage =
     (page === "nodes" ||
       page === "disks" ||

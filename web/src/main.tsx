@@ -9,16 +9,14 @@ import type { Observation } from "./certificate-health-model";
 import type { LauncherInventory } from "./api/generated";
 import { DeskMark } from "./desk-mark";
 import { ProfileProvider } from "./desk-profile";
-import { Settings as SettingsIcon } from "lucide-react";
 import { VMPanels } from "./guest-packages";
-import { VMWorkspace, VMCrumbs } from "./guest-packages";
+import { VMWorkspace } from "./guest-packages";
 import { VMTasks } from "./vm-tasks";
 import { guestURL } from "./vm-route";
 import { certificateBack, certificateURL } from "./certificate-navigation";
 import { dnsLink } from "./dns-navigation";
-import { diagnosticBack } from "./diagnostics-navigation";
-import { NetworkingScreen, networkingAccess, networkingRoutes } from "./networking-routes";
-import { groupURL, libraryURL } from "./group-route";
+import { NetworkingScreen, networkingAccess } from "./networking-routes";
+import { groupURL } from "./group-route";
 import { NamespaceDiscovery, canReadInstallations } from "./access";
 import { NamespaceScope } from "./namespace-scope";
 import { sections, guidance } from "./platform-sections";
@@ -27,46 +25,20 @@ import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
   ArchiveRestore,
-  Bell,
-  Box,
-  LayoutGrid,
-  Waypoints,
-  Database,
-  Camera,
-  ChartNoAxesCombined,
-  FileSearch,
-  GitCompare,
-  ChartLine,
-  Activity as Pulse,
-  Gauge,
-  ListRestart,
   LayoutDashboard,
-  FolderTree,
   FileSliders,
-  Package,
-  History,
-  Monitor,
-  HardDrive,
-  Server,
-  Boxes,
   ShieldCheck,
-  GitFork,
-  Store,
   Layers3,
   PanelLeft,
   Plus,
   RefreshCw,
-  Shield,
-  KeyRound,
   ChevronRight,
   ChevronDown,
   Download,
   Upload,
   LockKeyhole,
-  X,
 } from "lucide-react";
 import { Drawer, HeaderTarget, Warnings } from "./components";
-import { snapshotDirectoryLink } from "./storage-navigation";
 import { BlankDiskDrawer } from "./guest-packages";
 import { ImportDrawer } from "./guest-packages";
 import { Dashboard } from "./dashboard";
@@ -95,7 +67,7 @@ import "./resource-table.css";
 import "./adaptive.css";
 import "./action-icons.css";
 import { DeskNavigation, Library, Pin, SearchButton } from "./desk-navigation";
-import { groups, type Hit } from "./navigation";
+import { type Hit } from "./navigation";
 import { pageURL } from "./resource-route";
 import { ToolButton, IconButton } from "./vm-tool-button";
 import { Ellipsis } from "lucide-react";
@@ -103,9 +75,14 @@ import { clearTab } from "./tab-memory";
 import { preferenceKey, setPreferenceScope } from "./preference-key";
 import { Appearance, AppearanceProvider } from "./appearance";
 import { useBrand } from "./brand";
-import { Boxes as ClusterIcon } from "lucide-react";
 import { useUpdateNotice } from "./update-notice";
 import { workspace, WorkspaceBoundary } from "./workspace-host";
+import { ConsoleSidebar } from "./console-sidebar";
+import { ConsoleBreadcrumbs } from "./console-breadcrumbs";
+import { useDestinations } from "./use-destinations";
+import { ObservationScreen } from "./observation-screen";
+import { StorageScreen } from "./storage-screen";
+
 const SignIn = onDemand<Parameters<typeof import("./sign-in").SignIn>[0]>(
   () => import("./sign-in").then((m) => ({ default: m.SignIn })),
 );
@@ -164,49 +141,6 @@ const Certificates = import.meta.env.DEV
       "Certificates",
     );
 const ArchivedDeployments = lazy(() => import("./workload-protection").then(m => ({ default: m.ArchivedDeployments })));
-function operationsBack(page: Page) {
-  if (page === "diagnostics") return diagnosticBack(location.hash);
-  const q = new URLSearchParams(location.hash.split("?")[1]);
-  if (page === "gitops") q.delete("name");
-  for (const key of [
-    "scope",
-    "uid",
-    "node",
-    "pod",
-    "workload",
-    "kind",
-    "tab",
-    "policy",
-  ])
-    q.delete(key);
-  return "#/" + page + (q.size ? "?" + q : "");
-}
-const Delivery = lazy(() =>
-  import("./delivery").then((m) => ({ default: m.Delivery })),
-);
-const Drift = lazy(() => import("./drift").then((m) => ({ default: m.Drift })));
-const Logbook = lazy(() =>
-  import("./logbook").then((m) => ({ default: m.Logbook })),
-);
-const ResourceHistory = lazy(() =>
-  import("./resource-history").then((m) => ({ default: m.ResourceHistory })),
-);
-const Storage = lazy(() =>
-  import("./storage").then((m) => ({ default: m.Storage })),
-);
-const Snapshots = lazy(() =>
-  import("./snapshots").then((m) => ({ default: m.Snapshots })),
-);
-const Longhorn = import.meta.env.DEV ? lazy(() =>
-  import("./longhorn").then((m) => ({ default: m.Longhorn })),
-) : workspace<Parameters<typeof import("./longhorn").Longhorn>[0]>("longhorn","Longhorn","Longhorn");
-function storageBack(page: Page) {
-  if (page === "snapshots") return snapshotDirectoryLink();
-  const q = new URLSearchParams(location.hash.split("?")[1]);
-  for (const key of ["scope", "claim", "volume", "class", "snapshot", "create"])
-    q.delete(key);
-  return "#/" + page + (q.size ? "?" + q : "");
-}
 const DeskSettings = lazy(() => import("./desk-settings"));
 const descriptions: Partial<Record<Page, string>> = {
   "custom-resources": "Inspect approved custom resources in one namespace.",
@@ -247,7 +181,6 @@ const descriptions: Partial<Record<Page, string>> = {
     "Shared traffic rules across namespaces. Review and apply changes in Rollout.",
   ...guidance,
 };
-type NavItem = { page: Page; icon: typeof Boxes };
 function App() {
   const [revision, setRev] = useState(0);
   const login = useConsoleSession(revision);
@@ -277,12 +210,13 @@ function Console({ loginState, revision, setRev }: {
   setRev: React.Dispatch<React.SetStateAction<number>>;
 }) {
   const brand = useBrand();
+  const navigationState = useConsoleNavigation(brand.name);
   const {
     route, sheet, setSheet, menu, setMenu, notice, setNotice,
-    openNav, closeNav, isTemplate, setTemplate, setGroupTitle, dirty,
+    openNav, setTemplate, setGroupTitle, dirty,
     networkQuery, networkScope, operations, networking, storagePage, storageDetail,
     observePage, itemPage, parentURL, detail, navigate, go, pick, intent, returnRow,
-  } = useConsoleNavigation(brand.name);
+  } = navigationState;
   const { page, namespace, group, tab } = route;
   const [appSearch, setAppSearch] = useState<HTMLDivElement | null>(null);
   const [headerTarget, setHeaderTarget] = useState<HTMLDivElement | null>(null);
@@ -368,87 +302,10 @@ function Console({ loginState, revision, setRev }: {
   const vmsEnabled = featureEnabled("vms");
   const disksEnabled = featureEnabled("disks");
   const preferences = session.data?.preferences;
-  const navigation = useMemo(() => {
-    const cluster: NavItem[] = [{ page: "dashboard", icon: LayoutDashboard }];
-    cluster.push({ page: "apps", icon: LayoutGrid });
-    if (manageApps) cluster.push({ page: "namespaces", icon: FolderTree });
-    cluster.push(
-      { page: "nodes", icon: Server },
-      ...(operationsEnabled
-        ? [
-            { page: "clusters" as const, icon: Server },
-            { page: "capacity" as const, icon: ChartNoAxesCombined },
-            { page: "alerts" as const, icon: Bell },
-            { page: "monitoring" as const, icon: ChartLine },
-            { page: "logs" as const, icon: FileSearch },
-            { page: "diagnostics" as const, icon: Pulse },
-            { page: "custom-resources" as const, icon: Box },
-            { page: "limits" as const, icon: Gauge },
-          ]
-        : []),
-      { page: "activity", icon: History },
-      ...(preferences
-        ? [{ page: "settings" as const, icon: SettingsIcon }]
-        : []),
-    );
-    const guests: NavItem[] = [];
-    if (vmsEnabled) guests.push({ page: "vms", icon: Monitor });
-    if (disksEnabled) guests.push({ page: "disks", icon: HardDrive });
-    if (showGuestAdministration)
-      guests.push({ page: "ssh-keys", icon: KeyRound });
-    const apps: NavItem[] = [];
-    if (known.has("workloads")) apps.push({ page: "workloads", icon: Boxes });
-    if (manageApps && !proxyViewer) apps.push({ page: "deploy", icon: FileSliders });
-    if (operationsEnabled) apps.push({ page: "stacks", icon: Layers3 });
-    if (operationsEnabled) apps.push({ page: "rollouts", icon: ListRestart });
-    if (manageApps)
-      apps.push(
-        { page: "helmreleases", icon: Package },
-        { page: "configmaps", icon: FileSliders },
-        { page: "secrets", icon: LockKeyhole },
-      );
-    const services: NavItem[] = [];
-
-    if (known.has("gitops")) services.push({ page: "gitops", icon: GitFork });
-    if (deliveryEnabled) services.push({ page: "drift", icon: GitCompare });
-    for (const id of [...known].sort()) {
-      if (
-        !["workloads", "certificates", "gitops"].includes(id) &&
-        /^[a-z][a-z0-9-]{0,62}$/.test(id)
-      )
-        services.push({ page: ("module/" + id) as Page, icon: Layers3 });
-    }
-    services.push({ page: "marketplace", icon: Store });
-    const available = {
-      Cluster: cluster,
-      Virtualization: guests,
-      Storage: storageEnabled
-        ? [
-            { page: "storage" as const, icon: Database },
-            { page: "snapshots" as const, icon: Camera },
-            { page: "longhorn" as const, icon: ChartNoAxesCombined },
-          ]
-        : [],
-      Networking: [
-        ...(vmsEnabled && !proxyViewer
-          ? [{ page: "virtual-networks" as const, icon: Waypoints }]
-          : []),
-        ...networkingRoutes.filter(route => networkAccess[route.access]),
-        ...(known.has("certificates")
-          ? [{ page: "certificates" as const, icon: ShieldCheck }]
-          : []),
-        ...(showGuestAdministration
-          ? [{ page: "security-groups" as const, icon: Shield }]
-          : []),
-      ],
-      Applications: apps,
-      Services: services,
-    };
-    return groups(Object.values(available).flat(), enabled);
-  }, [
+  const navigation = useDestinations({
     enabled, known, vmsEnabled, disksEnabled, preferences, manageApps, operationsEnabled,
     showGuestAdministration, deliveryEnabled, storageEnabled, proxyViewer, routingEnabled, dnsEnabled,
-  ]);
+  });
   const context =
     page === "namespaces" && !namespace
       ? networkQuery.get("context") || ""
@@ -670,112 +527,12 @@ function Console({ loginState, revision, setRev }: {
       >
         Skip to main content
       </a>
-      {menu && (
-        <button
-          className="scrim"
-          aria-hidden="true"
-          tabIndex={-1}
-          onClick={() => setMenu(false)}
-        />
-      )}
-      <aside id="main-sidebar" className={"sidebar " + (menu ? "open" : "")}>
-        <div className="brand">
-          <DeskMark />
-          <span className="desk-name" title={brand.name}>{brand.name}</span>
-          <button
-            ref={closeNav}
-            className="menu-close"
-            aria-label="Close navigation"
-            onClick={() => setMenu(false)}
-          >
-            <X />
-          </button>
-        </div>
-        {enabled && (
-          <div className="desk-cluster" title={clusterName}>
-            <ClusterIcon size={20} />
-            <span>
-              <small>Cluster</small>
-              {clusterName}
-            </span>
-          </div>
-        )}
-        <nav aria-label="Main navigation">
-          {!passwordLogin &&
-            Object.entries(navigation).map(
-              ([label, items]) =>
-                items.length > 0 && (
-                  <div key={label} role="group" aria-label={label}>
-                    <p className="nav-group">{label}</p>
-                    {items.map(({ page: p, icon: Icon }) => (
-                      <a
-                        key={p}
-                        aria-label={pages[p] ?? p.slice(7)}
-                        title={pages[p] ?? p.slice(7)}
-                        className={page === p ? "current" : ""}
-                        href={p === "settings" && updateVersion ? "#/settings?section=updates" : pageURL(p, context)}
-                        aria-current={page === p ? "page" : undefined}
-                        onClick={() => setMenu(false)}
-                      >
-                        <Icon />
-                        {pages[p] ?? p.slice(7)}
-                        {p === "settings" && updateVersion && (
-                          <small style={{ color: "var(--nav-accent)" }} title={"Cluster Desk " + updateVersion + " available"}>Update</small>
-                        )}
-                      </a>
-                    ))}
-                  </div>
-                ),
-            )}
-        </nav>
-        <div className="sidebar-foot">
-          <LockKeyhole size={16} />
-          {passwordLogin ? (
-            <span>
-              Not signed in
-              <small className="sign-in-where">{location.host}</small>
-            </span>
-          ) : (
-            <span>
-              {session.data?.username ||
-                (session.data?.mode === "local"
-                  ? "Local session"
-                  : "Cluster session")}
-              <small>
-                {session.data?.role ||
-                  (writable ? "Write access enabled" : "Read-only inventory")}
-              </small>
-            </span>
-          )}
-          {enabled &&
-            (!!session.data?.loginURL ||
-              session.data?.authMethod === "password") && (
-              <button
-                aria-label="Sign out"
-                className="logout"
-                onClick={async () => {
-                  try {
-                    const r = await fetch("/auth/logout", {
-                      method: "POST",
-                      credentials: "same-origin",
-                      headers: { "X-ClusterDesk-Request": "1" },
-                    });
-                    if (!r.ok) throw Error();
-                    sessionStorage.setItem("cd-signed-out", "1");
-                    clearTab();
-                    location.reload();
-                  } catch {
-                    setNotice(
-                      "Sign out failed. Retry before leaving this device.",
-                    );
-                  }
-                }}
-              >
-                Sign out
-              </button>
-            )}
-        </div>
-      </aside>
+      <ConsoleSidebar
+        brandName={brand.name} clusterName={clusterName} enabled={enabled}
+        passwordLogin={passwordLogin} identity={session.data} writable={writable}
+        navigation={navigation} state={navigationState} page={page}
+        context={context} updateVersion={updateVersion}
+      />
       <div className="workspace" inert={menu}>
         {passwordLogin ? (
           <header className="topbar sign-in-bar">
@@ -853,75 +610,7 @@ function Console({ loginState, revision, setRev }: {
                   <ChevronRight size={14} />
                 </>
               )}
-              {page === "vms" ? (
-                <VMCrumbs />
-              ) : detail ? (
-                <>
-                  <a
-                    aria-label={"Back to " + pageName}
-                    href={
-                      itemPage
-                        ? parentURL
-                        : group
-                          ? libraryURL(
-                              namespace,
-                              isTemplate ? "Templates" : "Groups",
-                            )
-                          : page === "gitops"
-                            ? operationsBack(page)
-                            : observePage
-                              ? operationsLink(page, namespace, {})
-                              : operations
-                                ? operationsBack(page)
-                                : storagePage
-                                  ? storageBack(page)
-                                  : networking
-                                    ? networking.back()
-                                    : page === "certificates"
-                                      ? certificateBack()
-                                      : pageURL("namespaces", context)
-                    }
-                  >
-                    {pageName}
-                  </a>
-                  <ChevronRight size={14} />
-                  {page === "limits" &&
-                    networkQuery.get("policy") &&
-                    networkScope && (
-                      <>
-                        <a
-                          href={operationsLink("limits", namespace, {
-                            scope: networkScope,
-                          })}
-                        >
-                          {networkScope}
-                        </a>
-                        <ChevronRight size={14} />
-                      </>
-                    )}
-                  {group ? (
-                    <a
-                      className="group-crumb"
-                      href={groupURL(namespace, group)}
-                      title={detail}
-                    >
-                      {detail}
-                    </a>
-                  ) : (
-                    <span aria-current="page">{detail}</span>
-                  )}
-                  {group && (
-                    <>
-                      <ChevronRight size={14} />
-                      <span aria-current="page">
-                        {tab[0].toUpperCase() + tab.slice(1)}
-                      </span>
-                    </>
-                  )}
-                </>
-              ) : (
-                <span aria-current="page">{pageName}</span>
-              )}
+              <ConsoleBreadcrumbs state={navigationState} context={context} pageName={pageName} />
             </nav>
             {enabled && (
               <>
@@ -1191,46 +880,11 @@ function Console({ loginState, revision, setRev }: {
                   workloads={known.has("workloads")}
                 />
               ) : enabled && observePage && !proxyViewer ? (
-                (
-                  page === "gitops" || page === "drift"
-                    ? deliveryEnabled
-                    : operationsEnabled
-                ) ? (
-                  <Suspense fallback={<p role="status">Loading workspace…</p>}>
-                    {page === "gitops" ? (
-                      <Delivery
-                        canPropose={canPropose}
-                        namespace={namespace}
-                        revision={revision}
-                        writable={
-                          !!session.data?.fluxReconcile &&
-                          admin &&
-                          canWrite(session.data, networkScope)
-                        }
-                      />
-                    ) : page === "drift" ? (
-                      <Drift revision={revision} />
-                    ) : page === "logs" ? (
-                      <Logbook
-                        namespace={namespace}
-                        revision={revision}
-                        writable={!!session.data?.writable}
-                      />
-                    ) : (
-                      <ResourceHistory
-                        namespace={namespace}
-                        revision={revision}
-                        writable={false}
-                      />
-                    )}
-                  </Suspense>
-                ) : (
-                  <p role="status">
-                    {cap.busy
-                      ? "Checking access…"
-                      : "This workspace requires the corresponding module in a full console session."}
-                  </p>
-                )
+                <ObservationScreen
+                  page={observePage} delivery={deliveryEnabled} operations={operationsEnabled}
+                  checking={cap.busy} namespace={namespace} scope={networkScope} revision={revision}
+                  session={session.data} admin={admin} canPropose={canPropose}
+                />
               ) : enabled && operations ? (
                 operationsEnabled ? (
                   <Suspense
@@ -1260,32 +914,11 @@ function Console({ loginState, revision, setRev }: {
                   </p>
                 )
               ) : enabled && storagePage ? (
-                storageEnabled ? (
-                  <Suspense fallback={<p role="status">Loading storage…</p>}>
-                    {page === "storage" ? (
-                      <Storage
-                        namespace={namespace}
-                        revision={revision}
-                        writable={admin && canWrite(session.data, networkScope)}
-                        clusterWritable={!!session.data?.storageClusterAdmin}
-                      />
-                    ) : page === "snapshots" ? (
-                      <Snapshots
-                        namespace={namespace}
-                        revision={revision}
-                        writable={admin && canWrite(session.data, networkScope)}
-                      />
-                    ) : (
-                      <Longhorn key={sessionKey} namespace={namespace} revision={revision} viewScope={sessionKey} />
-                    )}
-                  </Suspense>
-                ) : (
-                  <p role="status">
-                    {cap.busy
-                      ? "Checking access…"
-                      : "Enable Workloads or Disks in a full console session to use storage management."}
-                  </p>
-                )
+                <StorageScreen
+                  page={storagePage} enabled={storageEnabled} checking={cap.busy}
+                  namespace={namespace} scope={networkScope} revision={revision}
+                  session={session.data} sessionKey={sessionKey} admin={admin}
+                />
               ) : enabled && certificateWorkspace && known.has("certificates") ? (
                 <Suspense fallback={<p role="status">Loading workspace…</p>}>
                   <Certificates
