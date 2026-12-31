@@ -1,3 +1,4 @@
+import { InventoryError, MissingResource } from "./inventory-recovery";
 import { shouldReadInventory } from "./console-reads";
 import { completionHandlers, useCreationActions } from "./console-actions";
 import { useLauncherInventory } from "./use-launcher-inventory";
@@ -117,7 +118,7 @@ function Console({ loginState, revision, setRev }: {
     route, sheet, setSheet, menu, notice, setNotice,
     dirty,
     networkQuery, networkScope, operations, networking, storagePage,
-    observePage, itemPage, parentURL, detail, go, pick, returnRow,
+    observePage, itemPage, detail, go, pick, returnRow,
   } = navigationState;
   const { page, namespace } = route;
   const [appSearch, setAppSearch] = useState<HTMLDivElement | null>(null);
@@ -193,7 +194,7 @@ function Console({ loginState, revision, setRev }: {
       watch: !sheet,
       pollOnly: session.data?.mode === "managed" && !session.data.allNamespaceAdmin && !namespace,
     });
-  const { mod, singleKind, tokens, pagedViewer, moveBatch, retryBatch, refreshModule, moduleRevision } = moduleInventory;
+  const { mod, singleKind, refreshModule, moduleRevision } = moduleInventory;
   const result = activityPage ? activity : optional ? mod : inv;
   const activeItem = itemPage
     ? resolveResource(page, networkQuery, s, mod.data?.items || [])
@@ -446,19 +447,10 @@ function Console({ loginState, revision, setRev }: {
                   }
                 />
               ) : error ? (
-                <div className="error" role="alert">
-                  <b>
-                    Unable to load{" "}
-                    {session.error ? "session" : pageName.toLowerCase()}
-                  </b>
-                  <p>{error}</p>
-                  {pagedViewer && tokens.length > 0 && !session.error && (
-                    <button onClick={() => moveBatch([])}>First batch</button>
-                  )}
-                  <button onClick={pagedViewer && mod.error && !session.error
-                    ? retryBatch
-                    : () => setRev((v) => v + 1)}>Retry</button>
-                </div>
+                <InventoryError
+                  inventory={moduleInventory} sessionError={!!session.error} error={error}
+                  pageName={pageName} refresh={() => setRev((v) => v + 1)}
+                />
               ) : moduleMissing ? (
                 <div className="panel empty">
                   This module is unavailable in this installation.
@@ -496,29 +488,8 @@ function Console({ loginState, revision, setRev }: {
                         refresh={optional ? refreshModule : refreshInventory}
                         diskDone={diskDone} workloadDone={workloadDone}
                       />
-                    ) : pagedViewer && mod.data?.next && !mod.data.items.some((row) =>
-                      row.name === networkQuery.get("item") &&
-                      row.namespace === (networkQuery.get("target") || "") &&
-                      row.kind === networkQuery.get("itemKind")
-                    ) ? (
-                      <section className="panel empty">
-                        <h1>Resource outside this batch</h1>
-                        <p role="status">Batch {tokens.length + 1} does not contain this resource. More results are available.</p>
-                        <button disabled={mod.busy} onClick={() => {
-                          if (mod.data?.next) moveBatch([...tokens, mod.data.next]);
-                        }}>Check next batch</button>
-                        <a href={parentURL}>Return to {pageName}</a>
-                      </section>
                     ) : (
-                      <section className="panel empty">
-                        <h1>Resource unavailable</h1>
-                        <p>
-                          This resource was replaced, removed or is outside your
-                          access. Return to the inventory to select a current
-                          resource.
-                        </p>
-                        <a href={parentURL}>Return to {pageName}</a>
-                      </section>
+                      <MissingResource inventory={moduleInventory} state={navigationState} pageName={pageName} />
                     )
                   ) : page === "dashboard" ? (
                     <Dashboard
