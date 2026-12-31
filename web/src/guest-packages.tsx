@@ -1,160 +1,49 @@
-import { Suspense, lazy } from "react";
+import { Suspense, lazy, type ComponentType } from "react";
 import { workspace } from "./workspace-host";
-type vmModule = typeof import("./kubevirt-package");
-const LazyVMWorkspace = import.meta.env.DEV
-  ? lazy(() =>
-      import("./kubevirt-package").then((m) => ({ default: m.VMWorkspace })),
-    )
-  : workspace<Parameters<vmModule["VMWorkspace"]>[0]>(
-      "kubevirt",
-      "Virtual machine",
-      "VMWorkspace",
-    );
-export function VMWorkspace(props: Parameters<vmModule["VMWorkspace"]>[0]) {
-  return (
-    <Suspense fallback={<p role="status">Loading workspace…</p>}>
-      <LazyVMWorkspace {...props} />
-    </Suspense>
-  );
-}
-const LazyVMCrumbs = import.meta.env.DEV
-  ? lazy(() =>
-      import("./kubevirt-package").then((m) => ({ default: m.VMCrumbs })),
-    )
-  : workspace<Record<string, never>>("kubevirt", "Virtual machine", "VMCrumbs");
-export function VMCrumbs(props: Record<string, never>) {
-  return (
-    <Suspense fallback={null}>
-      <LazyVMCrumbs {...props} />
-    </Suspense>
-  );
-}
-const LazyVMPanels = import.meta.env.DEV
-  ? lazy(() =>
-      import("./kubevirt-package").then((m) => ({ default: m.VMPanels })),
-    )
-  : workspace<Parameters<vmModule["VMPanels"]>[0]>(
-      "kubevirt",
-      "Virtual machine",
-      "VMPanels",
-    );
-export function VMPanels(props: Parameters<vmModule["VMPanels"]>[0]) {
-  return (
-    <Suspense fallback={<p role="status">Loading workspace…</p>}>
-      <LazyVMPanels {...props} />
-    </Suspense>
-  );
-}
-const LazyCreateVM = import.meta.env.DEV
-  ? lazy(() =>
-      import("./kubevirt-package").then((m) => ({ default: m.CreateVM })),
-    )
-  : workspace<Parameters<vmModule["CreateVM"]>[0]>(
-      "kubevirt",
-      "Virtual machine",
-      "CreateVM",
-    );
-export function CreateVM(props: Parameters<vmModule["CreateVM"]>[0]) {
-  return (
-    <Suspense fallback={<p role="status">Loading workspace…</p>}>
-      <LazyCreateVM {...props} />
-    </Suspense>
-  );
-}
-const LazyPoolsDrawer = import.meta.env.DEV
-  ? lazy(() =>
-      import("./kubevirt-package").then((m) => ({ default: m.PoolsDrawer })),
-    )
-  : workspace<Parameters<vmModule["PoolsDrawer"]>[0]>(
-      "kubevirt",
-      "Virtual machine",
-      "PoolsDrawer",
-    );
-export function PoolsDrawer(props: Parameters<vmModule["PoolsDrawer"]>[0]) {
-  return (
-    <Suspense fallback={<p role="status">Loading workspace…</p>}>
-      <LazyPoolsDrawer {...props} />
-    </Suspense>
-  );
-}
-type diskModule = typeof import("./cdi-package");
-const LazyAttachDrawer = import.meta.env.DEV
-  ? lazy(() =>
-      import("./cdi-package").then((m) => ({ default: m.AttachDrawer })),
-    )
-  : workspace<Parameters<diskModule["AttachDrawer"]>[0]>(
-      "cdi",
-      "Disk",
-      "AttachDrawer",
-    );
-export function AttachDrawer(props: Parameters<diskModule["AttachDrawer"]>[0]) {
-  return (
-    <Suspense fallback={<p role="status">Loading workspace…</p>}>
-      <LazyAttachDrawer {...props} />
-    </Suspense>
-  );
-}
-const LazyUploadDrawer = import.meta.env.DEV
-  ? lazy(() =>
-      import("./cdi-package").then((m) => ({ default: m.UploadDrawer })),
-    )
-  : workspace<Parameters<diskModule["UploadDrawer"]>[0]>(
-      "cdi",
-      "Disk",
-      "UploadDrawer",
-    );
-export function UploadDrawer(props: Parameters<diskModule["UploadDrawer"]>[0]) {
-  return (
-    <Suspense fallback={<p role="status">Loading workspace…</p>}>
-      <LazyUploadDrawer {...props} />
-    </Suspense>
-  );
-}
-const LazyBlankDiskDrawer = import.meta.env.DEV
-  ? lazy(() =>
-      import("./cdi-package").then((m) => ({ default: m.BlankDiskDrawer })),
-    )
-  : workspace<Parameters<diskModule["BlankDiskDrawer"]>[0]>(
-      "cdi",
-      "Disk",
-      "BlankDiskDrawer",
-    );
-export function BlankDiskDrawer(
-  props: Parameters<diskModule["BlankDiskDrawer"]>[0],
+
+type VM = typeof import("./kubevirt-package");
+type Disk = typeof import("./cdi-package");
+
+// Development uses Vite modules. Packaged builds must use the verified
+// workspace host. Keep the component name tied to its actual prop type.
+function guestView<Props extends object>(
+  id: "kubevirt" | "cdi",
+  name: string,
+  development: (() => Promise<ComponentType<Props>>) | undefined,
 ) {
-  return (
-    <Suspense fallback={<p role="status">Loading workspace…</p>}>
-      <LazyBlankDiskDrawer {...props} />
-    </Suspense>
-  );
-}
-const LazyImportDrawer = import.meta.env.DEV
-  ? lazy(() =>
-      import("./cdi-package").then((m) => ({ default: m.ImportDrawer })),
-    )
-  : workspace<Parameters<diskModule["ImportDrawer"]>[0]>(
-      "cdi",
-      "Disk",
-      "ImportDrawer",
+  const Screen = development
+    ? lazy(async () => ({ default: await development() }))
+    : workspace<Props>(id, id === "kubevirt" ? "Virtual machine" : "Disk", name);
+  return function GuestView(props: Props) {
+    return (
+      <Suspense fallback={name === "VMCrumbs" ? null : <p role="status">Loading workspace…</p>}>
+        <Screen {...props} />
+      </Suspense>
     );
-export function ImportDrawer(props: Parameters<diskModule["ImportDrawer"]>[0]) {
-  return (
-    <Suspense fallback={<p role="status">Loading workspace…</p>}>
-      <LazyImportDrawer {...props} />
-    </Suspense>
-  );
+  };
 }
-const LazyManageDisk = import.meta.env.DEV
-  ? lazy(() => import("./cdi-package").then((m) => ({ default: m.ManageDisk })))
-  : workspace<Parameters<diskModule["ManageDisk"]>[0]>(
-      "cdi",
-      "Disk",
-      "ManageDisk",
-    );
-export function ManageDisk(props: Parameters<diskModule["ManageDisk"]>[0]) {
-  return (
-    <Suspense fallback={<p role="status">Loading workspace…</p>}>
-      <LazyManageDisk {...props} />
-    </Suspense>
-  );
+
+function guest<K extends keyof VM>(name: K) {
+  type Props = K extends "VMCrumbs" ? Record<string, never> : Parameters<VM[K]>[0];
+  return guestView<Props>("kubevirt", name, import.meta.env.DEV
+    ? async () => (await import("./kubevirt-package"))[name] as ComponentType<Props>
+    : undefined);
 }
+
+function disk<K extends keyof Disk>(name: K) {
+  type Props = Parameters<Disk[K]>[0];
+  return guestView<Props>("cdi", name, import.meta.env.DEV
+    ? async () => (await import("./cdi-package"))[name] as ComponentType<Props>
+    : undefined);
+}
+
+export const VMWorkspace = guest("VMWorkspace");
+export const VMCrumbs = guest("VMCrumbs");
+export const VMPanels = guest("VMPanels");
+export const CreateVM = guest("CreateVM");
+export const PoolsDrawer = guest("PoolsDrawer");
+export const AttachDrawer = disk("AttachDrawer");
+export const UploadDrawer = disk("UploadDrawer");
+export const BlankDiskDrawer = disk("BlankDiskDrawer");
+export const ImportDrawer = disk("ImportDrawer");
+export const ManageDisk = disk("ManageDisk");

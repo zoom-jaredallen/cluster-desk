@@ -451,6 +451,18 @@ function WelcomeHeading({ children }: { children: ReactNode }) {
   );
 }
 
+async function createAdministrator(
+  token: string, username: string, password: string, onCreated: (result: SetupResult) => void,
+) {
+  const result = await post<SetupResult>("/auth/setup", {
+    token: codeFrom(token),
+    username: username.trim(),
+    password,
+  });
+  clearWelcomeCode();
+  if (result) onCreated(result);
+}
+
 /** First run: one screen that creates the administrator account. */
 function Welcome({
   access,
@@ -491,13 +503,7 @@ function Welcome({
     }
     setBusy(true);
     try {
-      const r = await post<SetupResult>("/auth/setup", {
-        token: codeFrom(code),
-        username: username.trim(),
-        password,
-      });
-      clearWelcomeCode();
-      if (r) onCreated(r);
+      await createAdministrator(code, username, password, onCreated);
     } catch (err) {
       const f = failure(err);
       if (f.status === 429) {
@@ -611,13 +617,7 @@ function SetupForm({
     }
     setBusy(true);
     try {
-      const r = await post<SetupResult>("/auth/setup", {
-        token: codeFrom(token),
-        username: username.trim(),
-        password,
-      });
-      clearWelcomeCode();
-      if (r) onCreated(r);
+      await createAdministrator(token, username, password, onCreated);
     } catch (err) {
       const f = failure(err);
       if (f.status === 429) {
