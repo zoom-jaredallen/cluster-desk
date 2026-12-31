@@ -1,0 +1,78 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { base } from "../fixtures/runtime.mjs";
+import { networkFixture, sampleService } from "../fixtures/network.mjs";
+import { dnsFixture } from "../fixtures/dns.mjs";
+
+function trace(t, page) {
+  const requests = [], failures = [];
+  page.on("request", request => {
+    const url = new URL(request.url());
+    if (url.pathname.startsWith("/api/v1/"))
+      requests.push(request.method() + " " + url.pathname.slice(8) + url.search);
+  });
+  page.on("pageerror", error => failures.push(error.message));
+  page.on("requestfailed", r => {
+    if (r.failure()?.errorText !== "net::ERR_ABORTED") failures.push(new URL(r.url()).pathname);
+  });
+  t.after(() => {
+    assert.deepEqual(failures, []);
+    assert.deepEqual(requests.filter(r => !r.startsWith("GET ") || r.startsWith("GET inventory")), []);
+    if (process.env.DESK_NETWORK_TRACE) t.diagnostic(JSON.stringify(requests));
+  });
+  return requests;
+}
+
+export default function register() {
+  for (const [resource, parameter, name] of [["ingresses", "ingress", "front"], ["load-balancers", "service", "web"]]) {
+    test("Networking route " + resource + " follows the selected identity on refresh and Back", async t => {
+      const { page, ingress, reply } = await networkFixture(t);
+      const calls = trace(t, page);
+      const path = scope => "namespaces/" + scope + "/" + resource + "/" + name;
+      const target = scope => base + "/#/" + resource + "?scope=" + scope + "&" + parameter + "=" + name;
+      for (const scope of ["lab", "other"]) {
+        const row = resource === "ingresses" ? ingress : sampleService();
+        await reply(path(scope), { ...row, namespace: scope, uid: scope + "-id", addresses: [scope + ".example.test"] });
+      }
+      await page.goto(target("lab"));
+      const visible = scope => page.getByText(scope + ".example.test", {exact: true}).first();
+      await visible("lab").waitFor();
+      await page.goto(target("other"));
+      await visible("other").waitFor();
+      assert.equal(await visible("lab").count(), 0);
+      const refresh = page.locator(".topbar .refresh");
+      assert.equal(await refresh.count(), 1);
+      const done = page.waitForResponse("**/" + path("other"));
+      await refresh.focus();
+      await page.keyboard.press("Enter");
+      await done;
+      await page.goBack();
+      await visible("lab").waitFor();
+      assert.equal(await visible("other").count(), 0);
+      assert.deepEqual(calls.filter(c => c.includes("/" + resource + "/")), ["lab", "other", "other", "lab"].map(ns => "GET " + path(ns)));
+    });
+    test("Networking route " + resource + " denies disabled bookmarks before a resource read", async t => {
+      const {page, reply} = await networkFixture(t);
+      const calls = trace(t, page);
+      await reply("capabilities*", {modules: [], features: []});
+      await page.goto(base + "/#/" + resource + "?namespace=lab&" + parameter + "=" + name);
+      await page.getByText(/Enable Workloads or Virtual machines/).waitFor();
+      assert.deepEqual(calls.filter(c => c.includes(resource)), []);
+    });
+  }
+  test("Networking route DNS removes an active record after loss of access", async t => {
+    const {page, name} = await dnsFixture(t);
+    const calls = trace(t, page);
+    await page.goto(base + "/#/dns?namespace=lab");
+    await page.getByRole("link", {name}).press("Enter");
+    await page.getByRole("heading", {name, exact: true}).first().waitFor();
+    await page.route("**/api/v1/session", r => r.fulfill({json: {
+      mode: "managed", username: "viewer", role: "viewer", authenticated: true, writable: false,
+    }}));
+    const before = calls.filter(c => c.startsWith("GET dns/")).length;
+    await page.evaluate(() => window.dispatchEvent(new Event("clusterdesk-session-expired")));
+    await page.getByText(/DNS administration requires/).waitFor();
+    assert.equal(await page.getByRole("button", {name:"Edit record"}).count(), 0);
+    assert.equal(calls.filter(c => c.startsWith("GET dns/")).length, before);
+  });
+}
