@@ -19,6 +19,13 @@ def require(condition, message):
         raise ValueError(message)
 
 
+def read_artifact(path):
+    with path.open("rb") as stream:
+        data = stream.read(LIMIT + 1)
+    require(len(data) <= LIMIT, "oversized chart")
+    return data
+
+
 def contents(data):
     """Compare files without extracting. Flux repackages the release chart."""
     require(len(data) <= LIMIT, "oversized chart")
@@ -95,6 +102,8 @@ def main():
     parser.add_argument("--context", required=True)
     parser.add_argument("--evidence", type=Path, required=True)
     parser.add_argument("--release", type=Path, required=True, help="proposed rendered HelmRelease JSON")
+    parser.add_argument("--artifact", type=Path,
+                        help="chart fetched through a local port-forward to the source controller")
     args = parser.parse_args()
     report = json.loads((args.evidence / "local.json").read_bytes())
     require(report["repository"] == REPO and re.fullmatch(r"[0-9a-f]{40}", report["commit"])
@@ -113,6 +122,8 @@ def main():
 
     def download(path):
         # Never follow a controller-supplied host or send credentials to an artifact URL.
+        if args.artifact is not None:
+            return read_artifact(args.artifact)
         return read("--raw", "/api/v1/namespaces/flux-system/services/http:source-controller:80/proxy/" + path)
 
     revision = verify(report, original, release, resource("gitrepositories"), resource("helmcharts"), download)

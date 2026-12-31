@@ -3,6 +3,8 @@ import hashlib
 import io
 import tarfile
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import verify_flux_pair as gate
 
@@ -121,3 +123,20 @@ class FluxPairTest(unittest.TestCase):
         self.original = archive("1.5.0-rc.101", b"changed")
         with self.assertRaises(ValueError):
             self.verify()
+
+    def test_optional_file_still_requires_the_live_digest(self):
+        with TemporaryDirectory() as root:
+            archive_path = Path(root) / "source.tgz"
+
+            def verify():
+                return gate.verify(self.report, self.original, self.release, self.source,
+                                   self.chart, lambda _: gate.read_artifact(archive_path))
+
+            archive_path.write_bytes(self.data)
+            self.assertEqual(verify(), self.version)
+            archive_path.write_bytes(b"stale")
+            with self.assertRaisesRegex(ValueError, "digest mismatch"):
+                verify()
+            archive_path.write_bytes(bytes(gate.LIMIT + 1))
+            with self.assertRaisesRegex(ValueError, "oversized chart"):
+                verify()

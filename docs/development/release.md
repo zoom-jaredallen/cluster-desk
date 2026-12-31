@@ -76,6 +76,19 @@ Use the retained directory printed by `verify-candidate.sh` as `EVIDENCE`. Set `
 
 The [read-only check](../../scripts/development/verify_flux_pair.py) requires access to the two staged objects and the source-controller Service proxy in flux-system. It verifies current readiness, exact source commit, selected chart and image, controller digest and packaged files against the verified distribution. Flux adds a commit suffix to the chart version. No other file differences are accepted. Recheck immediately before the switch after any restart or change. If evidence is unavailable, the artifact is stale or access fails, keep the serving pair and investigate. The check does not validate arbitrary post-render patches or authorize promotion.
 
+If the Service proxy is unavailable, use a temporary loopback forward to the same controller. Check the pinned context and namespace first. In a separate terminal run `kubectl --context "$CONTEXT" -n flux-system port-forward --address 127.0.0.1 service/source-controller 18081:80`. Set `COMMIT` and `VERSION` from the reviewed release, with no leading v. Inside the subshell above, fetch the exact package before running the checker.
+
+```sh
+short=$(printf '%.12s' "$COMMIT")
+artifact=$(mktemp)
+trap 'rm -f "$candidate" "$artifact"' EXIT
+curl --noproxy '*' --fail --silent --show-error --max-time 20 --max-filesize 8388608 \
+  "http://127.0.0.1:18081/helmchart/cluster-desk/cluster-desk-$short/cluster-desk-$VERSION+$short.tgz" \
+  -o "$artifact"
+```
+
+Add `--artifact "$artifact"` to the verification command and close the port-forward after use. This replaces only the archive download. The checker still reads the live sources, verifies their generation and compares the downloaded bytes with the current digest and the reviewed files. Fetch a fresh archive on every check. Stop on any mismatch.
+
 ### Switch and observe
 
 1. Publish only the scoped HelmRelease change when authorized. Confirm the intended Git revision and application Kustomizations, the observed HelmRelease generation and Ready condition, and the image on the actual worker. Reconcile twice. Inspect **all** Helm history entries since preflight, including failed revisions, each revision’s rendered Deployment template and all new ReplicaSets. Require one successful version upgrade and no mixed pair. A reference-only migration can leave the Helm revision unchanged.
