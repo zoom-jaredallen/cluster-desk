@@ -14,6 +14,7 @@ import {
   Server,
 } from "lucide-react";
 import type { Host, Snapshot, Page } from "./model";
+import type { StorageClassUsage } from "./api/generated";
 import { fmt } from "./model";
 import { Badge, Jump, Meter } from "./components";
 function storageSize(gib: number) {
@@ -82,6 +83,37 @@ function HostTable({ rows, nodeDetail }: {
   );
 }
 
+// Inventory refreshes replace boundStorage as a unit. These projections
+// depend on row data only, so paging and typing can reuse the current snapshot.
+const storageClass = (row: StorageClassUsage) => row.class || "No storage class";
+const storageView = {
+  stableSelectors: true,
+  name: "storage classes",
+  initialSize: 10,
+  columns: [
+    { key: "class", label: "Storage class", value: storageClass },
+    { key: "claims", label: "Bound claims", value: (r: StorageClassUsage) => r.claims },
+    {
+      key: "requested",
+      label: "Requested",
+      value: (r: StorageClassUsage) => r.requestedGiB,
+      render: (r: StorageClassUsage) =>
+        r.requestedGiB == null ? "Unavailable" : storageSize(r.requestedGiB),
+    },
+  ],
+  facets: [
+    {
+      key: "class",
+      label: "Filter storage class",
+      all: "All storage classes",
+      value: storageClass,
+    },
+  ],
+  extra: (r: StorageClassUsage) => [
+    r.requestedGiB == null ? "Unavailable" : fmt(r.requestedGiB) + " GiB",
+  ],
+};
+
 export function Dashboard({
   monitoring,
   history,
@@ -105,37 +137,7 @@ export function Dashboard({
 }) {
   const s = snapshot,
     n = s.nodes;
-  const storage = useRows({
-    name: "storage classes",
-    rows: s.boundStorage || [],
-    initialSize: 10,
-    columns: [
-      {
-        key: "class",
-        label: "Storage class",
-        value: (r) => r.class || "No storage class",
-      },
-      { key: "claims", label: "Bound claims", value: (r) => r.claims },
-      {
-        key: "requested",
-        label: "Requested",
-        value: (r) => r.requestedGiB,
-        render: (r) =>
-          r.requestedGiB == null ? "Unavailable" : storageSize(r.requestedGiB),
-      },
-    ],
-    facets: [
-      {
-        key: "class",
-        label: "Filter storage class",
-        all: "All storage classes",
-        value: (r) => r.class || "No storage class",
-      },
-    ],
-    extra: (r) => [
-      r.requestedGiB == null ? "Unavailable" : fmt(r.requestedGiB) + " GiB",
-    ],
-  });
+  const storage = useRows({ ...storageView, rows: s.boundStorage ?? [] });
   const basis = n.every((h) => h.capacityBasis === "allocatable")
     ? "allocatable"
     : n.every((h) => h.capacityBasis === "capacity")

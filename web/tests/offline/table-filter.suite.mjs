@@ -3,6 +3,23 @@ import assert from "node:assert/strict";
 import { fixture } from "../fixtures/inventory.mjs";
 import { base } from "../fixtures/runtime.mjs";
 
+async function tablePage(t, width, colorScheme) {
+  const data = await fixture(t);
+  const { page } = data;
+  await page.setViewportSize({ width, height: 900 });
+  await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+  const errors = [];
+  page.on("console", message => {
+    if (message.type() === "error") errors.push(message.text());
+  });
+  page.on("requestfailed", request => {
+    const reason = request.failure()?.errorText;
+    if (reason !== "net::ERR_ABORTED") errors.push(reason);
+  });
+  t.after(() => assert.deepEqual(errors, []));
+  return data;
+}
+
 // The host facet displays an uppercase architecture. Observe that conversion
 // separately from normalizing its result for search in this disposable page.
 async function pickerCounts(page) {
@@ -29,9 +46,7 @@ async function pickerCounts(page) {
 export default function register() {
   for (const [width, colorScheme] of [[1440, "light"], [390, "dark"]]) {
     test("5000-option facet matches only an open search at " + width, async t => {
-      const { page, nodes } = await fixture(t);
-      await page.setViewportSize({ width, height: 900 });
-      await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+      const { page, nodes } = await tablePage(t, width, colorScheme);
       const counts = await pickerCounts(page);
       const host = nodes.pop();
       for (let i = 0; i < 5000; i++)
@@ -91,6 +106,82 @@ export default function register() {
       await picker.getByRole("button", { name: "All architectures" }).click();
       assert.equal(await hosts.locator("tbody tr").count(), 25);
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    });
+
+    test("storage selectors follow the latest immutable inventory at " + width, async t => {
+      const { page, nodes } = await tablePage(t, width, colorScheme);
+      let boundStorage = Array.from({ length: 100 }, (_, i) => ({
+        class: "class-" + i, claims: i + 1, requestedGiB: 1,
+      }));
+      await page.route("**/api/v1/inventory*", route => route.fulfill({
+        json: { nodes, vms: [], disks: [], warnings: [], boundStorage },
+      }));
+      // Observe one off-page selector. Reading its claim count is unnecessary
+      // when paging or repeating a query on the same sorted snapshot.
+      await page.addInitScript(() => {
+        const json = Response.prototype.json;
+        let reads = 0;
+        Response.prototype.json = async function () {
+          const data = await json.call(this);
+          const probe = data?.boundStorage?.at(-1);
+          if (probe) {
+            const { claims } = probe;
+            Object.defineProperty(probe, "claims", { get() { reads++; return claims; } });
+          }
+          return data;
+        };
+        window.takeClaimReads = () => {
+          const count = reads;
+          reads = 0;
+          return count;
+        };
+      });
+      const reads = () => page.evaluate(() => window.takeClaimReads());
+      await page.goto(base);
+      const table = page.getByRole("table", { name: "storage classes" });
+      const search = page.getByLabel("Search storage classes");
+      const totals = page.locator(".metric").filter({ hasText: "Storage requested" });
+      const refresh = () => page.getByRole("button", { name: "Refresh", exact: true }).click();
+      await table.waitFor();
+      assert.match(await totals.innerText(), /100\s*GiB/);
+      const cold = await reads();
+      if (width === 390)
+        await page.getByLabel("Order storage classes").selectOption("claims:asc");
+      else
+        await table.getByRole("button", { name: "Sort by Bound claims" }).click();
+      const sorted = await reads();
+      const grid = page.locator(".resource-grid").filter({ has: table });
+      await grid.getByRole("button", { name: "Next" }).click();
+      const paged = await reads();
+      await search.fill("class-2");
+      const first = await reads();
+      await search.fill("class-22");
+      const repeated = await reads();
+      t.diagnostic(JSON.stringify({ cold, sorted, paged, first, repeated }));
+      assert.deepEqual({ cold, sorted, paged, first, repeated },
+        { cold: 0, sorted: 1, paged: 0, first: 1, repeated: 0 });
+      assert.equal(await table.locator("tbody tr").count(), 1);
+      await table.getByText("class-22", { exact: true }).waitFor();
+      // Replace the data without changing length. The new matching row
+      // precedes the original one only if sort and search both refresh.
+      const original = boundStorage;
+      boundStorage = [...original.slice(0, -1), { class: "class-220", claims: 2, requestedGiB: 3 }];
+      await refresh();
+      await table.getByText("class-220", { exact: true }).waitFor();
+      assert.match(await totals.innerText(), /102\s*GiB/);
+      assert.match(await table.locator("tbody tr").first().innerText(), /class-220/);
+      assert.equal(await search.inputValue(), "class-22");
+      boundStorage = undefined;
+      await refresh();
+      await table.waitFor({ state: "detached" });
+      assert.match(await totals.innerText(), /Unavailable/);
+      boundStorage = original;
+      await refresh();
+      await table.waitFor();
+      assert.equal(await search.inputValue(), "class-22");
+      assert.equal(await table.locator("tbody tr").count(), 1);
+      await table.getByText("class-22", { exact: true }).waitFor();
+      assert.match(await totals.innerText(), /100\s*GiB/);
     });
   }
 }
