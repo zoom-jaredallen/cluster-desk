@@ -135,3 +135,15 @@ export function maintenanceVerb(action?: Action, cordoned?: boolean) {
     default: return "Resume checks";
   }
 }
+
+export function workerOutcome(request: EvacuationRequest, response: EvacuationReview | EvacuationRun, apply: boolean) {
+  const mismatch = "Unexpected worker response. Refresh the worker.";
+  if (response.node !== request.node || response.uid !== request.uid) throw Error(mismatch);
+  if ("action" in response && !apply) {
+    if (!reviewedWorker(request, response)) throw Error(mismatch);
+    return { kind: "review", result: response } as const;
+  }
+  if ("steps" in response && apply && response.id && (!request.runId || response.id === request.runId))
+    return { kind: "run", run: response } as const;
+  throw Error("Unexpected response. Check the existing run before continuing.");
+}

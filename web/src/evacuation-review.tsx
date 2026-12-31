@@ -27,7 +27,7 @@ import type {
 } from "./api/generated";
 import { useReviewExpired, reviewExpired } from "./use-review-expiry";
 import { tabDestination } from "./tab-navigation";
-import { evacuationEvidence, evacuationDecision, maintenanceVerb, reviewedWorker, workerSubmission, type WorkerReview } from "./evacuation-decision";
+import { evacuationEvidence, evacuationDecision, maintenanceVerb, workerOutcome, workerSubmission, type WorkerReview } from "./evacuation-decision";
 import "./deployment-workspace.css";
 import "./evacuation-review.css";
 
@@ -281,17 +281,12 @@ export default function Evacuation({ detail, revision, refresh, back }: Props) {
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const active = useRef<AbortController | null>(null);
-  const input = useRef<HTMLInputElement>(null);
   const title = useRef<HTMLElement>(null);
   useEffect(() => {
     title.current?.focus();
     return () => active.current?.abort();
   }, []);
-  useEffect(() => {
-    if (review) input.current?.focus();
-  }, [review]);
   const confirm = review?.result.confirm;
-  const deadline = (confirm?.expires ?? 0) * 1000;
   const expired = useReviewExpired(confirm?.expires);
 
   const preview = useData<EvacuationPreview>(
@@ -304,7 +299,7 @@ export default function Evacuation({ detail, revision, refresh, back }: Props) {
   const id = p?.activeRunId || runId;
   const current = useData<EvacuationRun>(id ? root + encodeURIComponent(id) : "", revision, undefined, 30000);
   const evidence = evacuationEvidence({ name, uid }, id, p, current.data, lastReturn);
-  const { run, returned, history, previous } = evidence;
+  const { run, previous } = evidence;
   const loading = preview.busy || Boolean(id && current.busy);
   const blocked = preview.error || current.error ||
     (evidence.mismatch ? "Worker identity changed. Reopen this worker." : "");
@@ -356,20 +351,19 @@ export default function Evacuation({ detail, revision, refresh, back }: Props) {
         signal: controller.signal,
         failure: (_, m) => Error(m || "Recheck the worker and review again."),
       });
-      if (response.node !== request.node || response.uid !== request.uid)
-        throw Error("Unexpected worker response. Refresh the worker.");
-      if ("action" in response && !apply) {
-        if (!reviewedWorker(request, response)) throw Error("Unexpected worker response. Refresh the worker.");
+      const outcome = workerOutcome(request, response, apply);
+      if (outcome.kind === "review") {
         setTyped("");
-        setReview({ request, result: response });
-      } else if ("steps" in response && apply && response.id && (!id || response.id === id)) {
+        setReview({ request, result: outcome.result });
+      } else {
+        const response = outcome.run;
         setReview(undefined);
         const completedReturn = !previous && response.status === "returned";
         if (completedReturn) setLastReturn(response);
         setRunId(previous || completedReturn ? "" : response.id);
         setView("Preflight");
         refresh();
-      } else throw Error("Unexpected response. Check the existing run before continuing.");
+      }
     } catch (e) {
       if (!controller.signal.aborted) {
         setReview(undefined);
@@ -386,7 +380,6 @@ export default function Evacuation({ detail, revision, refresh, back }: Props) {
     }
   }
   const verdict = available && !blocked;
-  const verb = maintenanceVerb(review?.request.action, p?.cordoned);
   return (
     <article
       className="deployment-workspace ev-workspace"
@@ -545,87 +538,134 @@ export default function Evacuation({ detail, revision, refresh, back }: Props) {
         </div>
       )}
       {drawer && (
-        <Drawer title={drawer} onClose={() => setDrawer(undefined)}>
-          <Pair name="Worker">{name}</Pair>
-          {drawer === "Inspector" ? (
-            <>
-              <Pair name="UID">{uid}</Pair>
-              <Pair name="Revision">{p?.revision || "Unknown"}</Pair>
-              <Pair name="Architecture">{architecture}</Pair>
-              <Pair name="Readiness">{detail.node.ready}</Pair>
-            </>
-          ) : loading || blocked || previous ? (
-            <>
-              {id && <Pair name="Run ID">{id}</Pair>}
-              {loading ? <p role="status">Checking run history…</p>
-                : previous ? <p>This run belongs to another worker identity.</p>
-                : <p role="alert">Run details are unavailable. {blocked}</p>}
-            </>
-          ) : history ? (
-            <>
-              {returned && <p>Last completed return to service</p>}
-              <Pair name="Run ID">{history.id}</Pair>
-              <Pair name="Owner">{history.owner}</Pair>
-              <Pair name="Updated">{stamp(history.updatedAt)}</Pair>
-              {history.steps.map((s) => (
-                <Pair name={s.name} key={s.uid}>
-                  {s.detail}
-                </Pair>
-              ))}
-            </>
-          ) : (
-            <p>No active run reported.</p>
-          )}
-        </Drawer>
+        <RunDetails drawer={drawer} close={() => setDrawer(undefined)} detail={detail}
+          p={p} evidence={evidence} id={id} loading={loading} blocked={blocked} />
       )}
       {review && (
-        <Drawer
-          title={labels[review.request.action]}
-          dismissible={!saving}
-          onClose={cancelReview}
-          footer={
-            <>
-              <button disabled={saving} onClick={cancelReview}>
-                Cancel
-              </button>
-              {review.result.eligible && confirm && (
-                <button
-                  className="primary"
-                  disabled={locked || expired || typed !== review.request.node}
-                  onClick={() => void submit(review.request.action, true)}
-                >
-                  {verb}
-                </button>
-              )}
-            </>
-          }
-        >
-          <Pair name="Worker">{review.request.node}</Pair>
-          <Pair name="Worker UID">{review.request.uid}</Pair>
-          <Pair name="Owner">{review.result.owner}</Pair>
+        <WorkerConfirmation review={review} history={previous ?? run} id={id} saving={saving}
+          locked={locked} expired={expired} typed={typed} setTyped={setTyped} cancelReview={cancelReview}
+          apply={() => void submit(review.request.action, true)} cordoned={p?.cordoned}
+          refresh={() => { setReview(undefined); check(); }} />
+      )}
+    </article>
+  );
+}
+
+function RunDetails({ drawer, close, detail, p, evidence, id, loading, blocked }: {
+  drawer: "Run history" | "Inspector";
+  close: () => void;
+  detail: OperationNodeDetail;
+  p?: EvacuationPreview;
+  evidence: ReturnType<typeof evacuationEvidence>;
+  id: string;
+  loading: boolean;
+  blocked: string;
+}) {
+  const { name, uid, architecture } = detail.node;
+  const { previous, history, returned } = evidence;
+  return (
+    <Drawer title={drawer} onClose={close}>
+      <Pair name="Worker">{name}</Pair>
+      {drawer === "Inspector" ? (
+        <>
+          <Pair name="UID">{uid}</Pair>
+          <Pair name="Revision">{p?.revision || "Unknown"}</Pair>
+          <Pair name="Architecture">{architecture}</Pair>
+          <Pair name="Readiness">{detail.node.ready}</Pair>
+        </>
+      ) : loading || blocked || previous ? (
+        <>
           {id && <Pair name="Run ID">{id}</Pair>}
-          <p>{review.result.impact}</p>
-          <p>{review.result.recovery}</p>
-          {(previous ?? run)?.steps.map((s) => (
-            <Pair key={s.uid} name={s.name}>
+          {loading ? <p role="status">Checking run history…</p>
+            : previous ? <p>This run belongs to another worker identity.</p>
+            : <p role="alert">Run details are unavailable. {blocked}</p>}
+        </>
+      ) : history ? (
+        <>
+          {returned && <p>Last completed return to service</p>}
+          <Pair name="Run ID">{history.id}</Pair>
+          <Pair name="Owner">{history.owner}</Pair>
+          <Pair name="Updated">{stamp(history.updatedAt)}</Pair>
+          {history.steps.map((s) => (
+            <Pair name={s.name} key={s.uid}>
               {s.detail}
             </Pair>
           ))}
-          <Findings items={review.result.findings} />
-          {confirm && review.result.eligible && (expired ? (
-            <div role="alert">
-              This review expired. Refresh the preflight and review again.{" "}
-              <button disabled={saving} onClick={() => { setReview(undefined); check(); }}>Refresh preflight</button>
-            </div>
-          ) : <p>Review expires {new Date(deadline).toLocaleString()}.</p>)}
-          {confirm && review.result.eligible && !expired && (
-            <label className="ev-confirm">
-              Type {review.request.node} to confirm
-              <input ref={input} autoComplete="off" value={typed} onChange={(e) => setTyped(e.target.value)} />
-            </label>
-          )}
-        </Drawer>
+        </>
+      ) : (
+        <p>No active run reported.</p>
       )}
-    </article>
+    </Drawer>
+  );
+}
+
+function WorkerConfirmation({
+  review, history, id, saving, locked, expired, typed, setTyped, cancelReview, apply, cordoned, refresh,
+}: {
+  review: WorkerReview;
+  history?: EvacuationRun;
+  id: string;
+  saving: boolean;
+  locked: boolean;
+  expired: boolean;
+  typed: string;
+  setTyped: (value: string) => void;
+  cancelReview: () => void;
+  apply: () => void;
+  cordoned?: boolean;
+  refresh: () => void;
+}) {
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => { input.current?.focus(); }, [review]);
+  const verb = maintenanceVerb(review.request.action, cordoned);
+  const confirm = review.result.confirm;
+  const deadline = (confirm?.expires ?? 0) * 1000;
+  return (
+    <Drawer
+      title={labels[review.request.action]}
+      dismissible={!saving}
+      onClose={cancelReview}
+      footer={
+        <>
+          <button disabled={saving} onClick={cancelReview}>
+            Cancel
+          </button>
+          {review.result.eligible && confirm && (
+            <button
+              className="primary"
+              disabled={locked || expired || typed !== review.request.node}
+              onClick={() => apply()}
+            >
+              {verb}
+            </button>
+          )}
+        </>
+      }
+    >
+      <Pair name="Worker">{review.request.node}</Pair>
+      <Pair name="Worker UID">{review.request.uid}</Pair>
+      <Pair name="Owner">{review.result.owner}</Pair>
+      {id && <Pair name="Run ID">{id}</Pair>}
+      <p>{review.result.impact}</p>
+      <p>{review.result.recovery}</p>
+      {(history)?.steps.map((s) => (
+        <Pair key={s.uid} name={s.name}>
+          {s.detail}
+        </Pair>
+      ))}
+      <Findings items={review.result.findings} />
+      {confirm && review.result.eligible && (expired ? (
+        <div role="alert">
+          This review expired. Refresh the preflight and review again.{" "}
+          <button disabled={saving} onClick={() => refresh()}>Refresh preflight</button>
+        </div>
+      ) : <p>Review expires {new Date(deadline).toLocaleString()}.</p>)}
+      {confirm && review.result.eligible && !expired && (
+        <label className="ev-confirm">
+          Type {review.request.node} to confirm
+          <input ref={input} autoComplete="off" value={typed} onChange={(e) => setTyped(e.target.value)} />
+        </label>
+      )}
+    </Drawer>
   );
 }

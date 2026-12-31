@@ -1,11 +1,11 @@
 import { vmSubmission } from "./vm-submission";
 import { useBoot } from "./boot";
 import { useGuestNetwork } from "./guest-network";
-import { BootKeys, BootReview } from "./ssh-keys";
+import { BootKeys } from "./ssh-keys";
 import { NamespaceField } from "./access";
 import { useLayoutEffect, useState } from "react";
 import type { FormEvent } from "react";
-import { Drawer, Pair } from "./components";
+import { Drawer } from "./components";
 import type {
   Disk,
   VMCreate,
@@ -15,7 +15,8 @@ import { TemplatePanel } from "./template-panel";
 import { NodePlacement } from "./placement";
 import { validNamespace } from "./model";
 import { useInstanceTypes } from "./create-vm-types";
-import { useId } from "react";
+import { ComputeSettings } from "./vm-compute";
+import { VMReview } from "./vm-review";
 import {
   Settings2,
   AlertCircle,
@@ -23,9 +24,7 @@ import {
   ChevronRight,
   Cpu,
   HardDrive,
-  Minus,
   Network,
-  Plus,
   Server,
 } from "lucide-react";
 import {
@@ -34,56 +33,11 @@ import {
   useTopology,
 } from "./boot-media";
 import {
-  evaluatePlacement, nodeChoice, selectMedia, typeKey, type NodeChoice, type Mode, type TypeName,
+  evaluatePlacement, nodeChoice, selectMedia, type NodeChoice, type Mode, type TypeName,
 } from "./vm-placement";
 import server from "./vm-server.svg";
 import "./create-vm.css";
 
-function Quantity({
-  label,
-  value,
-  set,
-  max,
-}: {
-  label: string;
-  value: number;
-  set: (n: number) => void;
-  max: number;
-}) {
-  const id = useId();
-  return (
-    <div>
-      <label htmlFor={id}>{label}</label>
-      <div className="quantity">
-        <button
-          type="button"
-          aria-label={"Decrease " + label}
-          disabled={value <= 1}
-          onClick={() => set(value - 1)}
-        >
-          <Minus />
-        </button>
-        <input
-          id={id}
-          required
-          type="number"
-          min={1}
-          max={max}
-          value={value || ""}
-          onChange={(e) => set(Number(e.target.value))}
-        />
-        <button
-          type="button"
-          aria-label={"Increase " + label}
-          disabled={value >= max}
-          onClick={() => set(value + 1)}
-        >
-          <Plus />
-        </button>
-      </div>
-    </div>
-  );
-}
 export function CreateVM({
   sourceDisk,
   used,
@@ -149,15 +103,16 @@ export function CreateVM({
   const [choice, selectNode] = useState<NodeChoice>();
   const { list, refresh } = useInstanceTypes(validNamespace(ns) ? ns : "");
   const types = list?.items ?? [];
-  const {
-    chosen, compatible, matches, sizes, computeReady, architecture, onlyArch,
-    scope, suggestedNode, hint, eligible, placement, conflict, media,
-    locality, uncertain, conflictSection, lost,
-  } = evaluatePlacement({
+  const sizing = evaluatePlacement({
     ns, disk, targetUID, sourceDisk, mode, boot, target, used, confirmed,
     bootTopology, targetTopology, nodes, override, revision, choice,
     types, profile, cpu, memoryGiB,
   });
+  const {
+    chosen, sizes, computeReady, architecture,
+    scope, suggestedNode, hint, eligible, placement, conflict, media,
+    locality, uncertain, conflictSection, lost,
+  } = sizing;
   if (choice && choice.scope !== scope) selectNode(undefined);
   if (lost) {
     // Discard the child’s UID and tolerations too. Going Back must fetch fresh evidence.
@@ -167,12 +122,7 @@ export function CreateVM({
   function resetPlacement() {
     reset(v => v + 1);
   }
-  const identity =
-    !ns || !validNamespace(ns) || (allowed && !allowed.includes(ns))
-      ? "Choose a writable namespace"
-      : !name || !validNamespace(name)
-        ? "Enter a valid VM name"
-        : "";
+  const identity = identityIssue(ns, name, allowed);
   const network = useGuestNetwork(
     ns,
     placement,
@@ -493,141 +443,12 @@ export function CreateVM({
                   {boot && <p className="disk-impact">{consequence}</p>}
                   {disk && media && <p role="status">{media}</p>}
                 </section>
-                <section id="build-compute" tabIndex={-1}>
-                  <h3>Compute</h3>
-                  <strong>Guest architecture</strong>
-                  <div
-                    className="arch-choice"
-                    role="group"
-                    aria-label="Guest architecture"
-                  >
-                    {(["amd64", "arm64"] as const).map((arch) => (
-                      <button
-                        key={arch}
-                        type="button"
-                        aria-pressed={architecture === arch}
-                        onClick={() => {
-                          setArch(arch);
-                          resetPlacement();
-                        }}
-                      >
-                        {arch.toUpperCase()}
-                      </button>
-                    ))}
-                  </div>
-                  <p>
-                    {!override && onlyArch
-                      ? "Suggested from host placement. "
-                      : ""}
-                    Check the image supports {architecture.toUpperCase()}.{" "}
-                    {nodes.length
-                      ? matches +
-                        " matching " +
-                        (matches === 1 ? "node" : "nodes") +
-                        " in inventory."
-                      : "Node inventory unavailable."}
-                  </p>
-                  <label className="field">
-                    Compute profile
-                    <select
-                      value={profile ? typeKey(profile) : ""}
-                      onChange={(e) => {
-                        const type = types.find(
-                          (t) => typeKey(t) === e.target.value,
-                        );
-                        setProfile(
-                          type
-                            ? { scope: type.scope, name: type.name }
-                            : undefined,
-                        );
-                      }}
-                    >
-                      <option value="">Manual CPU and memory</option>
-                      {profile && !chosen && (
-                        <option value={typeKey(profile)} disabled>
-                          {typeKey(profile)} ·{" "}
-                          {list ? "unavailable" : "checking"}
-                        </option>
-                      )}
-                      {types.map((t) => (
-                        <option
-                          key={typeKey(t)}
-                          value={typeKey(t)}
-                          disabled={
-                            !!t.architecture && t.architecture !== architecture
-                          }
-                        >
-                          {t.scope === "namespace" ? "Namespace" : "Cluster"} ·{" "}
-                          {t.name} · {t.cpu} vCPU · {t.memory}
-                          {t.architecture
-                            ? " · " + t.architecture.toUpperCase()
-                            : ""}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <div className="vm-discovery">
-                    <span role="status">
-                      {!list
-                        ? "Loading KubeVirt instance types…"
-                        : types.length
-                          ? types.length +
-                            " visible instance " +
-                            (types.length === 1 ? "type" : "types")
-                          : "No visible instance types"}
-                    </span>
-                    <button type="button" onClick={refresh} disabled={!list}>
-                      Refresh types
-                    </button>
-                  </div>
-                  {list?.warnings.map((w) => (
-                    <p key={w} className="notice">
-                      {w}
-                    </p>
-                  ))}
-                  {profile ? (
-                    compatible ? (
-                      <p className="notice">
-                        {profile.scope === "namespace"
-                          ? "Namespace " + ns
-                          : "Cluster"}{" "}
-                        · {profile.name} · {sizes}. KubeVirt applies the full
-                        instance type, including any placement or device
-                        requirements.
-                      </p>
-                    ) : (
-                      list && (
-                        <p role="alert" className="error">
-                          {typeKey(profile)} is unavailable for this
-                          architecture. Select another profile or use manual
-                          sizing.
-                        </p>
-                      )
-                    )
-                  ) : (
-                    <div className="builder-row">
-                      <Quantity
-                        label="Virtual CPUs"
-                        value={cpu}
-                        set={setCPU}
-                        max={128}
-                      />
-                      <Quantity
-                        label="Memory (GiB)"
-                        value={memoryGiB}
-                        set={setRam}
-                        max={1024}
-                      />
-                    </div>
-                  )}
-                  {dedicatedArm64 && architecture === "arm64" && (
-                    <p className="notice">
-                      This cluster reserves a whole host CPU for each ARM64
-                      vCPU. Choose a CPU Manager node with free cores. Instance
-                      types must request dedicated CPUs.
-                    </p>
-                  )}
-                </section>
+                <ComputeSettings
+                  sizing={sizing} ns={ns} profile={profile} list={list} refresh={refresh}
+                  hasNodes={!!nodes.length} override={override} dedicatedArm64={dedicatedArm64}
+                  cpu={cpu} memoryGiB={memoryGiB} setCPU={setCPU} setRam={setRam} setProfile={setProfile}
+                  chooseArchitecture={arch => { setArch(arch); resetPlacement(); }}
+                />
                 <section id="build-placement" tabIndex={-1}>
                   <h3>Placement</h3>
                   <p>{locality}</p>
@@ -704,72 +525,12 @@ export function CreateVM({
                 </section>
               </fieldset>
               {review && (
-                <div className="vm-review" id="build-review" tabIndex={-1}>
-                  <h3>Review virtual machine</h3>
-                  <h4>Identity {jump("identity")}</h4>
-                  <Pair name="Virtual machine">
-                    {ns}/{name}
-                  </Pair>
-                  {source && <Pair name="Started from template">{source}</Pair>}
-                  <h4>Compute {jump("compute")}</h4>
-                  <Pair name="Guest">{architecture.toUpperCase()}</Pair>
-                  <Pair name="Compute profile">
-                    {chosen
-                      ? (chosen.scope === "namespace"
-                          ? "Namespace"
-                          : "Cluster") +
-                        " · " +
-                        chosen.name
-                      : "Manual"}
-                  </Pair>
-                  <Pair name="CPU and memory">{sizes}</Pair>
-                  {dedicatedArm64 && architecture === "arm64" && (
-                    <Pair name="CPU placement">
-                      Dedicated cores on a CPU Manager node
-                    </Pair>
-                  )}
-                  <h4>Placement {jump("placement")}</h4>
-                  <Pair name="Placement">{placement?.node || "Automatic"}</Pair>
-                  <p>{locality}</p>
-                  {placement?.tolerations.map((t) => (
-                    <Pair key={t.key} name="Toleration">
-                      {t.key}={t.value} · {t.effect}
-                    </Pair>
-                  ))}
-                  <h4>Boot media {jump("media")}</h4>
-                  <Pair name={install ? "Installer ISO" : "Boot volume"}>
-                    {boot?.name || "Unavailable"}
-                    {boot?.format === "ISO" ? " · read-only" : ""}
-                  </Pair>
-                  {install && (
-                    <Pair name="Overwrite target">
-                      {target?.name || "Unavailable"}
-                    </Pair>
-                  )}
-                  <h4>Access {jump("access")}</h4>
-                  {firstBoot && hostname && (
-                    <Pair name="Guest hostname">{hostname}</Pair>
-                  )}
-                  {firstBoot && key.trim() && <BootReview value={key} />}
-                  <h4>Networking {jump("network")}</h4>
-                  {network.review}
-                  <h4>Firmware and boot order {jump("firmware")}</h4>
-                  {startup.review}
-                  {(!boot || (install && !target)) && (
-                    <p role="alert">Go back and select current media.</p>
-                  )}
-                  <p className="notice">
-                    The VM is created in the stopped state. {consequence}
-                    {install &&
-                      " Start it and open the console to install. After installation, stop the VM and put the target disk first in the boot order or detach the ISO."}
-                  </p>
-                  {changed && (
-                    <p role="alert">
-                      The configuration changed. Go back and review the current
-                      settings.
-                    </p>
-                  )}
-                </div>
+                <VMReview
+                  sizing={sizing} ns={ns} name={name} source={source} dedicatedArm64={dedicatedArm64}
+                  boot={boot} target={target} install={install} firstBoot={!!firstBoot} hostname={hostname}
+                  publicKey={key} network={network.review} startup={startup.review} consequence={consequence}
+                  changed={changed} jump={jump}
+                />
               )}
             </form>
           </div>
@@ -852,4 +613,11 @@ export function CreateVM({
       </div>
     </Drawer>
   );
+}
+
+
+function identityIssue(ns: string, name: string, allowed?: string[]) {
+  if (!ns || !validNamespace(ns) || (allowed && !allowed.includes(ns))) return "Choose a writable namespace";
+  if (!name || !validNamespace(name)) return "Enter a valid VM name";
+  return "";
 }
