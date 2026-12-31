@@ -61,10 +61,12 @@ function validate(m: Manifest) {
   const rule = resources.items.properties;
   for (const [i, r] of m.resources.entries()) {
     const path = "resources[" + i + "]";
-    objectKeys(r, path, resources.items.required);
+    objectKeys(r, path, Object.keys(rule));
     field(r.group, path + ".group", rule.group.pattern, rule.group.maxLength);
     field(r.version, path + ".version", rule.version.pattern);
     field(r.kind, path + ".kind", rule.kind.pattern);
+    if (r.listKind !== undefined)
+      field(r.listKind, path + ".listKind", rule.listKind.pattern);
     field(r.resource, path + ".resource", rule.resource.pattern);
     if (new RegExp(rule.kind.not.pattern).test(r.kind))
       throw new TypeError("Reserved " + path + ".kind");

@@ -27,8 +27,18 @@ type workloadTransport func(*http.Request) (*http.Response, error)
 
 func (f workloadTransport) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
-func workloadPage(code int, ns string) *http.Response {
-	body := fmt.Sprintf(`{"items":[{"metadata":{"namespace":%q,"name":"demo"}}]}`, ns)
+func workloadPage(code int, ns, resource string) *http.Response {
+	kind, version := map[string]string{
+		"deployments": "DeploymentList", "statefulsets": "StatefulSetList", "daemonsets": "DaemonSetList",
+		"pods": "PodList", "jobs": "JobList", "cronjobs": "CronJobList",
+	}[resource], "apps/v1"
+	switch resource {
+	case "pods":
+		version = "v1"
+	case "jobs", "cronjobs":
+		version = "batch/v1"
+	}
+	body := fmt.Sprintf(`{"apiVersion":%q,"kind":%q,"items":[{"metadata":{"namespace":%q,"name":"demo"}}]}`, version, kind, ns)
 	return &http.Response{StatusCode: code, Header: http.Header{"Content-Type": {"application/json"}}, Body: io.NopCloser(strings.NewReader(body))}
 }
 
@@ -103,9 +113,9 @@ func TestManagedWorkloadOrderAndDenials(t *testing.T) {
 				time.Sleep(time.Millisecond)
 			}
 			if ns == "denied" || resource == "pods" {
-				return workloadPage(403, ns), nil
+				return workloadPage(403, ns, resource), nil
 			}
-			return workloadPage(200, ns), nil
+			return workloadPage(200, ns, resource), nil
 		})
 		result, err := s.readManagedWorkloads(t.Context(), s.Cluster.Client(""), "", make(chan struct{}, 2))
 		want := []string{"slow · Pod: access denied", "denied access denied", "fast · Pod: access denied"}
@@ -125,7 +135,7 @@ func TestManagedWorkloadDeadlineAndFailure(t *testing.T) {
 		slots := make(chan struct{}, 2)
 		s := managedWorkloadServer(t, []string{"slow", "bad", "queued"}, func(r *http.Request) (*http.Response, error) {
 			if strings.Contains(r.URL.Path, "/bad/") {
-				return workloadPage(401, "bad"), nil
+				return workloadPage(401, "bad", "pods"), nil
 			}
 			if !strings.Contains(r.URL.Path, "/slow/") {
 				t.Errorf("unexpected request %s", r.URL.Path)
@@ -167,8 +177,8 @@ func BenchmarkManagedWorkloads(b *testing.B) {
 				lists.Add(1)
 				time.Sleep(time.Millisecond)
 				_, tail, _ := strings.Cut(r.URL.Path, "/namespaces/")
-				ns, _, _ := strings.Cut(tail, "/")
-				return workloadPage(200, ns), nil
+				ns, resource, _ := strings.Cut(tail, "/")
+				return workloadPage(200, ns, resource), nil
 			})
 			client := s.Cluster.Client("")
 			slots := make(chan struct{}, tc.n)

@@ -80,3 +80,20 @@ test("signature covers the exact encoded bytes with an independent trust anchor"
   );
   assert.equal(await verifySignature(data, "??", trust), false);
 });
+
+test("list kind override is retained without adding permissions", () => {
+  const draft = {
+    name: widgets.name,
+    version: widgets.version,
+    resources: [{ ...widgets.resources[0], listKind: "WidgetInventory" }],
+  };
+  const manifest = defineViewer(draft);
+  assert.equal(JSON.parse(new TextDecoder().decode(encode(manifest))).resources[0].listKind, "WidgetInventory");
+  assert.deepEqual(requirements(manifest), requirements(widgets));
+  for (const listKind of ["", null, "bad-kind"]) {
+    assert.throws(() => defineViewer({
+      ...draft,
+      resources: [{ ...widgets.resources[0], listKind }],
+    }), /listKind/);
+  }
+});

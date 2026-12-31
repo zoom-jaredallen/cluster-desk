@@ -18,6 +18,7 @@ import (
 	networking "k8s.io/api/networking/v1"
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
+	strict "sigs.k8s.io/json"
 )
 
 func (s *Server) registerApplicationTrace(route func(string, bool, func(http.ResponseWriter, *http.Request, *http.Client) error)) {
@@ -60,35 +61,40 @@ type traceObject struct {
 	meta.ObjectMeta `json:"metadata"`
 	Spec            struct {
 		networking.IngressSpec
-		SecretName string
-		Replicas   *int32
-		Paused     bool
+		SecretName string `json:"secretName"`
+		Replicas   *int32 `json:"replicas"`
+		Paused     bool   `json:"paused"`
 		Template   struct {
-			Metadata struct{ Labels map[string]string }
-		}
+			Metadata struct {
+				Labels map[string]string `json:"labels"`
+			} `json:"metadata"`
+		} `json:"template"`
 		Volumes []struct {
-			PersistentVolumeClaim *core.PersistentVolumeClaimVolumeSource
-		}
+			PersistentVolumeClaim *core.PersistentVolumeClaimVolumeSource `json:"persistentVolumeClaim"`
+		} `json:"volumes"`
 		Containers []struct {
-			Ports          []core.ContainerPort
-			ReadinessProbe *struct{}
-		}
-	}
-	Service   core.ServiceSpec `json:"-"`
-	Ports     []discovery.EndpointPort
-	Endpoints []discovery.Endpoint
+			Ports          []core.ContainerPort `json:"ports"`
+			ReadinessProbe *struct{}            `json:"readinessProbe"`
+		} `json:"containers"`
+	} `json:"spec"`
+	Service   core.ServiceSpec         `json:"-"`
+	Ports     []discovery.EndpointPort `json:"ports"`
+	Endpoints []discovery.Endpoint     `json:"endpoints"`
 	Status    struct {
-		LoadBalancer       core.LoadBalancerStatus
-		Phase, PodIP       string
-		PodIPs             []core.PodIP
-		ReadyReplicas      *int32
-		ObservedGeneration int64
-		LastScheduleTime   *meta.Time
+		LoadBalancer       core.LoadBalancerStatus `json:"loadBalancer"`
+		Phase              string                  `json:"phase"`
+		PodIP              string                  `json:"podIP"`
+		PodIPs             []core.PodIP            `json:"podIPs"`
+		ReadyReplicas      *int32                  `json:"readyReplicas"`
+		ObservedGeneration int64                   `json:"observedGeneration"`
+		LastScheduleTime   *meta.Time              `json:"lastScheduleTime"`
 		Conditions         []struct {
-			Type, Status, Reason string
-			ObservedGeneration   int64
-		}
-	}
+			Type               string `json:"type"`
+			Status             string `json:"status"`
+			Reason             string `json:"reason"`
+			ObservedGeneration int64  `json:"observedGeneration"`
+		} `json:"conditions"`
+	} `json:"status"`
 }
 
 func (o *traceObject) id() string { return o.Kind + "/" + string(o.UID) }
@@ -96,7 +102,8 @@ func (o *traceObject) id() string { return o.Kind + "/" + string(o.UID) }
 func decodeTraceObject(raw []byte, kind, ns, name string) (*traceObject, error) {
 	var o traceObject
 	version := traceResource(kind).GroupVersion().String()
-	if json.Unmarshal(raw, &o) != nil || !diagnosticIdentity(&o, ns, name) || !deliveryIdentityToken(string(o.UID)) || !deliveryIdentityToken(o.ResourceVersion) ||
+	issues, err := strict.UnmarshalStrict(raw, &o, strict.DisallowDuplicateFields)
+	if err != nil || len(issues) != 0 || !diagnosticIdentity(&o, ns, name) || !deliveryIdentityToken(string(o.UID)) || !deliveryIdentityToken(o.ResourceVersion) ||
 		(o.Kind != "" && o.Kind != kind) || (o.APIVersion != "" && o.APIVersion != version) ||
 		(name != "" && (o.Kind == "" || o.APIVersion == "")) {
 		return nil, errBadPage
@@ -105,19 +112,15 @@ func decodeTraceObject(raw []byte, kind, ns, name string) (*traceObject, error) 
 	o.ManagedFields = nil
 	o.Annotations = map[string]string{"meta.helm.sh/release-name": o.Annotations["meta.helm.sh/release-name"], "meta.helm.sh/release-namespace": o.Annotations["meta.helm.sh/release-namespace"]}
 	if kind == "Service" {
-		var svc struct{ Spec core.ServiceSpec }
+		var svc struct {
+			Spec core.ServiceSpec `json:"spec"`
+		}
 		if json.Unmarshal(raw, &svc) != nil {
 			return nil, errBadPage
 		}
 		o.Service = svc.Spec
 	}
 	return &o, nil
-}
-
-type tracePage struct {
-	meta.TypeMeta
-	meta.ListMeta `json:"metadata"`
-	Items         []json.RawMessage `json:"items"`
 }
 
 type traceInventory struct {
@@ -159,12 +162,10 @@ func (g *traceGraph) list(kind string) *traceInventory {
 			return "", errReadBudget
 		}
 		g.budget--
-		var page tracePage
-		if err := g.clients.ListPage(g.ctx, res, g.ns, opts.Continue, opts.Limit, &page); err != nil {
+		target := kube.PageResource{GroupVersionResource: res, Kind: kind}
+		page, err := kube.ReadResourcePage[json.RawMessage](g.ctx, g.clients, target, g.ns, kube.PageQuery{Continue: opts.Continue, Limit: opts.Limit})
+		if err != nil {
 			return "", err
-		}
-		if page.Kind != kind+"List" || page.APIVersion != res.GroupVersion().String() || page.Items == nil || len(page.Items) > int(opts.Limit) {
-			return "", errBadPage
 		}
 		for _, raw := range page.Items {
 			o, err := decodeTraceObject(raw, kind, g.ns, "")

@@ -166,7 +166,17 @@ func TestPKIEmptyConsumerCoverage(t *testing.T) {
 			fmt.Fprint(w, `{"apiVersion":"cert-manager.io/v1","kind":"IssuerList","items":[]}`)
 			return
 		}
-		fmt.Fprint(w, `{"apiVersion":"v1","kind":"List","items":[]}`)
+		parts := strings.Split(r.URL.Path, "/")
+		kind := map[string]string{
+			"deployments": "DeploymentList", "statefulsets": "StatefulSetList", "daemonsets": "DaemonSetList",
+			"jobs": "JobList", "cronjobs": "CronJobList", "gateways": "GatewayList",
+		}[parts[len(parts)-1]]
+		if kind == "" || len(parts) < 4 {
+			t.Errorf("unexpected consumer request %s", r.URL.Path)
+			http.NotFound(w, r)
+			return
+		}
+		fmt.Fprintf(w, `{"apiVersion":%q,"kind":%q,"items":[]}`, parts[2]+"/"+parts[3], kind)
 	}))
 	defer up.Close()
 	report := newPKIReport()

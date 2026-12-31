@@ -88,15 +88,12 @@ func (r *Registry) ReadPage(ctx context.Context, c *http.Client, base, ns, name,
 		} else {
 			for _, o := range page.Items {
 				if o.Metadata.Namespace != "" && (ns == "" || o.Metadata.Namespace == ns) {
-					out.Items = append(out.Items, projection.Project(res, o, m.viewer.APIVersion == manifestV2))
+					out.Items = append(out.Items, projection.Project(res, o.Object, m.viewer.APIVersion == manifestV2))
 				}
 			}
 		}
-		if page.Metadata.Continue != "" {
-			if pos.Continue == page.Metadata.Continue {
-				return Result{}, &APIError{502, "Repeated Kubernetes cursor"}
-			}
-			pos.Continue = page.Metadata.Continue
+		if page.Continue != "" {
+			pos.Continue = page.Continue
 		} else {
 			pos.Resource++
 			pos.Continue = ""

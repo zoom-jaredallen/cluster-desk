@@ -163,7 +163,7 @@ func (q longhornRequest) list(res longhornResource, selector string, visit func(
 		return err
 	}
 	return longhornPages(q.ctx, selector, func(ctx context.Context, options meta.ListOptions) ([]unstructured.Unstructured, string, error) {
-		return q.c.ObjectPage(ctx, longhornGV.WithResource(res.plural), res.kind, q.providerNamespace, options)
+		return q.c.ObjectPage(ctx, longhornGV.WithResource(res.plural), res.kind, q.providerNamespace, kube.PageQuery{Limit: options.Limit, Continue: options.Continue, LabelSelector: options.LabelSelector})
 	}, func(item *unstructured.Unstructured) error {
 		if !q.expected(item, res) {
 			return kube.E(502, "Longhorn returned an unexpected object identity.")
@@ -269,7 +269,7 @@ func (q longhornRequest) inventory(report *client.LonghornInventory) error {
 		if len(bindings) == 0 {
 			// Discovery alone cannot prove list access. One valid page is
 			// enough when no provider volume could have a scoped binding.
-			items, _, err := q.c.ObjectPage(q.ctx, longhornGV.WithResource(longhornVolumes.plural), longhornVolumes.kind, q.providerNamespace, meta.ListOptions{Limit: 1})
+			items, _, err := q.c.ObjectPage(q.ctx, longhornGV.WithResource(longhornVolumes.plural), longhornVolumes.kind, q.providerNamespace, kube.PageQuery{Limit: 1})
 			if err != nil {
 				return err
 			}

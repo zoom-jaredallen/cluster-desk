@@ -2,69 +2,93 @@ package modules
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 
 	"clusterdesk.local/clusterdesk/internal/kube"
 	"clusterdesk.local/clusterdesk/internal/projection"
-	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	strict "sigs.k8s.io/json"
 )
 
-type resourcePage struct {
-	meta.TypeMeta `json:",inline"`
-	Metadata      struct {
-		Continue string `json:"continue"`
-	} `json:"metadata"`
-	Items []resourceObject `json:"items"`
+type projectedRow struct {
+	Kind       json.RawMessage `json:"kind"`
+	APIVersion json.RawMessage `json:"apiVersion"`
+	projection.Object
+}
+
+type resourcePage = kube.ResourcePage[projectedRow]
+
+func pageResource(res resource) kube.PageResource {
+	return kube.PageResource{GroupVersionResource: gvr(res), Kind: res.Kind, ListKind: string(res.ListKind)}
+}
+
+func matchingType(value json.RawMessage, wanted string) bool {
+	if value == nil {
+		return true
+	}
+	var decoded string
+	return json.Unmarshal(value, &decoded) == nil && decoded == wanted
 }
 
 func listPage(ctx context.Context, c *kube.Clients, res resource, custom bool, namespace, cursor string) (resourcePage, error) {
-	const limit = 100
+	query := kube.PageQuery{Continue: cursor, Limit: 100}
+	id := pageResource(res)
 	var page resourcePage
+	var err error
 	if custom {
-		data, err := c.ViewerPage(ctx, gvr(res), namespace, cursor, limit)
-		if err != nil {
-			return resourcePage{}, err
+		var data []byte
+		data, err = c.ViewerPage(ctx, gvr(res), namespace, query)
+		if err == nil {
+			page, err = decodeCustomPage(data, id, query)
 		}
-		page, err = decodeCustomPage(data, limit)
-		if err != nil {
-			return resourcePage{}, err
-		}
-	} else if err := c.ListPage(ctx, gvr(res), namespace, cursor, limit, &page); err != nil {
+	} else {
+		page, err = kube.ReadResourcePage[projectedRow](ctx, c, id, namespace, query)
+	}
+	if err != nil {
 		return resourcePage{}, err
 	}
-	if page.Items == nil || len(page.Items) > limit {
-		return resourcePage{}, errors.New("invalid resource page size")
+	if err := ctx.Err(); err != nil {
+		return resourcePage{}, err
 	}
-	// The reader separately filters rows without an exact namespace match.
-	for i := range page.Items {
-		if page.Items[i].Metadata.Name == "" {
-			return resourcePage{}, errors.New("missing resource name")
+	version := id.GroupVersion().String()
+	for _, row := range page.Items {
+		if !matchingType(row.Kind, id.Kind) || !matchingType(row.APIVersion, version) || row.Metadata.Name == "" {
+			return resourcePage{}, errors.New("invalid resource identity")
 		}
 	}
+	// The reader separately filters rows without an exact namespace match.
 	return page, nil
 }
 
-func decodeCustomPage(data []byte, limit int) (resourcePage, error) {
+func decodeCustomPage(data []byte, id kube.PageResource, query kube.PageQuery) (resourcePage, error) {
 	var page resourcePage
-	// Unlike encoding/json this decoder never folds field names. A field of
-	// another type can be valid for a CRD, so retain the exact-key fallback.
-	if err := strict.UnmarshalCaseSensitivePreserveInts(data, &page); err != nil {
-		var raw struct {
-			Metadata struct {
-				Continue string `json:"continue"`
-			} `json:"metadata"`
-			Items []map[string]any `json:"items"`
-		}
-		if e := strict.UnmarshalCaseSensitivePreserveInts(data, &raw); e != nil || raw.Items == nil || len(raw.Items) > limit {
+	issues, err := strict.UnmarshalStrict(data, &page, strict.DisallowDuplicateFields)
+	if len(issues) > 0 {
+		return resourcePage{}, errors.New("duplicate resource page fields")
+	}
+	if err == nil {
+		if !id.MatchesList(page.TypeMeta) || !kube.ValidPageBoundary(query, page.Continue, len(page.Items), page.Items != nil) {
 			return resourcePage{}, errors.New("invalid custom resource page")
 		}
-		page = resourcePage{Items: make([]resourceObject, len(raw.Items))}
-		page.Metadata.Continue = raw.Metadata.Continue
-		for i, v := range raw.Items {
-			page.Items[i] = projection.Custom(v)
+		return page, nil
+	}
+	// A custom schema can give a familiar field a different type. Retain
+	// exact-key projection in that case, after validating the same envelope.
+	raw, err := kube.DecodeResourcePage[map[string]any](data, id, query)
+	if err != nil {
+		return resourcePage{}, err
+	}
+	page = resourcePage{TypeMeta: raw.TypeMeta, ListMeta: raw.ListMeta, Items: make([]projectedRow, len(raw.Items))}
+	version := id.GroupVersion().String()
+	for i, row := range raw.Items {
+		if kind, found := row["kind"]; found && kind != id.Kind {
+			return resourcePage{}, errors.New("unexpected custom resource kind")
 		}
+		if apiVersion, found := row["apiVersion"]; found && apiVersion != version {
+			return resourcePage{}, errors.New("unexpected custom resource version")
+		}
+		page.Items[i].Object = projection.Custom(row)
 	}
 	return page, nil
 }

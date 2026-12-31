@@ -456,13 +456,13 @@ func (q *evacuationLive) budgets(ns string) diagnosticList[policy.PodDisruptionB
 		return page
 	}
 	page := diagnosticRead(q.ctx, []string{ns}, meta.ListOptions{}, func(scope string, o meta.ListOptions) ([]policy.PodDisruptionBudget, string, error) {
-		var list policy.PodDisruptionBudgetList
-		err := q.c.ListPage(q.ctx, policy.SchemeGroupVersion.WithResource("poddisruptionbudgets"), scope, o.Continue, o.Limit, &list)
+		res := kube.PageResource{GroupVersionResource: policy.SchemeGroupVersion.WithResource("poddisruptionbudgets"), Kind: "PodDisruptionBudget"}
+		list, err := kube.ReadResourcePage[policy.PodDisruptionBudget](q.ctx, q.c, res, scope, kube.PageQuery{Continue: o.Continue, Limit: o.Limit})
 		if err != nil {
 			return nil, "", err
 		}
 		for i := range list.Items {
-			if !diagnosticIdentity(&list.Items[i], scope, "") {
+			if row := &list.Items[i]; !res.MatchesItem(row.Kind, row.APIVersion) || !diagnosticIdentity(row, scope, "") {
 				return nil, "", kube.E(502, "Invalid PodDisruptionBudget identity.")
 			}
 		}
@@ -623,13 +623,13 @@ func (q *evacuationLive) longhorn(v evacuationVolume, node string) (string, bool
 func (q *evacuationLive) storageAttached(v evacuationVolume, node string) bool {
 	if q.attachments == nil {
 		list := diagnosticRead(q.ctx, []string{""}, meta.ListOptions{}, func(_ string, o meta.ListOptions) ([]storage.VolumeAttachment, string, error) {
-			var page storage.VolumeAttachmentList
-			err := q.c.ListPage(q.ctx, storage.SchemeGroupVersion.WithResource("volumeattachments"), "", o.Continue, o.Limit, &page)
+			res := kube.PageResource{GroupVersionResource: storage.SchemeGroupVersion.WithResource("volumeattachments"), Kind: "VolumeAttachment"}
+			page, err := kube.ReadResourcePage[storage.VolumeAttachment](q.ctx, q.c, res, "", kube.PageQuery{Continue: o.Continue, Limit: o.Limit})
 			if err != nil {
 				return nil, "", err
 			}
 			for i := range page.Items {
-				if !diagnosticIdentity(&page.Items[i], "", "") {
+				if row := &page.Items[i]; !res.MatchesItem(row.Kind, row.APIVersion) || !diagnosticIdentity(row, "", "") {
 					return nil, "", fmt.Errorf("invalid volume attachment identity")
 				}
 			}

@@ -84,14 +84,12 @@ func adviceVPA(ctx context.Context, k *kube.Clients, api coreclient.CoreV1Interf
 	}) {
 		return bad
 	}
-	var list u.UnstructuredList
-	if err := k.ListPage(ctx, gvr, d.Namespace, "", 100, &list); err != nil ||
-		list.GetAPIVersion() != gvr.GroupVersion().String() || list.GetKind() != "VerticalPodAutoscalerList" ||
-		list.Items == nil || len(list.Items) > 100 || list.GetContinue() != "" {
+	items, next, err := k.ObjectPage(ctx, gvr, "VerticalPodAutoscaler", d.Namespace, kube.PageQuery{Limit: 100})
+	if err != nil || next != "" {
 		return bad
 	}
-	for i := range list.Items {
-		item := &list.Items[i]
+	for i := range items {
+		item := &items[i]
 		if !diagnosticIdentity(item, d.Namespace, "") {
 			return bad
 		}

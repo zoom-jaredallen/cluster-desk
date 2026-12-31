@@ -14,20 +14,17 @@ import (
 
 // A scaled-to-zero application or a suspended CronJob may have no Pods.
 // Decode only the template from the caller's paginated workload responses.
-type pkiTemplates struct {
-	meta.TypeMeta `json:",inline"`
-	meta.ListMeta `json:"metadata"`
-	Items         []struct {
-		meta.ObjectMeta `json:"metadata"`
-		Spec            struct {
-			Template    core.PodTemplateSpec `json:"template"`
-			JobTemplate struct {
-				Spec struct {
-					Template core.PodTemplateSpec `json:"template"`
-				} `json:"spec"`
-			} `json:"jobTemplate"`
-		} `json:"spec"`
-	} `json:"items"`
+type pkiTemplate struct {
+	meta.TypeMeta   `json:",inline"`
+	meta.ObjectMeta `json:"metadata"`
+	Spec            struct {
+		Template    core.PodTemplateSpec `json:"template"`
+		JobTemplate struct {
+			Spec struct {
+				Template core.PodTemplateSpec `json:"template"`
+			} `json:"spec"`
+		} `json:"jobTemplate"`
+	} `json:"spec"`
 }
 
 func pkiOtherConsumers(ctx context.Context, c *kube.Clients, ns, secret string, report *client.PKIReport) {
@@ -36,17 +33,15 @@ func pkiOtherConsumers(ctx context.Context, c *kube.Clients, ns, secret string, 
 	} {
 		gvr := schema.GroupVersionResource{Group: kind.group, Version: "v1", Resource: kind.resource}
 		pkiCollect(ctx, report, kind.name+" templates", []string{ns}, func(_ string, o meta.ListOptions) ([]client.PKIRecord, string, error) {
-			var list pkiTemplates
-			if err := c.ListPage(ctx, gvr, ns, o.Continue, o.Limit, &list); err != nil {
+			res := kube.PageResource{GroupVersionResource: gvr, Kind: kind.name}
+			list, err := kube.ReadResourcePage[pkiTemplate](ctx, c, res, ns, kube.PageQuery{Continue: o.Continue, Limit: o.Limit})
+			if err != nil {
 				return nil, "", err
-			}
-			if list.Items == nil {
-				return nil, "", pkiStale()
 			}
 			rows := []client.PKIRecord{}
 			for i := range list.Items {
 				item := &list.Items[i]
-				if !diagnosticIdentity(item, ns, item.Name) {
+				if !res.MatchesItem(item.Kind, item.APIVersion) || !diagnosticIdentity(item, ns, item.Name) {
 					return nil, "", pkiStale()
 				}
 				spec := item.Spec.Template.Spec
@@ -91,17 +86,15 @@ func pkiOtherConsumers(ctx context.Context, c *kube.Clients, ns, secret string, 
 		return
 	}
 	pkiCollect(ctx, report, "Local Gateway listeners", []string{ns}, func(_ string, o meta.ListOptions) ([]client.PKIRecord, string, error) {
-		var list gatewayv1.GatewayList
-		if err := c.ListPage(ctx, gvr, ns, o.Continue, o.Limit, &list); err != nil {
+		res := kube.PageResource{GroupVersionResource: gvr, Kind: "Gateway"}
+		list, err := kube.ReadResourcePage[gatewayv1.Gateway](ctx, c, res, ns, kube.PageQuery{Continue: o.Continue, Limit: o.Limit})
+		if err != nil {
 			return nil, "", err
-		}
-		if list.Items == nil {
-			return nil, "", pkiStale()
 		}
 		rows := []client.PKIRecord{}
 		for i := range list.Items {
 			v := &list.Items[i]
-			if !diagnosticIdentity(v, ns, v.Name) {
+			if !res.MatchesItem(v.Kind, v.APIVersion) || !diagnosticIdentity(v, ns, v.Name) {
 				return nil, "", pkiStale()
 			}
 			if pkiGatewayUses(v, secret) {

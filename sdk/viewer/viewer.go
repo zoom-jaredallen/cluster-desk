@@ -27,6 +27,7 @@ type Resource struct {
 	Version  string            `json:"version"`
 	Resource string            `json:"resource"`
 	Kind     string            `json:"kind"`
+	ListKind string            `json:"listKind,omitempty"`
 	Columns  map[string]string `json:"columns"`
 }
 

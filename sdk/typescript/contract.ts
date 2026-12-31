@@ -61,6 +61,11 @@ export const schema = {
               "pattern": "^[Ss][Ee][Cc][Rr][Ee][Tt]$"
             }
           },
+          "listKind": {
+            "type": "string",
+            "pattern": "^[A-Z][A-Za-z0-9]{0,62}$",
+            "description": "Exact list envelope kind for a resource with a nonstandard list kind. Defaults to the declared kind plus List."
+          },
           "columns": {
             "type": "object",
             "minProperties": 1,
@@ -102,6 +107,7 @@ export type Resource = {
   version: string;
   resource: string;
   kind: string;
+  listKind?: string;
   columns: Readonly<Record<string, Projection>>;
 };
 export type Manifest = {

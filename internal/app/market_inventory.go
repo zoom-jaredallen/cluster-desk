@@ -67,7 +67,7 @@ func marketInventory(ctx context.Context, c *kube.Clients, gvr schema.GroupVersi
 	} else {
 		err := scopedPages(ctx, ns, func(opts meta.ListOptions) ([]u.Unstructured, string, error) {
 			opts.LabelSelector = marketLabel
-			return c.ObjectPage(ctx, gvr, kind, ns, opts)
+			return c.ObjectPage(ctx, gvr, kind, ns, kube.PageQuery{Limit: opts.Limit, Continue: opts.Continue, LabelSelector: opts.LabelSelector})
 		}, add)
 		if err != nil {
 			return workErr(err)

@@ -270,7 +270,7 @@ func (q incidentReader) scan(gvr schema.GroupVersionResource, kind, selector str
 	ctx, cancel := context.WithTimeout(q.ctx, 4*time.Second)
 	defer cancel()
 	read := diagnosticRead(ctx, q.access.scopes, meta.ListOptions{LabelSelector: selector}, func(ns string, opts meta.ListOptions) ([]struct{}, string, error) {
-		items, next, err := q.c.ObjectPage(ctx, gvr, kind, ns, opts)
+		items, next, err := q.c.ObjectPage(ctx, gvr, kind, ns, kube.PageQuery{Limit: opts.Limit, Continue: opts.Continue, LabelSelector: opts.LabelSelector})
 		if err != nil {
 			return nil, "", err
 		}

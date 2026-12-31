@@ -338,20 +338,19 @@ type imageInventoryItem[T any] interface {
 
 func imageObservationPage[T any, Item imageInventoryItem[T]](ctx context.Context, c *kube.Clients, ns, group, resource, kind string) ([]Item, bool, error) {
 	gvr := schema.GroupVersionResource{Group: group, Version: "v1", Resource: resource}
-	raw, err := c.ViewerPage(ctx, gvr, ns, "", imagePageSize)
+	query := kube.PageQuery{Limit: imagePageSize}
+	raw, err := c.ViewerPage(ctx, gvr, ns, query)
 	if err != nil {
 		return nil, false, err
 	}
-	var page struct {
-		meta.TypeMeta
-		meta.ListMeta `json:"metadata"`
-		Items         []Item `json:"items"`
-	}
+	res := kube.PageResource{GroupVersionResource: gvr, Kind: kind}
+	page, err := kube.DecodeResourcePage[Item](raw, res, query)
 	invalid := kube.E(502, "Kubernetes returned incomplete image inventory.")
-	issues, err := strict.UnmarshalStrict(raw, &page, strict.DisallowDuplicateFields)
-	version := gvr.GroupVersion().String()
-	if err != nil || len(issues) != 0 || page.Kind != kind+"List" || page.APIVersion != version || page.Items == nil || len(page.Items) > imagePageSize || page.ResourceVersion == "" {
+	if err != nil || page.ResourceVersion == "" {
 		return nil, false, invalid
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, false, err
 	}
 	if page.RemainingItemCount != nil && *page.RemainingItemCount < 0 {
 		return nil, false, invalid
@@ -362,7 +361,7 @@ func imageObservationPage[T any, Item imageInventoryItem[T]](ctx context.Context
 			return nil, false, invalid
 		}
 		identity := item.GetObjectKind().GroupVersionKind()
-		if identity.Kind != "" && identity.Kind != kind || !identity.GroupVersion().Empty() && identity.GroupVersion().String() != version {
+		if !res.MatchesItem(identity.Kind, identity.GroupVersion().String()) {
 			return nil, false, invalid
 		}
 		names[item.GetName()], uids[item.GetUID()] = true, true
