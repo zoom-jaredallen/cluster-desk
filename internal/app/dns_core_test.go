@@ -70,6 +70,12 @@ func newCoreFixture() coreFixture {
 
 func (f coreFixture) clients(t *testing.T) (*kube.Clients, chan string) {
 	t.Helper()
+	srv, patches := f.upstream(t)
+	return kube.NewClients(srv.URL, srv.Client()), patches
+}
+
+func (f coreFixture) upstream(t *testing.T) (*httptest.Server, chan string) {
+	t.Helper()
 	const base = "/api/v1/namespaces/kube-system/"
 	const custom = base + "configmaps/coredns-custom"
 	data := map[string][]byte{}
@@ -79,6 +85,10 @@ func (f coreFixture) clients(t *testing.T) (*kube.Clients, chan string) {
 	patches := make(chan string, 4)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
+		if r.URL.Path == base+"configmaps/"+dnsRegistryName {
+			certTestError(w, 404, "absent")
+			return
+		}
 		if r.URL.Path == "/apis/authorization.k8s.io/v1/selfsubjectaccessreviews" {
 			var q struct {
 				Spec struct {
@@ -129,7 +139,7 @@ func (f coreFixture) clients(t *testing.T) (*kube.Clients, chan string) {
 		w.Write(body)
 	}))
 	t.Cleanup(srv.Close)
-	return kube.NewClients(srv.URL, srv.Client()), patches
+	return srv, patches
 }
 
 func coreIntent() client.DNSIntent {
