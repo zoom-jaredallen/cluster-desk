@@ -1,3 +1,4 @@
+import type { useModuleInventory } from "./use-console-inventory";
 import { hostReading, HostUsage } from "./host-usage";
 import { ViewerTable } from "./viewer-table";
 import { guestURL } from "./vm-route";
@@ -632,6 +633,44 @@ function InventoryTable({
           }
         />
       </section>
+    </>
+  );
+}
+
+// Keep navigation mounted while resetting filters and selection for each batch.
+export function InventoryCatalog({
+  inventory,
+  namespace,
+  ...props
+}: Omit<Props, "items"> & {
+  inventory: ReturnType<typeof useModuleInventory>;
+  namespace: string;
+}) {
+  const { mod, token, tokens, pagedViewer, moveBatch } = inventory;
+  return (
+    <>
+      {pagedViewer && (tokens.length > 0 || mod.data?.next) && (
+        <nav className="viewer-pages" aria-label="Kubernetes result pages">
+          <span role="status" aria-atomic="true">
+            Batch {tokens.length + 1} · Search, filters and sorting apply to this batch
+          </span>
+          <button disabled={!tokens.length} onClick={() => moveBatch([])}>
+            First batch
+          </button>
+          <button disabled={!tokens.length} onClick={() => moveBatch(tokens.slice(0, -1))}>
+            Previous batch
+          </button>
+          <button
+            disabled={!mod.data?.next || mod.busy}
+            onClick={() => {
+              if (mod.data?.next) moveBatch([...tokens, mod.data.next]);
+            }}
+          >
+            Next batch
+          </button>
+        </nav>
+      )}
+      <Catalog key={props.page + namespace + token} {...props} items={mod.data?.items || []} />
     </>
   );
 }

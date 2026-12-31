@@ -59,8 +59,8 @@ const SignIn = onDemand<Parameters<typeof import("./sign-in").SignIn>[0]>(
 const Handover = onDemand<Parameters<typeof import("./sign-in").Handover>[0]>(
   () => import("./sign-in").then((m) => ({ default: m.Handover })),
 );
-const Catalog = onDemand<Parameters<typeof import("./catalog").Catalog>[0]>(
-  () => import("./catalog").then((m) => ({ default: m.Catalog })),
+const InventoryCatalog = onDemand<Parameters<typeof import("./catalog").InventoryCatalog>[0]>(
+  () => import("./catalog").then((m) => ({ default: m.InventoryCatalog })),
 );
 const Platform = onDemand<Parameters<typeof import("./platform").Platform>[0]>(
   () => import("./platform").then((m) => ({ default: m.Platform })),
@@ -88,12 +88,8 @@ const Launcher = onDemand<Parameters<typeof import("./launcher").default>[0]>(()
 const Marketplace = onDemand<
   Parameters<typeof import("./marketplace").Marketplace>[0]
 >(() => import("./marketplace").then((m) => ({ default: m.Marketplace })));
-const ResourceWorkspace = onDemand<
-  Parameters<typeof import("./resource-workspace").ResourceWorkspace>[0]
->(() =>
-  import("./resource-workspace").then((m) => ({
-    default: m.ResourceWorkspace,
-  })),
+const ResourceScreen = onDemand<Parameters<typeof import("./resource-screen").default>[0]>(
+  () => import("./resource-screen"),
 );
 const Certificates = import.meta.env.DEV
   ? lazy(() =>
@@ -205,7 +201,7 @@ function Console({ loginState, revision, setRev }: {
   });
   const { inv, snapshot: s, history, totals, refreshInventory, inventoryRevision } =
     useConsoleInventory(needsInventory, namespace, readScope, revision);
-  const { mod, singleKind, tokens, token, pagedViewer, moveBatch, retryBatch, refreshModule, moduleRevision } =
+  const moduleInventory =
     useModuleInventory({
       page, namespace, readScope, revision,
       moduleID: enabled && optional && (!observePage || proxyViewer) &&
@@ -214,6 +210,7 @@ function Console({ loginState, revision, setRev }: {
       watch: !sheet,
       pollOnly: session.data?.mode === "managed" && !session.data.allNamespaceAdmin && !namespace,
     });
+  const { mod, singleKind, tokens, pagedViewer, moveBatch, retryBatch, refreshModule, moduleRevision } = moduleInventory;
   const result = activityPage ? activity : optional ? mod : inv;
   const activeItem = itemPage
     ? resolveResource(page, networkQuery, s, mod.data?.items || [])
@@ -594,43 +591,12 @@ function Console({ loginState, revision, setRev }: {
                   />
                   {itemPage ? (
                     activeItem ? (
-                      <ResourceWorkspace
-                        key={JSON.stringify([
-                          page,
-                          namespace,
-                          networkQuery.get("target"),
-                          networkQuery.get("itemKind"),
-                          page === "workloads" && canPropose,
-                          detail,
-                          networkQuery.get("uid"),
-                          session.data?.role,
-                          session.data?.username,
-                          session.data?.mode,
-                          writable,
-                        ])}
-                        selection={activeItem}
-                        canPropose={canPropose}
-                        page={page}
-                        namespace={namespace}
-                        s={s}
-                        local={session.data?.mode === "local"}
-                        allowed={allowed}
-                        admin={admin}
-                        writable={
-                          "namespace" in activeItem.item &&
-                          canWrite(session.data, activeItem.item.namespace) &&
-                          !moduleMissing
-                        }
-                        operationsEnabled={operationsEnabled}
-                        routingEnabled={routingEnabled}
-                        storageEnabled={storageEnabled}
-                        guestsEnabled={vmsEnabled}
-                        canUpload={session.data?.uploadConfigured === true}
+                      <ResourceScreen
+                        selection={activeItem} state={navigationState} identity={session.data}
+                        access={access} routingEnabled={routingEnabled} snapshot={s}
                         revision={optional ? moduleRevision : inventoryRevision}
                         refresh={optional ? refreshModule : refreshInventory}
-                        edit={setSheet}
-                        diskDone={diskDone}
-                        workloadDone={workloadDone}
+                        diskDone={diskDone} workloadDone={workloadDone}
                       />
                     ) : pagedViewer && mod.data?.next && !mod.data.items.some((row) =>
                       row.name === networkQuery.get("item") &&
@@ -701,49 +667,11 @@ function Console({ loginState, revision, setRev }: {
                       )}
                     />
                   ) : (
-                    <>
-                      {pagedViewer && (tokens.length > 0 || mod.data?.next) && (
-                        <nav
-                          className="viewer-pages"
-                          aria-label="Kubernetes result pages"
-                        >
-                          <span role="status" aria-atomic="true">
-                            Batch {tokens.length + 1} · Search, filters and sorting
-                            apply to this batch
-                          </span>
-                          <button
-                            disabled={!tokens.length}
-                            onClick={() => moveBatch([])}
-                          >
-                            First batch
-                          </button>
-                          <button
-                            disabled={!tokens.length}
-                            onClick={() => moveBatch(tokens.slice(0, -1))}
-                          >
-                            Previous batch
-                          </button>
-                          <button
-                            disabled={!mod.data?.next || mod.busy}
-                            onClick={() => {
-                              if (mod.data?.next)
-                                moveBatch([...tokens, mod.data.next]);
-                            }}
-                          >
-                            Next batch
-                          </button>
-                        </nav>
-                      )}
-                      <Catalog
-                        key={page + namespace + token}
-                        page={page}
-                        s={s}
-                        items={mod.data?.items || []}
-                        select={pick}
-                        canManage={(ns) => canWrite(session.data, ns)}
-                        refresh={optional ? refreshModule : refreshInventory}
-                      />
-                    </>
+                    <InventoryCatalog
+                      inventory={moduleInventory} namespace={namespace} page={page} s={s}
+                      select={pick} canManage={(ns) => canWrite(session.data, ns)}
+                      refresh={optional ? refreshModule : refreshInventory}
+                    />
                   )}
                 </>
               ) : null}
