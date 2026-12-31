@@ -175,11 +175,11 @@ func (d *Desk) remoteStatus() (*client.RemoteStatus, error) {
 		rev := sha256.Sum256(raw)
 		summary := r.summary.Load()
 		if summary == nil || summary.revision != rev {
-			j, err := readRemoteJournal(raw)
+			view, err := readRemoteDisplay(raw)
 			if err != nil {
 				return err
 			}
-			summary = &remoteSummary{revision: rev, status: j.Status}
+			summary = &remoteSummary{revision: rev, status: view}
 			r.summary.Store(summary)
 		}
 		status = summary.status

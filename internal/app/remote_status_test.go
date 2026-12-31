@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"reflect"
+	"runtime"
 	"testing"
 	"time"
 
@@ -124,4 +125,40 @@ func BenchmarkRemoteStatusPaths(b *testing.B) {
 			})
 		})
 	}
+}
+
+func FuzzRemoteDisplayAcceptance(f *testing.F) {
+	for _, sample := range []string{
+		`{}`, `{"k":"value","null":null}`, `{"key":"\u0000\\\""}`, `{"a":false}`, `{"x":[]}`, `null`, `{"x":1},"Owned":{}`,
+	} {
+		f.Add(sample)
+	}
+	f.Fuzz(func(t *testing.T, object string) {
+		raw := []byte(`{"Owned":` + object + `,"Tags":` + object + `}`)
+		journal, fullErr := readRemoteJournal(raw)
+		status, displayErr := readRemoteDisplay(raw)
+		if (fullErr == nil) != (displayErr == nil) || (fullErr == nil && !reflect.DeepEqual(journal.Status, status)) {
+			t.Fatal("ownership and display decoders disagree")
+		}
+	})
+}
+
+// Measure retained heap separately from transient allocations. This is a
+// process-wide sample, so use an isolated benchmark process for comparison.
+func BenchmarkRemoteStatusRetention(b *testing.B) {
+	d := statusFixture(b, 87600)
+	live := func() int64 {
+		runtime.GC()
+		var stats runtime.MemStats
+		runtime.ReadMemStats(&stats)
+		return int64(stats.HeapAlloc)
+	}
+	before := live()
+	for b.Loop() {
+		d.remote.summary.Store(nil)
+		_, err := d.remoteStatus()
+		deskOK(b, err)
+	}
+	b.ReportMetric(float64(live()-before), "heap-delta-B")
+	runtime.KeepAlive(d)
 }
