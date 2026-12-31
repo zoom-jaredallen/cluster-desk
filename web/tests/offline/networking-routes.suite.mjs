@@ -51,8 +51,20 @@ export default function register() {
       assert.equal(await visible("other").count(), 0);
       assert.deepEqual(calls.filter(c => c.includes("/" + resource + "/")), ["lab", "other", "other", "lab"].map(ns => "GET " + path(ns)));
     });
+    checkBookmark({
+      label: "Networking route " + resource, resource,
+      bookmark: resource + "?scope=lab&" + parameter + "=" + name,
+      match: "**/namespaces/lab/" + resource + "/" + name,
+      disabled: /Enable Workloads or Virtual machines/, unavailable: /Could not verify networking access/,
+    });
+  }
+  checkBookmark({
+    label: "Storage route", resource: "storage/claims", bookmark: "storage",
+    match: "**/storage/claims*", disabled: /Enable Workloads or Disks/, unavailable: /Could not verify storage access/,
+  });
+  function checkBookmark({label, resource, bookmark, match, disabled, unavailable}) {
     for (const outcome of ["disabled", "unavailable"]) {
-      test("Networking route " + resource + " waits for access when capabilities are " + outcome, async t => {
+      test(label + " waits for access when capabilities are " + outcome, async t => {
         const { page } = await networkFixture(t);
         const calls = trace(t, page);
         const gate = Promise.withResolvers();
@@ -63,18 +75,18 @@ export default function register() {
             : route.fulfill({status:503, json:{message:"Unavailable"}});
         });
         try {
-          await page.goto(base + "/#/" + resource + "?scope=lab&" + parameter + "=" + name);
+          await page.goto(base + "/#/" + bookmark);
           await page.getByText("Checking access…", {exact:true}).first().waitFor({timeout:2500});
           assert.deepEqual(calls.filter(c => c.includes(resource)), []);
         } finally {
           gate.resolve();
         }
-        const message = outcome === "disabled" ? /Enable Workloads or Virtual machines/ : /Could not verify networking access/;
+        const message = outcome === "disabled" ? disabled : unavailable;
         await page.getByText(message).waitFor({ timeout: 3000 });
         assert.deepEqual(calls.filter(c => c.includes(resource)), []);
         if (outcome === "unavailable") {
           await page.route("**/api/v1/capabilities*", r => r.fulfill({json:{modules: []}}));
-          const resumed = page.waitForRequest("**/namespaces/lab/" + resource + "/" + name);
+          const resumed = page.waitForRequest(match);
           await page.locator(".topbar .refresh").press("Enter");
           await resumed;
         }

@@ -1,8 +1,11 @@
 package app
 
 import (
+	"bytes"
 	"encoding/json"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"testing"
@@ -81,6 +84,12 @@ func TestPromotionCommitRecovery(t *testing.T) {
 		}
 	}
 	f.restart()
+	f.checkReversalHistory()
+}
+
+func (f *promotionFixture) checkReversalHistory() {
+	t := f.t
+	t.Helper()
 	links := map[string]promotionRecord{}
 	deskOK(t, f.engine.db.View(func(tx state.Tx) error {
 		return tx.EachPrefix(state.Meta, promotionJournal, func(key string, raw []byte) error {
@@ -138,5 +147,51 @@ func TestPromotionConcurrentSubmission(t *testing.T) {
 	out := f.report(http.MethodPost, "production/promotions/apply", first, 200)
 	if !attempted || out.Phase != "verified" || f.writes != 1 {
 		t.Fatal("concurrent apply escaped the lifecycle lock")
+	}
+}
+
+// Exercise the whole quiesced database, including records excluded from the
+// portable settings archive. No live installation or shared volume is used.
+func TestPromotionWholeDatabaseRestore(t *testing.T) {
+	f := newPromotionFixture(t)
+	original := f.reviewedInput(f.selection(), "original")
+	f.report(http.MethodPost, "production/promotions/apply", original, 200)
+	reverse := f.reviewedInput(promotionInput{
+		DestinationID: original.DestinationID, Name: original.Name, UID: original.UID,
+		Container: original.Container, ReverseOf: original.RequestID,
+	}, "reversal")
+	f.report(http.MethodPost, "production/promotions/apply", reverse, 200)
+	f.checkReversalHistory()
+	deskOK(t, f.engine.db.Update(func(tx state.Tx) error {
+		return tx.Put(state.Settings, "unrelated", []byte("retained"))
+	}))
+	t.Setenv("CLUSTERDESK_PROMOTIONS", "false")
+	source := f.dbPath
+	deskOK(t, f.server.Desk.Close())
+	f.server.Desk = nil
+	snapshot, err := os.ReadFile(source)
+	deskOK(t, err)
+	f.dbPath = filepath.Join(t.TempDir(), "restored.db")
+	deskOK(t, os.WriteFile(f.dbPath, snapshot, 0600))
+	f.restart()
+	deskOK(t, f.engine.db.Check())
+	f.checkReversalHistory()
+	deskOK(t, f.engine.db.View(func(tx state.Tx) error {
+		if string(tx.Get(state.Settings, "unrelated")) != "retained" {
+			t.Fatal("restored database lost unrelated state")
+		}
+		return nil
+	}))
+	for _, id := range []string{"original", "reversal"} {
+		report := f.report(http.MethodGet, "production/promotions/operations/"+id, promotionInput{}, 200)
+		if report.RequestID != id {
+			t.Fatal("receipt identity changed during recovery")
+		}
+	}
+	f.checkReversalHistory()
+	after, err := os.ReadFile(source)
+	deskOK(t, err)
+	if !bytes.Equal(after, snapshot) || f.writes != 2 {
+		t.Fatal("recovery modified the source or replayed an operation")
 	}
 }

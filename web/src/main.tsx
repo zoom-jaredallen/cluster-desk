@@ -1,3 +1,4 @@
+import { certificateAccess } from "./console-access";
 import { InventoryError, MissingResource } from "./inventory-recovery";
 import { shouldReadInventory } from "./console-reads";
 import { completionHandlers } from "./console-actions";
@@ -303,7 +304,7 @@ function Console({ loginState, revision, setRev }: {
     );
     if (storagePage) return (
       <StorageScreen
-        page={storagePage} enabled={storageEnabled} checking={cap.busy}
+        page={storagePage} enabled={storageEnabled} checking={cap.busy} unavailable={!!cap.error}
         namespace={namespace} scope={networkScope} revision={revision}
         session={session.data} sessionKey={sessionKey} admin={admin}
       />
@@ -320,20 +321,7 @@ function Console({ loginState, revision, setRev }: {
           key={namespace}
           namespace={namespace}
           revision={revision}
-          writable={
-            admin &&
-            canWrite(
-              session.data,
-              networkQuery.get("issuerNamespace") || networkScope,
-            )
-          }
-          canWrite={(ns) => admin && canWrite(session.data, ns)}
-          logAccess={
-            admin &&
-            !!session.data?.writable &&
-            (session.data.mode !== "managed" ||
-              !!session.data.allNamespaceAdmin)
-          }
+          {...certificateAccess(session.data, networkQuery, networkScope)}
         />
       </Suspense>
     );

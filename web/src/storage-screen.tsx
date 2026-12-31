@@ -22,6 +22,7 @@ type Props = {
   page: NonNullable<ReturnType<typeof storageRoute>>;
   enabled: boolean;
   checking: boolean;
+  unavailable: boolean;
   namespace: string;
   scope: string;
   revision: number;
@@ -31,8 +32,9 @@ type Props = {
 };
 
 export function StorageScreen({
-  page, enabled, checking, namespace, scope, revision, session, sessionKey, admin,
+  page, enabled, checking, unavailable, namespace, scope, revision, session, sessionKey, admin,
 }: Props) {
+  if (unavailable) return <p role="alert">Could not verify storage access. Refresh to try again.</p>;
   if (!enabled) return (
     <p role="status">{checking ? "Checking access…" :
       "Enable Workloads or Disks in a full console session to use storage management."}</p>

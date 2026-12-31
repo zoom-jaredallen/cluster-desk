@@ -48,7 +48,7 @@ export function consoleAccess(
   const manageApps = workloads && !!session?.writable && admin;
   const deliveryEnabled = !proxyViewer && !!modules?.includes("gitops");
   const operationsEnabled = !proxyViewer && workloads;
-  const storageEnabled = !proxyViewer && (disksEnabled || workloads);
+  const storageEnabled = !!capabilities && !proxyViewer && (disksEnabled || workloads);
   const showGuestAdministration = vmsEnabled && admin && !proxyViewer;
   const writable = canWrite(session, namespace) && !moduleMissing;
   const canUpload = writable && disksEnabled && session?.uploadConfigured === true;
@@ -64,3 +64,14 @@ export function consoleAccess(
 }
 
 export type ConsoleAccess = ReturnType<typeof consoleAccess>;
+
+export function certificateAccess(session: Identity | undefined, query: URLSearchParams, scope: string) {
+  const admin = canAdminister(session);
+  const allowed = (namespace: string) => admin && canWrite(session, namespace);
+  return {
+    writable: allowed(query.get("issuerNamespace") || scope),
+    canWrite: allowed,
+    logAccess: admin && !!session?.writable &&
+      (session.mode !== "managed" || !!session.allNamespaceAdmin),
+  };
+}

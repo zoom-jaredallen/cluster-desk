@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { consoleAccess, canWrite } from "../src/console-access.ts";
+import { certificateAccess, consoleAccess, canWrite } from "../src/console-access.ts";
 
 const user = {
   authenticated: true, mode: "managed", writable: true, role: "administrator" as const,
@@ -29,4 +29,18 @@ test("feature omissions preserve legacy capabilities while explicit removals ret
   assert.equal(consoleAccess(user, cap, "module/example", "lab").moduleMissing, true);
   const proxy = consoleAccess({ ...user, mode: "proxy-viewer" }, cap, "workloads", "lab");
   assert.ok(!proxy.operationsEnabled && !proxy.deliveryEnabled && !proxy.storageEnabled && !proxy.showGuestAdministration);
+});
+
+test("certificate issuers use their namespace and logs require cluster access", () => {
+  const query = new URLSearchParams("issuerNamespace=other");
+  const access = certificateAccess(user, query, "lab");
+  assert.equal(access.writable, false);
+  assert.equal(access.canWrite("lab"), true);
+  assert.equal(access.logAccess, false);
+  query.delete("issuerNamespace");
+  assert.equal(certificateAccess(user, query, "lab").writable, true);
+  assert.equal(certificateAccess({ ...user, allNamespaceAdmin: true }, query, "lab").logAccess, true);
+  assert.equal(certificateAccess({ ...user, role: "viewer" }, query, "lab").canWrite("lab"), false);
+  assert.equal(consoleAccess(user, undefined, "storage", "lab").storageEnabled, false);
+  assert.equal(consoleAccess(user, { ...cap, modules: [] }, "storage", "lab").storageEnabled, true);
 });
