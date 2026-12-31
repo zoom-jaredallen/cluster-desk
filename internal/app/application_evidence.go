@@ -71,28 +71,8 @@ func assessApplication(ctx context.Context, k *kube.Clients, in client.Applicati
 	if len(p.Dependencies) > 0 || (!scheduled && !serving) || p.Health.Workloads[0].Count != 1 {
 		return emptyAssessment("unverified", "adapter", "This profile needs additional runtime or attachment checks.")
 	}
-	for _, f := range p.Configuration.Inputs {
-		switch f.Type {
-		case "existingFilesystemClaim", "configMapRef":
-			// Claims are resolved by UID below.
-		case "boolean", "integer", "enum", "quantity":
-			// Only typed, declared scalars with a separately approved exact
-			// intent and render. Never reinterpret a binding as an override.
-			if len(f.EditablePath()) == 0 || in.Answers[f.ID].Name != "" || in.Answers[f.ID].UID != "" {
-				return emptyAssessment("blocked", "values", "Use the declared scalar setting.")
-			}
-		default:
-			return emptyAssessment("unverified", "adapter", "This setting needs an approved binding adapter.")
-		}
-	}
-	for _, e := range p.Networking.Endpoints {
-		audience := intent.Audiences[e.ID]
-		if audience == "" {
-			audience = e.DefaultAudience
-		}
-		if audience != "cluster" {
-			return emptyAssessment("unverified", "network", "Verify the audience and certificate with an approved route provider.")
-		}
+	if stop := checkApplicationInputs(in, p, intent); stop != nil {
+		return *stop
 	}
 	if a.Digest(intent) != grant.IntentDigest || len(raw) == 0 || fmt.Sprintf("sha256:%x", sha256.Sum256(raw)) != grant.RenderDigest {
 		return emptyAssessment("unverified", "render", "A reviewed render is required for these exact settings.")
@@ -157,101 +137,9 @@ func assessApplication(ctx context.Context, k *kube.Clients, in client.Applicati
 	for id, b := range grant.Attachments {
 		facts["binding/"+id+"/"+b.Name] = b.check(ctx, api, grant.Namespace)
 	}
-	var volumes []core.PersistentVolume
-	var writable resource.Quantity
-	writableClaims := 0
-	seenClaims := map[string]bool{}
-	for _, m := range p.Storage {
-		// Profile validation guarantees identical claim constraints at every mount.
-		if seenClaims[m.Input] {
-			continue
-		}
-		seenClaims[m.Input] = true
-		if m.ClaimTemplate != "" {
-			rule := grant.TemplateClasses[m.Input]
-			if !kube.Name(rule.Class) || grant.Reconciler != "k3s" {
-				return emptyAssessment("blocked", "storage", "Approve the exact storage class for this StatefulSet.")
-			}
-			var name string
-			for candidate, descriptor := range templates {
-				if descriptor.Template == m.ClaimTemplate && descriptor.Class == rule.Class && descriptor.Size == m.MinimumCapacity {
-					name = candidate
-				}
-			}
-			if name == "" {
-				return emptyAssessment("blocked", "storage", "Verify the chart's retained claim template.")
-			}
-			if _, err := api.PersistentVolumeClaims(grant.Namespace).Get(ctx, name, meta.GetOptions{}); err == nil || applicationDiscoveryFailure(err).State != a.Missing {
-				return emptyAssessment("blocked", "storage", "Verify the chart will create a new volume without adopting existing data.")
-			}
-			class, err := rule.class(ctx, k)
-			if err != nil || !rule.templateClass(class) {
-				return emptyAssessment("unverified", "storage", "Verify the approved provisioner and storage class.")
-			}
-			if prepared.templates == nil {
-				prepared.templates = map[string]observedDelayedClaim{}
-			}
-			prepared.templates[name] = observedDelayedClaim{rule, m}
-			facts["template/"+name] = a.Evidence{State: a.Satisfied, Identity: a.Digest([]any{class.UID, class.ResourceVersion, templates[name]})}
-			writableClaims++
-			writable.Add(resource.MustParse(m.MinimumCapacity))
-			continue
-		}
-		answer := in.Answers[m.Input]
-		if answer.Name == "" || answer.UID == "" {
-			return emptyAssessment("needsInput", "storage", "Choose an existing claim and its current identity.")
-		}
-		if grant.ClaimUIDs[m.Input] != answer.UID {
-			return emptyAssessment("blocked", "claim-identity", "Reapprove the selected volume before proceeding.")
-		}
-		key := "binding/" + m.Input + "/" + answer.Name
-		claim, e := api.PersistentVolumeClaims(grant.Namespace).Get(ctx, answer.Name, meta.GetOptions{})
-		if e != nil {
-			facts[key] = applicationDiscoveryFailure(e)
-			continue
-		}
-		if delayed, ok := grant.Delayed[m.Input]; ok {
-			if grant.Reconciler != "k3s" || !kube.Name(delayed.Class) || string(claim.UID) != answer.UID || claim.Name != answer.Name || claim.Namespace != grant.Namespace {
-				return emptyAssessment("blocked", "claim-identity", "Check the approved pending claim and namespace.")
-			}
-			sc, err := delayed.class(ctx, k)
-			if err != nil {
-				return emptyAssessment("unverified", "storage", "Verify access to the selected storage class.")
-			}
-			if !delayed.allowed(claim, sc, m) {
-				return emptyAssessment("blocked", "storage", "Review the pending claim and delayed storage class again.")
-			}
-			if prepared.delayed == nil {
-				prepared.delayed = map[string]observedDelayedClaim{}
-			}
-			prepared.delayed[answer.Name] = observedDelayedClaim{delayed, m}
-			facts[key] = a.Evidence{State: a.Satisfied, Identity: a.Digest([]any{claim.UID, claim.ResourceVersion, sc.UID, sc.ResourceVersion})}
-			writableClaims++
-			writable.Add(claim.Spec.Resources.Requests[core.ResourceStorage])
-			continue
-		}
-		if string(claim.UID) != answer.UID || !acceptableClaim(claim, m) {
-			facts[key] = a.Evidence{State: a.Incompatible}
-			continue
-		}
-		volume, e := api.PersistentVolumes().Get(ctx, claim.Spec.VolumeName, meta.GetOptions{})
-		if e != nil {
-			facts[key] = applicationDiscoveryFailure(e)
-			continue
-		}
-		if !validVolume(volume, claim) {
-			facts[key] = a.Evidence{State: a.Incompatible}
-			continue
-		}
-		facts[key] = a.Evidence{State: a.Satisfied, Identity: a.Digest([]any{claim.UID, claim.ResourceVersion, volume.UID, volume.ResourceVersion})}
-		volumes = append(volumes, *volume)
-		if !m.ReadOnly {
-			writableClaims++
-			writable.Add(claim.Status.Capacity[core.ResourceStorage])
-		}
-	}
-	if len(prepared.templates) != len(templates) || len(templates) != len(grant.TemplateClasses) || len(prepared.delayed) != len(grant.Delayed) {
-		return emptyAssessment("blocked", "storage", "Review the approved storage bindings.")
+	storage := applicationStorage{grant: grant, facts: facts, prepared: prepared}
+	if stop := storage.assess(ctx, k, api, in, p.Storage, templates); stop != nil {
+		return *stop
 	}
 	facts["quota"] = applicationQuotaEvidence(ctx, api, grant.Namespace, pod, replicas)
 	claims := make(map[string]bool)
@@ -263,46 +151,16 @@ func assessApplication(ctx context.Context, k *kube.Clients, in client.Applicati
 			claims[name] = true
 		}
 	}
-	facts["placement"] = applicationPlacementEvidence(ctx, api, grant.Namespace, claims, volumes, pod, replicas)
-	availability := a.Evidence{State: a.Satisfied}
-	for _, service := range services {
-		_, err = api.Services(grant.Namespace).Get(ctx, service, meta.GetOptions{})
-		if err == nil {
-			availability.State = a.Incompatible
-			break
-		}
-		if failure := applicationDiscoveryFailure(err); failure.State != a.Missing {
-			availability = failure
-			break
-		}
-	}
-	if paired {
-		facts["combined-exposure"] = availability
-	}
-	for _, e := range p.Networking.Endpoints {
-		for _, o := range e.Options {
-			if o.Audience != "cluster" || o.Route != "none" || o.ServiceType != "ClusterIP" {
-				continue
-			}
-			prefix := "network/" + e.ID + "/" + o.ID + "/"
-			facts[prefix+"authorization"] = facts["authorization"]
-			facts[prefix+"ports-free"] = availability
-			for _, k := range []string{"scope", "binding"} {
-				facts[prefix+k] = a.Evidence{State: a.Satisfied}
-			}
-			for _, port := range e.Ports {
-				facts[prefix+fmt.Sprintf("%s/%d", port.Transport, port.ServicePort)] = a.Evidence{State: a.Satisfied}
-			}
-		}
-	}
+	facts["placement"] = applicationPlacementEvidence(ctx, api, grant.Namespace, claims, storage.volumes, pod, replicas)
+	applicationServiceEvidence(ctx, api, grant.Namespace, services, paired, p, facts)
 	plan := a.Evaluate(pkg.Template, sc)
 	var report a.Report
 	if plan.Status == a.Eligible {
 		if min := p.Resources.Minimum; min != nil {
-			if writableClaims > 1 && min.Storage != "0" {
+			if storage.writableClaims > 1 && min.Storage != "0" {
 				return emptyAssessment("unverified", "sizing", "Review the minimum capacity of each writable volume.")
 			}
-			if !fitsApplicationSize(pod, writable, min) {
+			if !fitsApplicationSize(pod, storage.writable, min) {
 				return emptyAssessment("blocked", "sizing", "Select requests and writable capacity that cover the documented minimum.")
 			}
 		}
@@ -345,22 +203,8 @@ func assessApplication(ctx context.Context, k *kube.Clients, in client.Applicati
 		if grant.Reconciler == "k3s" {
 			out.HelmValuesJson = string(prepared.values)
 		}
-		if paired {
-			out.Warnings = append(out.Warnings, client.ApplicationReason{Check: "mqtt", State: "advisory", Remedy: fmt.Sprintf("Allow trusted clients on TCP %d only. Block other ports on both Services. MQTT has no TLS.", privateMQTTPort(p))})
-		}
-		if scheduled {
-			out.Warnings = append(out.Warnings, client.ApplicationReason{Check: "schedule", State: "advisory", Remedy: "Schedule " + p.Health.Workloads[0].Schedule + " is suspended. Installation will not start a Job."})
-		}
-		for _, id := range slices.Sorted(maps.Keys(grant.Attachments)) {
-			b := grant.Attachments[id]
-			out.Warnings = append(out.Warnings, client.ApplicationReason{Check: "attachment/" + id, State: "advisory", Remedy: "Use existing " + b.Kind + " " + b.Name + " in " + grant.Namespace + ". Retained on removal."})
-		}
-		if r := grant.Placement; r != nil {
-			out.Permissions = append(out.Permissions, "Reserved "+r.Architecture+" nodes. Tolerates "+r.TaintKey+"="+r.TaintValue+" (NoSchedule).")
-		}
-	}
-	if plan.Status == a.Eligible {
-		if rec := p.Resources.Recommended; rec != nil && !fitsApplicationSize(pod, writable, rec) {
+		appendApplicationGuidance(&out, grant, p, paired, scheduled)
+		if rec := p.Resources.Recommended; rec != nil && !fitsApplicationSize(pod, storage.writable, rec) {
 			out.Warnings = append(out.Warnings, client.ApplicationReason{Check: "sizing", State: "advisory", Remedy: "Requests or writable storage fall below the recommended size."})
 		}
 		if grant.Reconciler == "flux" {
@@ -379,6 +223,88 @@ func assessApplication(ctx context.Context, k *kube.Clients, in client.Applicati
 	}
 	out.Evidence = append(out.Evidence, "Caller-scoped Kubernetes discovery at "+time.Now().UTC().Format(time.RFC3339), access, "Placement is an estimate. Recheck before any change.")
 	return out
+}
+
+func assessmentStop(state, check, remedy string) *client.ApplicationAssessment {
+	result := emptyAssessment(state, check, remedy)
+	return &result
+}
+
+func checkApplicationInputs(in client.ApplicationIntent, p a.Profile, intent a.Intent) *client.ApplicationAssessment {
+	for _, f := range p.Configuration.Inputs {
+		switch f.Type {
+		case "existingFilesystemClaim", "configMapRef":
+			// Claims are resolved by UID below.
+		case "boolean", "integer", "enum", "quantity":
+			// Only typed, declared scalars with a separately approved exact
+			// intent and render. Never reinterpret a binding as an override.
+			if len(f.EditablePath()) == 0 || in.Answers[f.ID].Name != "" || in.Answers[f.ID].UID != "" {
+				return assessmentStop("blocked", "values", "Use the declared scalar setting.")
+			}
+		default:
+			return assessmentStop("unverified", "adapter", "This setting needs an approved binding adapter.")
+		}
+	}
+	for _, e := range p.Networking.Endpoints {
+		audience := intent.Audiences[e.ID]
+		if audience == "" {
+			audience = e.DefaultAudience
+		}
+		if audience != "cluster" {
+			return assessmentStop("unverified", "network", "Verify the audience and certificate with an approved route provider.")
+		}
+	}
+	return nil
+}
+
+func appendApplicationGuidance(out *client.ApplicationAssessment, grant applicationApproval, p a.Profile, paired, scheduled bool) {
+	if paired {
+		out.Warnings = append(out.Warnings, client.ApplicationReason{Check: "mqtt", State: "advisory", Remedy: fmt.Sprintf("Allow trusted clients on TCP %d only. Block other ports on both Services. MQTT has no TLS.", privateMQTTPort(p))})
+	}
+	if scheduled {
+		out.Warnings = append(out.Warnings, client.ApplicationReason{Check: "schedule", State: "advisory", Remedy: "Schedule " + p.Health.Workloads[0].Schedule + " is suspended. Installation will not start a Job."})
+	}
+	for _, id := range slices.Sorted(maps.Keys(grant.Attachments)) {
+		b := grant.Attachments[id]
+		out.Warnings = append(out.Warnings, client.ApplicationReason{Check: "attachment/" + id, State: "advisory", Remedy: "Use existing " + b.Kind + " " + b.Name + " in " + grant.Namespace + ". Retained on removal."})
+	}
+	if r := grant.Placement; r != nil {
+		out.Permissions = append(out.Permissions, "Reserved "+r.Architecture+" nodes. Tolerates "+r.TaintKey+"="+r.TaintValue+" (NoSchedule).")
+	}
+}
+
+func applicationServiceEvidence(ctx context.Context, api typed.CoreV1Interface, namespace string, services []string, paired bool, p a.Profile, facts map[string]a.Evidence) {
+	availability := a.Evidence{State: a.Satisfied}
+	for _, service := range services {
+		_, err := api.Services(namespace).Get(ctx, service, meta.GetOptions{})
+		if err == nil {
+			availability.State = a.Incompatible
+			break
+		}
+		if failure := applicationDiscoveryFailure(err); failure.State != a.Missing {
+			availability = failure
+			break
+		}
+	}
+	if paired {
+		facts["combined-exposure"] = availability
+	}
+	for _, e := range p.Networking.Endpoints {
+		for _, o := range e.Options {
+			if o.Audience != "cluster" || o.Route != "none" || o.ServiceType != "ClusterIP" {
+				continue
+			}
+			prefix := "network/" + e.ID + "/" + o.ID + "/"
+			facts[prefix+"authorization"] = facts["authorization"]
+			facts[prefix+"ports-free"] = availability
+			for _, k := range []string{"scope", "binding"} {
+				facts[prefix+k] = a.Evidence{State: a.Satisfied}
+			}
+			for _, port := range e.Ports {
+				facts[prefix+fmt.Sprintf("%s/%d", port.Transport, port.ServicePort)] = a.Evidence{State: a.Satisfied}
+			}
+		}
+	}
 }
 
 func applicationQuotaEvidence(ctx context.Context, api typed.CoreV1Interface, namespace string, pod core.Pod, replicas int) a.Evidence {
@@ -474,33 +400,6 @@ func privateMQTTPort(p a.Profile) int {
 	return 0
 }
 
-func acceptableClaim(c *core.PersistentVolumeClaim, m a.Mount) bool {
-	if c.UID == "" || c.DeletionTimestamp != nil || c.Status.Phase != core.ClaimBound || c.Spec.VolumeName == "" || c.Spec.VolumeMode != nil && *c.Spec.VolumeMode != core.PersistentVolumeFilesystem {
-		return false
-	}
-	return claimResources(c.Status.Capacity, c.Status.AccessModes, m)
-}
-func claimResources(capacity core.ResourceList, modes []core.PersistentVolumeAccessMode, m a.Mount) bool {
-	if m.MinimumCapacity != "" {
-		q := capacity[core.ResourceStorage]
-		if q.Cmp(resource.MustParse(m.MinimumCapacity)) < 0 {
-			return false
-		}
-	}
-	for _, mode := range modes {
-		if m.AccessMode != "" && m.AccessMode != string(mode) {
-			continue
-		}
-		if mode == core.ReadWriteMany || mode == core.ReadWriteOnce || mode == core.ReadWriteOncePod || m.ReadOnly && mode == core.ReadOnlyMany {
-			return true
-		}
-	}
-	return false
-}
-func validVolume(v *core.PersistentVolume, c *core.PersistentVolumeClaim) bool {
-	ref := v.Spec.ClaimRef
-	return v.UID != "" && v.Status.Phase == core.VolumeBound && v.DeletionTimestamp == nil && ref != nil && ref.Namespace == c.Namespace && ref.Name == c.Name && ref.UID == c.UID
-}
 func controllerEvidence(ctx context.Context, k *kube.Clients, g applicationApproval, name string) (a.Evidence, a.Evidence) {
 	gv := schema.GroupVersion{Group: "helm.cattle.io", Version: "v1"}
 	kind := "helmcharts"
