@@ -25,12 +25,17 @@ import (
 // Every name is relative to the installation's fixed prefix. Writes are
 // create-only. Reads and deletes must match the observed object version.
 type remoteObject struct {
-	Name, Tag string
-	Modified  time.Time
-	Size      int64
+	Tag      string
+	Modified time.Time
+	Size     int64
 }
+
+type remoteInventory map[string]remoteObject
+
 type archiveBucket interface {
-	List(context.Context) ([]remoteObject, error)
+	// List transfers a fresh, complete inventory to the caller. The previous
+	// ownership count is a sizing hint only. On failure no page is usable.
+	List(ctx context.Context, owned int) (remoteInventory, error)
 	Put(context.Context, string, []byte) (string, error)
 	Get(context.Context, string, string) ([]byte, error)
 	Delete(context.Context, string, string) error
@@ -321,7 +326,7 @@ func archiveTime(name string) time.Time {
 	t, _ := time.Parse("20060102T150405Z", name[5:21])
 	return t
 }
-func indexRemote(j *remoteJournal, objects map[string]remoteObject) {
+func indexRemote(j *remoteJournal, objects remoteInventory) {
 	// Keep only the newest entries displayed in Settings. The common case
 	// for a large prefix is one comparison with the oldest retained name.
 	const limit = 100
@@ -369,32 +374,49 @@ func encryptedFile(path string, key []byte, cutoff time.Time) ([]byte, error) {
 	return data, nil
 }
 
-func (d *Desk) reconcileRemote(ctx context.Context, j *remoteJournal, now time.Time, force bool) error {
-	bucket := d.remote.bucket
-	listed, e := bucket.List(ctx)
-	overflow := errors.Is(e, errRemoteInventoryLimit)
-	if e != nil && !overflow {
-		return errors.New("Cannot list remote archives. Check the endpoint, TLS trust, credentials and prefix permissions.")
+// Validate the complete listing before touching ownership or publishing
+// status. Keep malformed dates in the SDK duplicate check, then discard them
+// here as they cannot identify an eligible backup.
+func readRemoteInventory(ctx context.Context, bucket archiveBucket, owned int) (remoteInventory, string, error) {
+	objects, err := bucket.List(ctx, owned)
+	if errors.Is(err, errRemoteInventoryLimit) {
+		return nil, "", errRemoteInventoryLimit
 	}
-	objects := make(map[string]remoteObject, len(listed))
+	if err != nil || objects == nil {
+		return nil, "", errors.New("Cannot list remote archives. Check the endpoint, TLS trust, credentials and prefix permissions.")
+	}
 	var newest string
-	for _, o := range listed {
-		if archiveTime(o.Name).IsZero() {
+	for name, o := range objects {
+		if archiveTime(name).IsZero() {
+			delete(objects, name)
 			continue
 		}
 		if o.Tag == "" || o.Size < 0 {
-			return errors.New("Storage returned incomplete archive metadata. Retention is paused.")
+			return nil, "", errors.New("Storage returned incomplete archive metadata. Retention is paused.")
 		}
-		objects[o.Name] = o
-		newest = max(newest, o.Name)
+		newest = max(newest, name)
 	}
-	// Never present a partial list as current or use it to revoke ownership,
-	// verify the newest copy or select objects for deletion.
-	if !overflow {
+	if ctx.Err() != nil {
+		return nil, "", errors.New("Remote sync timed out or was interrupted. It will retry.")
+	}
+	return objects, newest, nil
+}
+
+func (d *Desk) reconcileRemote(ctx context.Context, j *remoteJournal, now time.Time, force bool) error {
+	bucket := d.remote.bucket
+	objects, newest, e := readRemoteInventory(ctx, bucket, len(j.Owned))
+	overflow := errors.Is(e, errRemoteInventoryLimit)
+	switch {
+	case overflow:
+		// Never use a partial listing for status, ownership or retention.
+		// Only new conditional creates are safe.
+		objects = make(remoteInventory)
+		j.Status.NextVerification = ""
+	case e != nil:
+		return e
+	default:
 		defer indexRemote(j, objects)
 		j.Status.CheckedAt = now.Format(time.RFC3339)
-	} else {
-		j.Status.NextVerification = ""
 	}
 	key, e := d.key()
 	if e != nil {
@@ -457,7 +479,7 @@ func (d *Desk) reconcileRemote(ctx context.Context, j *remoteJournal, now time.T
 		if e != nil || tag == "" {
 			return errors.New("Upload failed. Check storage access and available capacity. Local backup creation continues.")
 		}
-		objects[f.Name] = remoteObject{Name: f.Name, Tag: tag, Size: int64(len(data)), Modified: now}
+		objects[f.Name] = remoteObject{Tag: tag, Size: int64(len(data)), Modified: now}
 		newest = max(newest, f.Name)
 		if e = d.recordUpload(j, f.Name, tag); e != nil {
 			return errors.New("Could not save the upload receipt.")
@@ -486,14 +508,14 @@ func (d *Desk) reconcileRemote(ctx context.Context, j *remoteJournal, now time.T
 	// Before retiring older copies, prove the newest one can actually restore.
 	pruning := false
 	for name := range j.Owned {
-		if name != latest.Name && !objects[name].Modified.IsZero() && objects[name].Modified.Before(cutoff) && archiveTime(name).Before(cutoff) {
+		if name != newest && !objects[name].Modified.IsZero() && objects[name].Modified.Before(cutoff) && archiveTime(name).Before(cutoff) {
 			pruning = true
 			break
 		}
 	}
-	if force || (pruning && latest.Name != j.Status.VerifiedFile) || j.Status.NextVerification == "" || !now.Before(due) || objects[j.Status.VerifiedFile].Tag != j.VerifiedTag || j.VerifiedTag == "" {
+	if force || (pruning && newest != j.Status.VerifiedFile) || j.Status.NextVerification == "" || !now.Before(due) || objects[j.Status.VerifiedFile].Tag != j.VerifiedTag || j.VerifiedTag == "" {
 		j.Status.NextVerification = ""
-		raw, e := bucket.Get(ctx, latest.Name, latest.Tag)
+		raw, e := bucket.Get(ctx, newest, latest.Tag)
 		if e != nil {
 			return errors.New("Could not download the latest archive for verification. Retention is paused.")
 		}
@@ -501,7 +523,7 @@ func (d *Desk) reconcileRemote(ctx context.Context, j *remoteJournal, now time.T
 			return errors.New("Test restore failed. Check the recovery key, archive integrity and free space. Retention is paused.")
 		}
 		j.Status.VerifiedAt = now.Format(time.RFC3339)
-		j.Status.VerifiedFile = latest.Name
+		j.Status.VerifiedFile = newest
 		j.VerifiedTag = latest.Tag
 		due = now.AddDate(0, 0, j.Status.Policy.VerifyDays)
 	}
@@ -512,7 +534,7 @@ func (d *Desk) reconcileRemote(ctx context.Context, j *remoteJournal, now time.T
 	deleted := 0
 	for name, tag := range j.Owned {
 		o := objects[name]
-		if name == latest.Name || name == j.Status.VerifiedFile || o.Modified.IsZero() || !o.Modified.Before(cutoff) || !archiveTime(name).Before(cutoff) {
+		if name == newest || name == j.Status.VerifiedFile || o.Modified.IsZero() || !o.Modified.Before(cutoff) || !archiveTime(name).Before(cutoff) {
 			continue
 		}
 		if deleted >= remoteBatch {

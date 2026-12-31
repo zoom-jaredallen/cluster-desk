@@ -123,14 +123,16 @@ func newArchiveBucket(endpoint, region, bucket, prefix, dir string, pathStyle bo
 
 // A maximum policy of 3,650 days at one scheduled archive per hour
 // produces 87,600 objects. Leave room for manual and safety copies.
-const remotePageLimit = 100
+const (
+	remotePageLimit = 100
+	remotePageSize  = 1000
+)
 
-func (b *s3ArchiveBucket) List(ctx context.Context) ([]remoteObject, error) {
+func (b *s3ArchiveBucket) List(ctx context.Context, owned int) (remoteInventory, error) {
 	prefix := b.prefix + "desk-"
-	p := s3.NewListObjectsV2Paginator(b.api, &s3.ListObjectsV2Input{Bucket: aws.String(b.bucket), Prefix: aws.String(prefix), MaxKeys: aws.Int32(1000)})
-	var result []remoteObject
+	p := s3.NewListObjectsV2Paginator(b.api, &s3.ListObjectsV2Input{Bucket: aws.String(b.bucket), Prefix: aws.String(prefix), MaxKeys: aws.Int32(remotePageSize)})
+	var result remoteInventory
 	tokens := make(map[string]bool)
-	seen := make(map[string]bool)
 	for page := 0; p.HasMorePages(); page++ {
 		if page >= remotePageLimit {
 			return nil, errRemoteInventoryLimit
@@ -141,10 +143,19 @@ func (b *s3ArchiveBucket) List(ctx context.Context) ([]remoteObject, error) {
 		}
 		next := aws.ToString(out.NextContinuationToken)
 		if out.IsTruncated == nil || *out.IsTruncated != (next != "") || tokens[next] ||
-			len(out.Contents) > 1000 || (out.KeyCount != nil && int(*out.KeyCount) != len(out.Contents)) {
+			len(out.Contents) > remotePageSize || (out.KeyCount != nil && int(*out.KeyCount) != len(out.Contents)) {
 			return nil, errors.New("incomplete remote inventory")
 		}
 		tokens[next] = true
+		if page == 0 {
+			// Size for a repeat sync only after pagination is confirmed. The
+			// journal cannot set the page limit or supply inventory evidence.
+			capacity := len(out.Contents)
+			if *out.IsTruncated {
+				capacity = max(capacity, min(owned, remotePageLimit*remotePageSize))
+			}
+			result = make(remoteInventory, capacity)
+		}
 		for _, o := range out.Contents {
 			key := aws.ToString(o.Key)
 			if !strings.HasPrefix(key, prefix) {
@@ -154,11 +165,10 @@ func (b *s3ArchiveBucket) List(ctx context.Context) ([]remoteObject, error) {
 			if !backupName.MatchString(name) {
 				continue
 			}
-			if seen[name] || o.Size == nil || aws.ToInt64(o.Size) < 0 || aws.ToString(o.ETag) == "" {
+			if _, duplicate := result[name]; duplicate || o.Size == nil || aws.ToInt64(o.Size) < 0 || aws.ToString(o.ETag) == "" {
 				return nil, errors.New("ambiguous remote archive metadata")
 			}
-			seen[name] = true
-			result = append(result, remoteObject{Name: name, Tag: aws.ToString(o.ETag), Modified: aws.ToTime(o.LastModified), Size: *o.Size})
+			result[name] = remoteObject{Tag: aws.ToString(o.ETag), Modified: aws.ToTime(o.LastModified), Size: *o.Size}
 		}
 	}
 	return result, nil

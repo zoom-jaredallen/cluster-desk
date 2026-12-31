@@ -57,12 +57,12 @@ func TestMinIORecovery(t *testing.T) {
 	if e = b.Delete(ctx, first.Name, "wrong-tag"); e == nil {
 		t.Fatal("stale delete")
 	}
-	found, e := b.List(ctx)
+	found, e := b.List(ctx, 0)
 	deskOK(t, e)
 	if len(found) != 1 {
 		t.Fatal("wrong object count")
 	}
-	got, e := b.Get(ctx, first.Name, found[0].Tag)
+	got, e := b.Get(ctx, first.Name, found[first.Name].Tag)
 	deskOK(t, e)
 	if !bytes.Equal(raw, got) {
 		t.Fatal("remote bytes differ")
@@ -71,9 +71,9 @@ func TestMinIORecovery(t *testing.T) {
 	second, e := d.saveBackup(later)
 	deskOK(t, e)
 	st = remoteRun(t, d, later, false, true)
-	found, e = b.List(ctx)
+	found, e = b.List(ctx, 0)
 	deskOK(t, e)
-	if len(found) != 1 || found[0].Name != second.Name || st.VerifiedFile != second.Name {
+	if len(found) != 1 || found[second.Name].Tag == "" || st.VerifiedFile != second.Name {
 		t.Fatal("remote retention or periodic restore failed")
 	}
 	fresh := deskFixture(t)

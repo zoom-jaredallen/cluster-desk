@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -121,7 +122,7 @@ func TestRemoteS3BeyondTenThousand(t *testing.T) {
 			io.WriteString(w, "<IsTruncated>false</IsTruncated>")
 		}
 	})
-	files, err := b.List(t.Context())
+	files, err := b.List(t.Context(), 0)
 	if err != nil || len(files) != 10001 {
 		t.Fatalf("objects = %d, err = %v", len(files), err)
 	}
@@ -149,7 +150,7 @@ func TestRemoteS3RejectsIncompletePages(t *testing.T) {
 					}
 				}
 			})
-			if _, err := b.List(t.Context()); err == nil || errors.Is(err, errRemoteInventoryLimit) {
+			if partial, err := b.List(t.Context(), 0); partial != nil || err == nil || errors.Is(err, errRemoteInventoryLimit) {
 				t.Fatal("incomplete inventory accepted or reached the page limit")
 			}
 			if tc == "repeated token" && calls.Load() != 2 {
@@ -164,8 +165,8 @@ type clippedInventory struct {
 	listing *s3ArchiveBucket
 }
 
-func (c clippedInventory) List(ctx context.Context) ([]remoteObject, error) {
-	return c.listing.List(ctx)
+func (c clippedInventory) List(ctx context.Context, owned int) (remoteInventory, error) {
+	return c.listing.List(ctx, owned)
 }
 
 func TestRemoteS3OverflowStillUploads(t *testing.T) {
@@ -303,7 +304,7 @@ type occupiedPrefix struct {
 	attempts int
 }
 
-func (b *occupiedPrefix) List(context.Context) ([]remoteObject, error) {
+func (b *occupiedPrefix) List(context.Context, int) (remoteInventory, error) {
 	return nil, errRemoteInventoryLimit
 }
 func (b *occupiedPrefix) Put(ctx context.Context, name string, data []byte) (string, error) {
@@ -425,12 +426,12 @@ func TestRemoteBackfillRejectsInvalidOccurrence(t *testing.T) {
 }
 
 func TestRemoteIndexKeepsNewestTags(t *testing.T) {
-	objects := make(map[string]remoteObject)
+	objects := make(remoteInventory)
 	var j remoteJournal
 	now := time.Date(2026, 1, 4, 2, 0, 0, 0, time.UTC)
 	for i := range 10001 {
 		name := backupFilename(now.Add(-time.Duration(i)*time.Hour), fmt.Sprintf("%032x", i))
-		objects[name] = remoteObject{Name: name, Tag: fmt.Sprint(i), Size: int64(i + 1)}
+		objects[name] = remoteObject{Tag: fmt.Sprint(i), Size: int64(i + 1)}
 	}
 	indexRemote(&j, objects)
 	if j.Status.Count != len(objects) || len(j.Status.Backups) != 100 || len(j.Tags) != 100 {
@@ -446,11 +447,11 @@ func TestRemoteIndexKeepsNewestTags(t *testing.T) {
 
 type fixedRemoteListing struct {
 	*testBucket
-	objects []remoteObject
+	objects remoteInventory
 }
 
-func (b fixedRemoteListing) List(context.Context) ([]remoteObject, error) {
-	return b.objects, nil
+func (b fixedRemoteListing) List(context.Context, int) (remoteInventory, error) {
+	return maps.Clone(b.objects), nil
 }
 
 // Measure an unchanged inventory between scheduled verifications, excluding
@@ -463,18 +464,18 @@ func BenchmarkRemoteReconcile(b *testing.B) {
 			if err := os.WriteFile(d.keyFile, []byte(strings.Repeat("A", 43)+"="), 0600); err != nil {
 				b.Fatal(err)
 			}
-			listing := fixedRemoteListing{objects: make([]remoteObject, count)}
+			listing := fixedRemoteListing{objects: make(remoteInventory, count)}
 			j := remoteJournal{Owned: make(map[string]string, count), VerifiedTag: "etag"}
-			for i := range listing.objects {
+			for i := range count {
 				at := now.Add(-time.Duration(i) * time.Hour)
 				name := backupFilename(at, fmt.Sprintf("%032x", i))
-				listing.objects[i] = remoteObject{Name: name, Tag: "etag", Modified: at, Size: 512}
+				listing.objects[name] = remoteObject{Tag: "etag", Modified: at, Size: 512}
 				j.Owned[name] = "etag"
 			}
 			d.remote = &remoteStore{bucket: listing}
 			j.Status.Policy.RetentionDays = 3650
 			j.Status.Policy.VerifyDays = 7
-			j.Status.VerifiedFile = listing.objects[0].Name
+			j.Status.VerifiedFile = backupFilename(now, fmt.Sprintf("%032x", 0))
 			j.Status.VerifiedAt = now.Format(time.RFC3339)
 			j.Status.NextVerification = now.AddDate(0, 0, 7).Format(time.RFC3339)
 			b.ReportAllocs()
@@ -527,8 +528,21 @@ func TestMaintenancePrunesDuringBackupFailure(t *testing.T) {
 }
 
 func TestRemoteS3RejectsMissingOrForeignKeys(t *testing.T) {
-	for _, key := range []string{"", "<Key/>", "<Key>other/desk-a</Key>", "<Key>lab/unrelated</Key>"} {
-		t.Run(key, func(t *testing.T) {
+	const prior = "desk-20200101T000000Z-00000000000000000000000000000001.cdesk"
+	lastObject := func(key string) string {
+		return "<Contents>" + key + "<Size>8</Size><ETag>other</ETag></Contents><IsTruncated>false</IsTruncated>"
+	}
+	for tc, lastPage := range map[string]string{
+		"missing key":        lastObject(""),
+		"empty key":          lastObject("<Key/>"),
+		"foreign key":        lastObject("<Key>other/desk-a</Key>"),
+		"foreign prefix":     lastObject("<Key>lab/unrelated</Key>"),
+		"replaced duplicate": lastObject("<Key>lab/" + prior + "</Key>"),
+		"repeated token":     "<IsTruncated>true</IsTruncated><NextContinuationToken>more</NextContinuationToken>",
+		"wrong count":        "<KeyCount>1</KeyCount><IsTruncated>false</IsTruncated>",
+		"interrupted XML":    "<Contents>",
+	} {
+		t.Run(tc, func(t *testing.T) {
 			s, b, now := remoteFixture(t)
 			d := s.Desk
 			first, err := d.saveBackup(now)
@@ -536,11 +550,11 @@ func TestRemoteS3RejectsMissingOrForeignKeys(t *testing.T) {
 			previous := remoteRun(t, d, now, false, true)
 			listing := archivePages(t, func(w io.Writer, token string) {
 				if token == "" {
-					archiveXML(w, "desk-20200101T000000Z-00000000000000000000000000000001.cdesk", "tag")
+					archiveXML(w, prior, "tag")
 					io.WriteString(w, "<IsTruncated>true</IsTruncated><NextContinuationToken>more</NextContinuationToken>")
 					return
 				}
-				fmt.Fprintf(w, "<Contents>%s<Size>8</Size><ETag>tag</ETag></Contents><IsTruncated>false</IsTruncated>", key)
+				io.WriteString(w, lastPage)
 			})
 			d.remote.bucket = clippedInventory{b, listing}
 			status := remoteRun(t, d, now.AddDate(0, 0, 32), false, false)
@@ -550,5 +564,53 @@ func TestRemoteS3RejectsMissingOrForeignKeys(t *testing.T) {
 				t.Fatal("incomplete listing changed ownership, inventory or recovery evidence")
 			}
 		})
+	}
+}
+
+// Cancellation can race the last successful SDK response. With no remaining
+// local files the backfill loop cannot be relied on to notice it.
+type canceledListing struct {
+	*testBucket
+	cancel context.CancelFunc
+}
+
+func (b canceledListing) List(context.Context, int) (remoteInventory, error) {
+	b.cancel()
+	return remoteInventory{}, nil
+}
+
+func TestRemoteCanceledInventoryPreservesOwnership(t *testing.T) {
+	s, b, now := remoteFixture(t)
+	d := s.Desk
+	first, err := d.saveBackup(now)
+	deskOK(t, err)
+	proof := remoteRun(t, d, now, true, true)
+	deskOK(t, os.Remove(filepath.Join(d.dir(), first.Name)))
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	d.remote.bucket = canceledListing{b, cancel}
+	if err := d.syncRemote(ctx, now.AddDate(0, 0, 32), false); err == nil {
+		t.Error("accepted a canceled inventory")
+	}
+	j, err := d.journal()
+	deskOK(t, err)
+	if j.Status.CheckedAt != proof.CheckedAt || j.Status.Count != proof.Count || j.Owned[first.Name] != deskDigest(b.data[first.Name]) || b.deletes != 0 || b.reads != 1 {
+		t.Fatal("canceled inventory changed ownership, status or recovery evidence")
+	}
+}
+
+// Ignore impossible dates only once all pages have passed duplicate checks.
+func TestRemoteS3InvalidDateStillParticipatesInDuplicateCheck(t *testing.T) {
+	const invalid = "desk-20230230T000000Z-00000000000000000000000000000001.cdesk"
+	archive := archivePages(t, func(w io.Writer, token string) {
+		archiveXML(w, invalid, "tag")
+		if token == "" {
+			io.WriteString(w, "<IsTruncated>true</IsTruncated><NextContinuationToken>more</NextContinuationToken>")
+			return
+		}
+		io.WriteString(w, "<IsTruncated>false</IsTruncated>")
+	})
+	if objects, _, err := readRemoteInventory(t.Context(), archive, 1); err == nil || objects != nil {
+		t.Fatal("discarded a duplicate key before checking the complete listing")
 	}
 }

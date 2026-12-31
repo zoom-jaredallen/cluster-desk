@@ -22,13 +22,13 @@ type testBucket struct {
 	reads, deletes int
 }
 
-func (b *testBucket) List(context.Context) ([]remoteObject, error) {
+func (b *testBucket) List(context.Context, int) (remoteInventory, error) {
 	if b.offline {
 		return nil, errors.New("sensitive endpoint error")
 	}
-	var out []remoteObject
+	out := make(remoteInventory, len(b.data))
 	for name, data := range b.data {
-		out = append(out, remoteObject{Name: name, Tag: deskDigest(data), Modified: b.when, Size: int64(len(data))})
+		out[name] = remoteObject{Tag: deskDigest(data), Modified: b.when, Size: int64(len(data))}
 	}
 	return out, nil
 }
