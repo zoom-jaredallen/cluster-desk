@@ -53,7 +53,8 @@ def verify(report, original, release, source, chart, download):
     spec = release["spec"]
     require(release["kind"] == "HelmRelease" and release["apiVersion"] == "helm.toolkit.fluxcd.io/v2"
             and release["metadata"]["namespace"] == release["metadata"]["name"] == APP
-            and all(spec.get(k, APP) == APP for k in ("releaseName", "storageNamespace", "targetNamespace"))
+            and all(spec.get(k) == APP for k in ("releaseName", "storageNamespace", "targetNamespace"))
+            and "kubeConfig" not in spec and not spec.get("valuesFrom")
             and not spec.get("suspend") and "chart" not in spec
             and spec.get("chartRef") == dict(kind="HelmChart", name=name),
             "expected the release-specific chartRef")

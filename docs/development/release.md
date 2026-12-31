@@ -57,7 +57,7 @@ published digest. Use [target-specific precautions](lab-environments.md).
 
 ### Verify before switching
 
-Prepare a separate change to the HelmRelease. Replace `spec.chart` with `spec.chartRef` of kind `HelmChart` and the exact prepared name. Set the verified image repository and index digest in the same edit. Preserve release name, namespaces, values, grants, claim, post-rendering and drift detection. Compare rendered manifests and run strict server-side dry runs against the confirmed context. Stop if post-rendering alters the intended image or permissions.
+Prepare a separate change to the HelmRelease. Replace `spec.chart` with `spec.chartRef` of kind `HelmChart` and the exact prepared name. Set the verified image repository and index digest in the same edit. Preserve explicit release name, target and storage namespaces, values, grants, claim, post-rendering and drift detection. The gate accepts only this local target with inline values. It rejects remote kubeConfig and valuesFrom overrides. Compare rendered manifests and run strict server-side dry runs against the confirmed context. Stop if post-rendering alters the intended image or permissions.
 
 Use the retained directory printed by `verify-candidate.sh` as `EVIDENCE`. Set `APP_DIR` to the proposed Kubelab application directory and `CONTEXT` to the confirmed context. Run from the Cluster Desk root with yq v4. Keep the private temporary file outside both repositories.
 

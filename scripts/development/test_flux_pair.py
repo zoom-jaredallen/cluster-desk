@@ -52,7 +52,8 @@ class FluxPairTest(unittest.TestCase):
                                                   path=f"helmchart/cluster-desk/{name}/cluster-desk-{self.version}.tgz"))
         self.release = dict(apiVersion="helm.toolkit.fluxcd.io/v2", kind="HelmRelease",
                             metadata=dict(name="cluster-desk", namespace="cluster-desk"),
-                            spec=dict(chartRef=dict(kind="HelmChart", name=name),
+                            spec=dict(releaseName="cluster-desk", targetNamespace="cluster-desk",
+                                      storageNamespace="cluster-desk", chartRef=dict(kind="HelmChart", name=name),
                                       values=dict(image=dict(repository="ghcr.io/" + repo, digest=digest(b"index")))))
 
     def verify(self):
@@ -67,6 +68,23 @@ class FluxPairTest(unittest.TestCase):
         spec["chart"] = {"spec": {"sourceRef": {"kind": "GitRepository", "name": "cluster-desk"}}}
         with self.assertRaises(ValueError):
             self.verify()
+
+    def test_release_coordinates_are_explicit(self):
+        spec = self.release["spec"]
+        for key in ("releaseName", "storageNamespace", "targetNamespace"):
+            original = spec.pop(key)
+            with self.subTest(missing=key), self.assertRaises(ValueError):
+                self.verify()
+            spec[key] = "elsewhere"
+            with self.subTest(changed=key), self.assertRaises(ValueError):
+                self.verify()
+            spec[key] = original
+        for key, value in [("kubeConfig", {"secretRef": {"name": "peer"}}),
+                           ("valuesFrom", [{"kind": "Secret", "name": "override", "targetPath": "image.digest"}])]:
+            spec[key] = value
+            with self.subTest(extra=key), self.assertRaises(ValueError):
+                self.verify()
+            del spec[key]
 
     def test_wrong_or_stale_source(self):
         for key, obj, v in [
