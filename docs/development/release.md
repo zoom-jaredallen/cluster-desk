@@ -49,11 +49,38 @@ and retain the previous values and data claim. After either rollout repeat
 the live health, sign-in, application and Marketplace checks against the
 published digest. Use [target-specific precautions](lab-environments.md).
 
-1. Confirm the target context and deployment repository. Pin the chart's source commit and the verified multi-architecture image digest together. Use the release commit even if later documentation commits are on main.
-2. Render with target values, build the Kustomization, inspect changes including RBAC, and check admission where available. Keep private values and credentials out of evidence.
-3. Commit the scoped GitOps change. Reconcile or observe Flux. Verify the intended Git source, applied revision, Helm chart and deployment rollout. Match the running image to the verified index or appropriate platform digest.
-4. Check health, readiness, protected ingress, authenticated access, effective allowed and denied verbs, logs, restarts, retained storage and relevant scheduled jobs. Exercise the feature through the intended identity. Record actual data path results separately from readiness.
-5. Clean up fixtures. Record the release, artifact hashes, GitOps commit, Helm revision, tested hardware, remaining gaps and recovery coordinates in [validation](../validation.md) and [qualification](../candidate-qualification.md). Refresh [HANDOFF.md](../../HANDOFF.md).
+### Stage the artifact
+
+1. Confirm installation identity, health, current Helm history, GitOps revision, retained claim, effective grants, image and working rollback pair. Check that the installed HelmRelease v2 supports `spec.chartRef.kind: HelmChart`. Keep the prior source available. For the first migration retain the old GitRepository and the original embedded chart spec.
+2. In the separate Kubelab repository, copy the release pair under `clusters/k3s-radxa-cluster/apps/cluster-desk/releases/`. Name both objects `cluster-desk-<first 12 lowercase commit characters>`. Pin the GitRepository to the full reviewed commit and point its HelmChart at `./deploy/chart` with `reconcileStrategy: Revision`. Add the file to the Kustomization. Refuse a name collision or an edit to a previously staged pair.
+3. Render and diff against the serving revision. Only the two new sources may appear. Publish this staging commit separately when authorized. Wait for Flux to reconcile the expected GitOps revision and both new objects to become Ready at their current generations. Verify the serving Helm revision and Pod template stayed unchanged. Never squash the staging and switch commits or push both at once.
+
+### Verify before switching
+
+Prepare a separate change to the HelmRelease. Replace `spec.chart` with `spec.chartRef` of kind `HelmChart` and the exact prepared name. Set the verified image repository and index digest in the same edit. Preserve release name, namespaces, values, grants, claim, post-rendering and drift detection. Compare rendered manifests and run strict server-side dry runs against the confirmed context. Stop if post-rendering alters the intended image or permissions.
+
+Use the retained directory printed by `verify-candidate.sh` as `EVIDENCE`. Set `APP_DIR` to the proposed Kubelab application directory and `CONTEXT` to the confirmed context. Run from the Cluster Desk root with yq v4. Keep the private temporary file outside both repositories.
+
+```sh
+(
+  set -euo pipefail
+  umask 077
+  candidate=$(mktemp)
+  trap 'rm -f "$candidate"' EXIT
+  kubectl kustomize "$APP_DIR" |
+    yq -o=json 'select(.kind == "HelmRelease" and .metadata.name == "cluster-desk")' > "$candidate"
+  uv run --managed-python python -B scripts/development/verify_flux_pair.py \
+    --context "$CONTEXT" --evidence "$EVIDENCE" --release "$candidate"
+)
+```
+
+The [read-only check](../../scripts/development/verify_flux_pair.py) requires access to the two staged objects and the source-controller Service proxy in flux-system. It verifies current readiness, exact source commit, selected chart and image, controller digest and packaged files against the verified distribution. Flux adds a commit suffix to the chart version. No other file differences are accepted. Recheck immediately before the switch after any restart or change. If evidence is unavailable, the artifact is stale or access fails, keep the serving pair and investigate. The check does not validate arbitrary post-render patches or authorize promotion.
+
+### Switch and observe
+
+1. Publish only the scoped HelmRelease change when authorized. Confirm the intended Git revision and application Kustomizations, the observed HelmRelease generation and Ready condition, and the image on the actual worker. Reconcile twice. Inspect **all** Helm history entries since preflight, including failed revisions, each revision’s rendered Deployment template and all new ReplicaSets. Require one successful version upgrade and no mixed pair. A reference-only migration can leave the Helm revision unchanged.
+2. Check health, readiness, protected ingress, authenticated access, allowed and denied verbs, logs, restarts, retained storage identity and scheduled jobs. Exercise the feature through the intended identity.
+3. Clean up fixtures. Record artifact hashes, GitOps commit, Helm revision, tested hardware, remaining gaps and recovery coordinates in [validation](../validation.md) and [qualification](../candidate-qualification.md). Refresh [HANDOFF.md](../../HANDOFF.md).
 
 ## 4. Recover
 
@@ -69,4 +96,4 @@ read before restoring the compatible revision.
 
 Identify active routes, jobs, schema changes and data created since the previous version. Secure unintended exposure first. Coordinate any destructive recovery separately. Reverting the console alone leaves Kubernetes resources and their controllers running.
 
-Revert the scoped GitOps change to the previous compatible chart, image, configuration and grants. Reconcile through Flux and repeat the deployment checks, including data integrity and address release where applicable. If a schema or data change prevents safe downgrade, keep promotion stopped and use the documented forward repair or tested restore procedure. Record the outcome.
+Before switching, remove only a failed staged pair through Git if necessary. After switching, confirm availability of the previous source and revert the HelmRelease change through Git to restore the previous chart reference, image, configuration and grants together. Leave the staged pair available until recovery is verified. Reconcile through Flux and repeat the deployment checks, including data integrity and address release where applicable. If a schema or data change prevents safe downgrade, keep promotion stopped and use the documented forward repair or tested restore procedure. Record the outcome.
