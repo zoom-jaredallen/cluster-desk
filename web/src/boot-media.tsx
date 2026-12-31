@@ -1,3 +1,4 @@
+import { unavailable, type Mode, type Topology } from "./vm-placement";
 import { useState } from "react";
 import { HardDrive, Search } from "lucide-react";
 import type { BootPlacement, Disk } from "./api/generated";
@@ -12,8 +13,7 @@ export const modes = [
   ["install", "Install ISO", installArt],
   ["live", "Live ISO", liveArt],
 ] as const;
-export type Mode = (typeof modes)[number][0];
-export function useTopology(d?: Disk) {
+export function useTopology(d?: Disk): Topology | undefined {
   const result = useData<BootPlacement>(
     d
       ? "/api/v1/namespaces/" +
@@ -36,30 +36,6 @@ export function useTopology(d?: Disk) {
       nodes: [],
     };
   return p.uid === d.uid ? p : { state: "changed", nodes: [] };
-}
-export function candidates(...volumes: ReturnType<typeof useTopology>[]) {
-  let hosts: BootPlacement["nodes"] | undefined;
-  for (const p of volumes) {
-    if (p?.state !== "restricted") continue;
-    const names = new Set(p.nodes.map((n) => n.name));
-    hosts = hosts ? hosts.filter((n) => names.has(n.name)) : p.nodes;
-  }
-  return hosts;
-}
-export function unavailable(d: Disk, role: Mode | "target", used: Set<string>) {
-  if (!d.uid) return "Missing disk identity";
-  if (role === "target" && !d.blank) return "Choose a disk created blank";
-  if (
-    d.phase !== "Succeeded" &&
-    !(role === "target" && d.phase === "WaitForFirstConsumer")
-  )
-    return d.phase || "Not ready";
-  if (
-    (role === "disk" || role === "target") &&
-    used.has(d.namespace + "/" + d.name)
-  )
-    return "Referenced by another VM";
-  return "";
 }
 function Description({ d, reason }: { d: Disk; reason: string }) {
   return (

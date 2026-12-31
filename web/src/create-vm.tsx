@@ -8,9 +8,7 @@ import { Drawer, Pair } from "./components";
 import type {
   Disk,
   Node,
-  Placement,
   VMCreate,
-  InstanceTypeRef,
 } from "./api/generated";
 import { TemplatePanel } from "./template-panel";
 import { NodePlacement } from "./placement";
@@ -32,11 +30,11 @@ import {
 import {
   MediaPicker,
   modes,
-  candidates,
   useTopology,
-  unavailable,
-  type Mode,
 } from "./boot-media";
+import {
+  evaluatePlacement, selectMedia, typeKey, type NodeChoice, type Mode, type TypeName,
+} from "./vm-placement";
 import server from "./vm-server.svg";
 import "./create-vm.css";
 
@@ -85,17 +83,6 @@ function Quantity({
     </div>
   );
 }
-type TypeName = Pick<InstanceTypeRef, "name" | "scope">;
-function typeKey(type: TypeName) {
-  return type.scope + "/" + type.name;
-}
-function defaultArchitecture(nodes: Node[]) {
-  const known = nodes.filter((n) => n.arch === "amd64" || n.arch === "arm64");
-  return known.length && known.every((n) => n.arch === "amd64")
-    ? "amd64"
-    : "arm64";
-}
-
 export function CreateVM({
   sourceDisk,
   used,
@@ -151,136 +138,35 @@ export function CreateVM({
     el?.focus({ preventScroll: true });
     el?.scrollIntoView({ block: "start" });
   }, [focus]);
-  const items = disks.filter((d) => d.namespace === ns);
-  const install = mode === "install",
-    method = mode === "disk" ? "boot" : mode;
-  const boot = items.find(
-    (d) =>
-      disk &&
-      d.uid === disk &&
-      (!sourceDisk || d.name === sourceDisk.name) &&
-      (d.format === "ISO") === (mode !== "disk"),
-  );
-  const target = install
-    ? items.find((d) => targetUID && d.uid === targetUID)
-    : undefined;
-  const firstBoot = boot && mode === "disk";
-  const bootTopology = useTopology(boot),
-    targetTopology = useTopology(target),
-    volumes = [bootTopology, targetTopology].filter((v) => !!v);
-  const hosts = candidates(bootTopology, targetTopology);
-  const checking = volumes.some((v) => v.state === "checking");
-  const hint = boot?.provisioningNode;
-  const suggestedNode =
-    hosts?.length === 1
-      ? hosts[0].name
-      : !hosts && bootTopology?.state === "unknown" && sourceDisk
-        ? hint
-        : undefined;
-  const onlyArch =
-    hosts?.length &&
-    hosts.every((n) => n.architecture === hosts[0].architecture)
-      ? hosts[0].architecture
-      : nodes.find((n) => n.name === suggestedNode)?.arch;
-  const architecture =
-    override ??
-    (onlyArch === "amd64" || onlyArch === "arm64"
-      ? onlyArch
-      : defaultArchitecture(nodes));
+  const { items, install, method, boot, target, firstBoot } = selectMedia({
+    disks, ns, disk, sourceDisk, targetUID, mode,
+  });
+  const bootTopology = useTopology(boot);
+  const targetTopology = useTopology(target);
   const [revision, reset] = useState(0);
-  const scope = JSON.stringify([
-    revision,
-    ns,
-    disk,
-    targetUID,
-    architecture,
-    suggestedNode,
-  ]);
-  const [choice, selectNode] = useState<{
-    scope: string;
-    value: Placement | null | undefined;
-  }>();
-  if (choice && choice.scope !== scope) selectNode(undefined);
-  const placement =
-    choice?.scope === scope ? choice.value : suggestedNode ? null : undefined;
-  function resetPlacement() {
-    reset((v) => v + 1);
-  }
+  const [choice, selectNode] = useState<NodeChoice>();
   const { list, refresh } = useInstanceTypes(validNamespace(ns) ? ns : "");
   const types = list?.items ?? [];
-  const chosen = profile && types.find((t) => typeKey(t) === typeKey(profile));
-  const compatible =
-    !!chosen && (!chosen.architecture || chosen.architecture === architecture);
-  const matches = nodes.filter((n) => n.arch === architecture).length;
-  const sizes = chosen
-    ? chosen.cpu + " vCPU · " + chosen.memory
-    : cpu + " vCPU · " + memoryGiB + " GiB";
-  const computeReady = profile
-    ? compatible
-    : Number.isInteger(cpu) &&
-      cpu >= 1 &&
-      cpu <= 128 &&
-      Number.isInteger(memoryGiB) &&
-      memoryGiB >= 1 &&
-      memoryGiB <= 1024;
-
+  const {
+    chosen, compatible, matches, sizes, computeReady, architecture, onlyArch,
+    scope, suggestedNode, hint, eligible, placement, conflict, media,
+    locality, uncertain, conflictSection, lost,
+  } = evaluatePlacement({
+    ns, disk, targetUID, sourceDisk, mode, boot, target, used, confirmed,
+    bootTopology, targetTopology, nodes, override, revision, choice,
+    types, profile, cpu, memoryGiB,
+  });
+  if (choice && choice.scope !== scope) selectNode(undefined);
+  if (lost) selectNode({ scope, value: null, listed: false });
+  function resetPlacement() {
+    reset(v => v + 1);
+  }
   const identity =
     !ns || !validNamespace(ns) || (allowed && !allowed.includes(ns))
       ? "Choose a writable namespace"
       : !name || !validNamespace(name)
         ? "Enter a valid VM name"
         : "";
-  const media =
-    (!boot
-      ? disk
-        ? "Disk changed. Select it again."
-        : "Select boot media"
-      : unavailable(boot, mode, used)) ||
-    (install &&
-      (!target
-        ? "Select the installation target"
-        : unavailable(target, "target", used) ||
-          (!confirmed
-            ? "Confirm the installer can overwrite the target"
-            : ""))) ||
-    (volumes.some((v) => v.state === "changed")
-      ? "Storage changed. Check the claim and reselect the disk."
-      : "");
-  const fits = hosts?.filter(
-    (n) => !n.architecture || n.architecture === architecture,
-  );
-  const conflict = checking
-    ? "Checking storage placement…"
-    : hosts && !hosts.length
-      ? "No visible node matches all selected volumes. Check storage affinity."
-      : fits && !fits.length
-        ? "Storage requires a different architecture. Check the image and guest settings."
-        : placement && fits && !fits.some((n) => n.name === placement.node)
-          ? "This node cannot access all selected volumes. Choose a matching node."
-          : placement === null
-            ? "Review and confirm the target node"
-            : "";
-  const locality = checking
-    ? "Checking volume affinity…"
-    : volumes.some((v) => v.state === "changed")
-      ? "Review the current storage binding."
-      : hosts
-        ? hosts.length +
-          " matching storage " +
-          (hosts.length === 1 ? "node" : "nodes") +
-          " · " +
-          hosts
-            .slice(0, 4)
-            .map((n) => n.name)
-            .join(", ") +
-          (hosts.length > 4 ? " …" : "")
-        : volumes.some((v) => v.state === "unknown")
-          ? "Storage placement unknown. Verify the claim and host before starting."
-          : volumes.some((v) => v.state === "pending")
-            ? "Placement depends on claim binding."
-            : boot
-              ? "No volume node affinity. Kubernetes still checks scheduling."
-              : "";
   const network = useGuestNetwork(
     ns,
     placement,
@@ -305,7 +191,7 @@ export function CreateVM({
       "Compute configured",
     ],
     [
-      fits && !fits.length && hosts?.length ? "compute" : "placement",
+      conflictSection,
       conflict,
       placement ? "Named node confirmed" : "Automatic scheduling",
     ],
@@ -440,9 +326,6 @@ export function CreateVM({
     }
   }
 
-  const uncertain = volumes.some(
-    (v) => v.state === "unknown" || v.state === "pending",
-  );
   const consequence = install
     ? "The installer can overwrite " +
       (target?.name || "the target disk") +
@@ -799,16 +682,12 @@ export function CreateVM({
                     key={scope}
                     initialNode={suggestedNode}
                     automatic
-                    nodes={
-                      fits
-                        ? nodes.filter((n) =>
-                            fits.some((f) => f.name === n.name),
-                          )
-                        : nodes
-                    }
+                    nodes={eligible}
                     architecture={architecture}
                     value={placement}
-                    onChange={(value) => selectNode({ scope, value })}
+                    onChange={(value) => selectNode({
+                      scope, value, listed: !!value && nodes.some(n => n.name === value.node),
+                    })}
                     hint="Clear the field for automatic scheduling. Confirm a named host and its tolerations below."
                   />
                   {placement && (
