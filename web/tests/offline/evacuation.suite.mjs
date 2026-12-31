@@ -155,7 +155,7 @@ function evacuationTests({ storageFixture, base }) {
             owner: "owner",
             impact: "One Pod at a time",
             recovery: "Keep the worker cordoned",
-            confirm: { name: body.node, token: "token", expires: Math.floor((options.clock ?? Date.now()) / 1000) + 300 },
+            confirm: { name: options.confirmName ?? body.node, token: "token", expires: Math.floor((options.clock ?? Date.now()) / 1000) + 300 },
           },
         });
       }
@@ -406,6 +406,14 @@ function evacuationTests({ storageFixture, base }) {
     await dialog.getByLabel("Type worker-03 to confirm").waitFor();
     assert.deepEqual(posts.map(row => row.part), ["review", "apply", "review"]);
     assert.equal(posts[2].body.runId, undefined);
+  });
+
+  test("Worker review rejects a confirmation naming another worker", async t => {
+    const { p, posts } = await open(t, { confirmName: "worker-04" });
+    await button(p, "Review evacuation").click();
+    await p.getByText(/Unexpected worker response/).waitFor({ timeout: 3000 });
+    assert.equal(await p.getByRole("dialog").count(), 0);
+    assert.deepEqual(posts.map(row => row.part), ["review"]);
   });
 
   for (const suspended of [false, true])
