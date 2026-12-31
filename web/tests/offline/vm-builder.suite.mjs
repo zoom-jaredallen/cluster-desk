@@ -5,6 +5,31 @@ import { base } from "../fixtures/runtime.mjs";
 import { nextVM } from "../fixtures/vm.mjs";
 
 export default function register() {
+  test("VM builder invalidates confirmed placement if the host disappears during review", async t => {
+    const { page, calls, disks, nodes, vms } = await fixture(t);
+    vms.length = 0;
+    disks[0].provisioningNode = "pi5";
+    await page.route("**/placement/nodes/pi5", r => r.fulfill({json: {
+      node: "pi5", expectedNodeUID: "n1", architecture: "arm64", tolerations: [],
+    }}));
+    await page.goto(base + "/#/disks?namespace=lab");
+    await page.getByRole("button", { name: "root", exact: true }).click();
+    await page.getByRole("button", { name: "Create VM from disk" }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByLabel("VM name").fill("pinned");
+    await dialog.getByLabel(/Use this node/).check();
+    await nextVM(page);
+    const submit = dialog.getByRole("button", { name: "Create VM", exact: true });
+    assert.equal(await submit.isEnabled(), true);
+    nodes.length = 0;
+    const inventory = page.waitForResponse("**/api/v1/inventory*");
+    await page.locator(".topbar .refresh").evaluate(button => button.click());
+    await (await inventory).finished();
+    await dialog.getByText(/The configuration changed/).waitFor({timeout: 3000});
+    assert.equal(await submit.isEnabled(), false);
+    assert.equal(calls.filter(c => c.method === "POST").length, 0);
+  });
+
   test("create a stopped VM directly from a ready imported disk with reviewed placement", async (t) => {
     const { page, calls, disks, nodes, vms } = await fixture(t, { touch: true });
     vms.length = 0;
