@@ -131,6 +131,36 @@ func (s *Server) Handler() http.Handler {
 }
 
 func (s *Server) registerRoutes(mux routeRegistry, reviews *reviews) {
+	s.registerSessionRoutes(mux)
+	register := existingRoutes(mux, false)
+	vmRoute := existingRoutes(mux, false, "vms")
+	diskRoute := existingRoutes(mux, false, "disks")
+	vmDiskRoute := existingRoutes(mux, false, "vms", "disks")
+	work := existingRoutes(mux, false, "workloads")
+	operations := existingRoutes(mux, true, "workloads")
+
+	s.registerConsoleServices(mux, register, reviews)
+	s.registerDrift(existingRoutes(mux, true, "gitops"))
+	s.registerDelivery(existingRoutes(mux, true, "gitops"))
+	s.registerWorkloadOperations(mux, operations)
+	s.registerInfrastructureRoutes(mux)
+	s.registerGuestManagement(register, vmRoute)
+	s.registerCatalogRoutes(register, work, reviews)
+
+	s.registerVMRuntime(vmRoute, vmDiskRoute)
+	s.registerSessions(vmRoute, work, operations)
+	s.registerInventory(register, vmRoute, diskRoute, reviews)
+	s.registerDiskTransfers(diskRoute, vmDiskRoute)
+	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) { fail(w, kube.E(404, "Unknown API operation")) })
+	if s.Desk != nil {
+		mux.HandleFunc("GET /branding/{digest}", s.brandAsset)
+	}
+	if s.Files != nil {
+		mux.Handle("/", assets(s.Files, s.Desk))
+	}
+}
+
+func (s *Server) registerSessionRoutes(mux routeRegistry) {
 	s.registerWatch(mux)
 	mux.HandleFunc("GET /api/openapi.json", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -150,10 +180,9 @@ func (s *Server) registerRoutes(mux routeRegistry, reviews *reviews) {
 	if s.accountsEnabled() {
 		s.registerAccounts(mux)
 	}
+}
 
-	registerFor := func(features ...string) registerAction { return existingRoutes(mux, false, features...) }
-	consoleRoutes := func(feature string) registerAction { return existingRoutes(mux, true, feature) }
-	register := registerFor()
+func (s *Server) registerConsoleServices(mux routeRegistry, register registerAction, reviews *reviews) {
 	s.registerDesk(register)
 	register("GET /api/v1/desk/workspace-updates", false, s.workspaceUpdates)
 	register("GET /api/v1/desk/workspaces", false, s.listWorkspaces)
@@ -161,20 +190,9 @@ func (s *Server) registerRoutes(mux routeRegistry, reviews *reviews) {
 	mux.HandleFunc("GET /workspace-assets/{package}/{asset}", s.workspaceAsset)
 	register("GET /api/v1/namespaces/{ns}/permissions/{action}", false, s.permissions(reviews))
 	register("GET /api/v1/activity", false, s.activityReport)
-	vmRoute := registerFor("vms")
-	// Service and HTTP routing remain available in a container-only profile.
-	// Proxy viewers retain their original projected certificate inventory.
-	networkFeature := "vms"
-	if !s.Modules.Enabled(networkFeature) {
-		networkFeature = "workloads"
-	}
-	storageFeature := "disks"
-	if !s.Modules.Enabled(storageFeature) {
-		storageFeature = "workloads"
-	}
-	s.registerDrift(consoleRoutes("gitops"))
-	s.registerDelivery(consoleRoutes("gitops"))
-	operations := consoleRoutes("workloads")
+}
+
+func (s *Server) registerWorkloadOperations(mux routeRegistry, operations registerAction) {
 	s.registerFleet(operations)
 	s.registerPromotions(operations)
 	s.registerLogbook(operations)
@@ -203,15 +221,31 @@ func (s *Server) registerRoutes(mux routeRegistry, reviews *reviews) {
 	s.registerCustomResources(operations)
 	s.registerRollouts(operations)
 	operations("POST /api/v1/operations/node-scheduling", true, s.nodeScheduling)
-	storageRoute := consoleRoutes(storageFeature)
+}
+
+func (s *Server) registerInfrastructureRoutes(mux routeRegistry) {
+	// Service and HTTP routing remain available in a container-only profile.
+	// Proxy viewers retain their original projected certificate inventory.
+	networkFeature := "vms"
+	if !s.Modules.Enabled(networkFeature) {
+		networkFeature = "workloads"
+	}
+	storageFeature := "disks"
+	if !s.Modules.Enabled(storageFeature) {
+		storageFeature = "workloads"
+	}
+	storageRoute := existingRoutes(mux, true, storageFeature)
 	s.registerStorage(storageRoute)
 	s.registerStorageRecovery(storageRoute)
 	s.registerStorageProvider(storageRoute)
-	networkRoute := consoleRoutes(networkFeature)
+	networkRoute := existingRoutes(mux, true, networkFeature)
 	s.registerDNS(networkRoute)
 	s.registerIngresses(networkRoute)
-	s.registerCertificates(consoleRoutes("certificates"))
+	s.registerCertificates(existingRoutes(mux, true, "certificates"))
 	s.registerLoadBalancers(mux, networkFeature)
+}
+
+func (s *Server) registerGuestManagement(register, vmRoute registerAction) {
 	s.registerAdministration(vmRoute)
 	register("GET /api/v1/git/connection", false, s.gitConnection)
 	register("POST /api/v1/git/connection", true, s.gitConnection)
@@ -231,15 +265,16 @@ func (s *Server) registerRoutes(mux routeRegistry, reviews *reviews) {
 		}
 		return err
 	})
-	diskRoute := registerFor("disks")
-	vmDiskRoute := registerFor("vms", "disks")
+}
+
+func (s *Server) registerCatalogRoutes(register, work registerAction, reviews *reviews) {
 	register("GET /api/v1/extensions", false, s.extensions)
 	register(extensionReviewRoute, true, s.reviewExtension(reviews))
 	register("GET /api/v1/infrastructure/{package}/review", false, s.infrastructureReview)
 	register("GET /api/v1/infrastructure", false, s.infrastructure)
 	applications := s.Modules.ApplicationDiscovery()
-	registerFor("workloads")(planRoute, false, s.applicationPlan(applications))
-	(&installationEngine{server: s, resolver: applications}).register(registerFor("workloads"))
+	work(planRoute, false, s.applicationPlan(applications))
+	(&installationEngine{server: s, resolver: applications}).register(work)
 	register("GET /api/v1/marketplace/icons/{digest}", false, s.applicationIcon(applications))
 	register("GET /api/v1/marketplace/applications", false, s.discoverApplications(applications, false))
 	register("GET /api/v1/marketplace/applications/{publisher}/{repo}/{id}/versions/{version}", false, s.discoverApplications(applications, true))
@@ -254,18 +289,6 @@ func (s *Server) registerRoutes(mux routeRegistry, reviews *reviews) {
 		}
 		return err
 	})
-
-	s.registerVMRuntime(vmRoute, vmDiskRoute)
-	s.registerSessions(vmRoute, registerFor("workloads"), operations)
-	s.registerInventory(register, vmRoute, diskRoute, reviews)
-	s.registerDiskTransfers(diskRoute, vmDiskRoute)
-	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) { fail(w, kube.E(404, "Unknown API operation")) })
-	if s.Desk != nil {
-		mux.HandleFunc("GET /branding/{digest}", s.brandAsset)
-	}
-	if s.Files != nil {
-		mux.Handle("/", assets(s.Files, s.Desk))
-	}
 }
 
 func (s *Server) registerVMRuntime(vmRoute, vmDiskRoute registerAction) {
