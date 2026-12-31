@@ -73,3 +73,42 @@ func TestManagedDirectoryBoundaries(t *testing.T) {
 		})
 	}
 }
+
+func TestManagedDirectoryRequestLimit(t *testing.T) {
+	for _, path := range []string{"/api/v1/namespaces/lab/management/configmaps", "/api/v1/managed-namespaces?view=scope"} {
+		t.Run(path, func(t *testing.T) {
+			var reads atomic.Int32
+			up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				if strings.HasSuffix(r.URL.Path, "/selfsubjectaccessreviews") {
+					fmt.Fprint(w, `{"status":{"allowed":true}}`)
+					return
+				}
+				kind := "ConfigMapList"
+				if r.URL.Path == "/api/v1/namespaces" {
+					kind = "NamespaceList"
+				}
+				page := reads.Add(1)
+				if page > 128 {
+					w.WriteHeader(400)
+					return
+				}
+				items := ""
+				if page == 1 {
+					items = `{"metadata":{"name":"sensitive-first-item"}}`
+				}
+				fmt.Fprintf(w, `{"apiVersion":"v1","kind":%q,"metadata":{"continue":"next-%d"},"items":[%s]}`, kind, page, items)
+			}))
+			defer up.Close()
+			reg, _ := modules.New("")
+			s := Server{Mode: "cluster", Writes: true, Modules: reg, Cluster: &kube.Connection{Base: up.URL, Transport: http.DefaultTransport}}
+			r := httptest.NewRequest("GET", path, nil)
+			r.Header.Set("Authorization", "Bearer caller")
+			w := httptest.NewRecorder()
+			s.Handler().ServeHTTP(w, r)
+			if w.Code != 502 || reads.Load() != 128 || strings.Contains(w.Body.String(), "sensitive-first-item") {
+				t.Fatalf("status=%d requests=%d", w.Code, reads.Load())
+			}
+		})
+	}
+}

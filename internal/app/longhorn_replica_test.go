@@ -21,7 +21,7 @@ func TestLonghornReplicaRemovalReview(t *testing.T) {
 	t.Setenv("CLUSTERDESK_STORAGE_CLUSTER_ADMIN", "true")
 	var writes, step atomic.Int64
 	replica := func(name string) string {
-		return fmt.Sprintf(`{"apiVersion":"longhorn.io/v1beta2","kind":"Replica","metadata":{"namespace":"longhorn-system","name":%q,"uid":%q,"resourceVersion":"10","ownerReferences":[{"apiVersion":"longhorn.io/v1beta2","kind":"Volume","name":"disk","uid":"owner"}]},"spec":{"volumeName":"disk","nodeID":%q,"healthyAt":"2026-12-18T05:00:12Z","active":true},"status":{"currentState":"running"}}`, name, name, name)
+		return fmt.Sprintf(`{"apiVersion":"longhorn.io/v1beta2","kind":"Replica","metadata":{"namespace":"longhorn-system","name":%q,"uid":%q,"resourceVersion":"10","ownerReferences":[{"apiVersion":"longhorn.io/v1beta2","kind":"Volume","name":"disk","uid":"owner"}]},"spec":{"volumeName":"disk","nodeID":%q,"diskID":"volume-disk","healthyAt":"2026-12-18T05:00:12Z","active":true},"status":{"currentState":"running"}}`, name, name, name)
 	}
 	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -62,6 +62,16 @@ func TestLonghornReplicaRemovalReview(t *testing.T) {
 				remote = strings.Replace(remote, `"uid":"owner"`, `"uid":"recreated"`, 1)
 			case 11:
 				remote = strings.Replace(remote, `"nodeID":"remote"`, `"nodeID":"different"`, 1)
+			case 12, 13, 14, 15:
+				fields := map[int64][2]string{
+					12: {`"diskID":"volume-disk"`, `"diskID":""`},
+					13: {`"nodeID":"remote"`, `"nodeID":""`},
+					14: {`"name":"disk"`, `"name":"wrong"`},
+					15: {`"uid":"remote"`, `"uid":""`},
+				}
+				pair := fields[step.Load()]
+				remote = strings.Replace(remote, pair[0], pair[1], 1)
+				spare = strings.Replace(spare, "running", "stopped", 1)
 			case 1:
 				remote, spare = spare, remote
 			}
@@ -98,6 +108,11 @@ func TestLonghornReplicaRemovalReview(t *testing.T) {
 		json.Unmarshal(w.Body.Bytes(), &out)
 		return out
 	}
+	for i := int64(12); i <= 15; i++ {
+		step.Store(i)
+		send(409)
+	}
+	step.Store(0)
 	review := send(200)
 	in.Confirm = &client.StorageConfirm{Name: in.Name, Token: review.Token, Expires: *review.Expires}
 	// None of these changes may consume the token or reach the manager.
