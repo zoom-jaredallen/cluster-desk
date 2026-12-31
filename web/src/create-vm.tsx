@@ -144,6 +144,7 @@ export function CreateVM({
   const bootTopology = useTopology(boot);
   const targetTopology = useTopology(target);
   const [revision, reset] = useState(0);
+  const [nodeReview, renewNodeReview] = useState(0);
   const [choice, selectNode] = useState<NodeChoice>();
   const { list, refresh } = useInstanceTypes(validNamespace(ns) ? ns : "");
   const types = list?.items ?? [];
@@ -157,7 +158,11 @@ export function CreateVM({
     types, profile, cpu, memoryGiB,
   });
   if (choice && choice.scope !== scope) selectNode(undefined);
-  if (lost) selectNode({ scope, value: null, listed: false });
+  if (lost) {
+    // Discard the child’s UID and tolerations too. Going Back must fetch fresh evidence.
+    selectNode({ scope, value: null, listed: false });
+    renewNodeReview(v => v + 1);
+  }
   function resetPlacement() {
     reset(v => v + 1);
   }
@@ -679,7 +684,7 @@ export function CreateVM({
                     </p>
                   )}
                   <NodePlacement
-                    key={scope}
+                    key={scope + ":" + nodeReview}
                     initialNode={suggestedNode}
                     automatic
                     nodes={eligible}

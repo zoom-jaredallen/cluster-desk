@@ -165,7 +165,7 @@ function Console({ loginState, revision, setRev }: {
   } = access;
   const guestPage = guestAdministrationPage(page,access);
   const known = useMemo(() => new Set(cap.data?.modules), [cap.data?.modules]);
-  const networkAccess = networkingAccess(session.data, vmsEnabled, known.has("workloads"));
+  const networkAccess = networkingAccess(session.data, cap.data);
   const { dns: dnsEnabled, routing: routingEnabled } = networkAccess;
   const certificateWorkspace = page === "certificates" && !proxyViewer;
   const pageName = pages[page] ?? moduleID;
@@ -320,6 +320,7 @@ function Console({ loginState, revision, setRev }: {
                   route={networking}
                   access={networkAccess}
                   checking={cap.busy}
+                  unavailable={!!cap.error}
                   namespace={namespace}
                   scope={networkScope}
                   name={detail}

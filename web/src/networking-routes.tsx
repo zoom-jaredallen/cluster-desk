@@ -1,6 +1,6 @@
 import { lazy, Suspense, type ComponentType } from "react";
 import { Globe, Network, Waypoints } from "lucide-react";
-import type { Identity } from "./api/generated";
+import type { Capabilities, Identity } from "./api/generated";
 import type { Page } from "./model";
 import { canWrite } from "./access";
 import { dnsLink } from "./dns-navigation";
@@ -10,9 +10,12 @@ const DNS = lazy(() => import("./dns"));
 const Ingresses = lazy(() => import("./ingresses").then(m => ({ default: m.Ingresses })));
 const LoadBalancers = lazy(() => import("./load-balancers").then(m => ({ default: m.LoadBalancers })));
 
-export function networkingAccess(session: Identity | undefined, vms: boolean, workloads: boolean) {
+export function networkingAccess(session: Identity | undefined, capabilities?: Capabilities) {
+  // Older servers omit features. A missing response is not an older server.
+  const vms = capabilities && (!capabilities.features || capabilities.features.includes("vms"));
+  const workloads = capabilities?.modules?.includes("workloads");
   return {
-    routing: session?.mode !== "proxy-viewer" && (vms || workloads),
+    routing: session?.mode !== "proxy-viewer" && !!(vms || workloads),
     dns: session?.dnsAdmin === true || session?.dnsReader === true,
   };
 }
@@ -80,14 +83,16 @@ export function networkingRoute(page: Page) {
   return networkingRoutes.find(route => route.page === page);
 }
 
-export function NetworkingScreen({ route, access, checking, ...props }: ScreenProps & {
+export function NetworkingScreen({ route, access, checking, unavailable, ...props }: ScreenProps & {
   route: Route;
   access: ReturnType<typeof networkingAccess>;
   checking: boolean;
+  unavailable: boolean;
 }) {
   if (!access[route.access]) {
     if (route.access === "dns")
       return <p role="status">DNS administration requires cluster administrator access. For read-only inventory, sign in with an enrolled namespace role.</p>;
+    if (unavailable) return <p role="alert">Could not verify networking access. Refresh to try again.</p>;
     return <p role="status">{checking ? "Checking access…" : "Enable Workloads or Virtual machines in a full console session to use networking."}</p>;
   }
   return (
