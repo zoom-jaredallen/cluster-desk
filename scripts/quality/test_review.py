@@ -1,10 +1,15 @@
 """Regression cases for paired reviews of pinned static reports."""
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
 import unittest
-from review import changes
+from review import changes, review_reasons
 
 
 def sample(scores=(), clones=()):
-    return dict(tools={"typescript": "5.9.3"}, G2=dict(minLines=6, minTokens=80,
+    return dict(G8=dict(summary=dict(cycleMembers=[]), webImports=[]), tools={"typescript": "5.9.3"}, G2=dict(minLines=6, minTokens=80,
                 matches={"tests": [dict(sha256=key) for key in clones]}),
                 G3=dict(symbols={"web": [["shell.ts", line, name, score]
                                           for line, name, score in scores]}))
@@ -32,12 +37,6 @@ class Review(unittest.TestCase):
                 changes(sample(), {**sample(), field: value})
 
     def test_growth_blocks_checkpoint(self):
-        import json
-        from pathlib import Path
-        import subprocess
-        import sys
-        import tempfile
-
         with tempfile.TemporaryDirectory() as directory:
             base, candidate = [Path(directory) / name for name in ("base", "candidate")]
             base.write_text(json.dumps(sample([(1, "existing", 35)])))
@@ -48,3 +47,48 @@ class Review(unittest.TestCase):
                     capture_output=True, text=True, check=False)
                 self.assertEqual(result.returncode, expected, result.stderr)
                 self.assertEqual(bool(json.loads(result.stdout)["complexity"]["web"]), score > 35)
+
+    def test_production_copy_is_not_silently_accepted(self):
+        with tempfile.TemporaryDirectory() as directory:
+            base, candidate = [Path(directory) / name for name in ("base", "candidate")]
+            before, after = sample(), sample()
+            before["G2"]["matches"]["production"] = []
+            after["G2"]["matches"]["production"] = [{"sha256": "new"}]
+            base.write_text(json.dumps(before))
+            candidate.write_text(json.dumps(after))
+            result = subprocess.run(
+                [sys.executable, str(Path(__file__).with_name("review.py")), base, candidate],
+                capture_output=True, text=True, check=False)
+            self.assertEqual(result.returncode, 1, result.stderr)
+            self.assertIn("production", result.stderr)
+
+    def test_transitive_eager_import_and_cycle(self):
+        entry = "web/src/main.tsx"
+        before, after = sample(), sample()
+        before["G8"]["webImports"] = [
+            [entry, "shell", "static"], ["shell", "storage", "dynamic"],
+            ["storage", "widgets", "static"], ["shell", "widgets", "type"],
+            ["unrelated", "other", "dynamic"],
+        ]
+        after["G8"]["webImports"] = [
+            [entry, "shell", "static"], ["shell", "barrel", "static"],
+            ["barrel", "storage", "static"], ["storage", "widgets", "static"],
+            ["storage", "shell", "static"], ["shell", "other", "static"],
+        ]
+        after["G8"]["summary"]["cycleMembers"] = ["shell", "storage", "barrel"]
+        diff = changes(before, after)
+        self.assertEqual(diff["newCycles"], ["barrel", "shell", "storage"])
+        self.assertEqual(diff["newlyEager"], ["storage"])
+        self.assertEqual(len(list(review_reasons(diff))), 2)
+
+    def test_already_shared_modules_and_type_edges_are_safe(self):
+        entry = "web/src/main.tsx"
+        before, after = sample(), sample()
+        before["G8"]["webImports"] = [
+            [entry, "shared", "static"], ["shared", "child", "dynamic"],
+            [entry, "shared", "dynamic"],
+        ]
+        after["G8"]["webImports"] = [
+            [entry, "shared", "static"], ["shared", "child", "type"],
+        ]
+        self.assertEqual(changes(before, after)["newlyEager"], [])

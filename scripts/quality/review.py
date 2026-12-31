@@ -32,6 +32,30 @@ def new_clones(old, new):
     return result
 
 
+def shell_imports(edges):
+    """Collect static dependencies and lazy entry points reachable from the shell."""
+    static = defaultdict(set)
+    dynamic = defaultdict(set)
+    for source, target, kind in edges:
+        if kind == "static":
+            static[source].add(target)
+        elif kind == "dynamic":
+            dynamic[source].add(target)
+        elif kind != "type":
+            raise ValueError("unknown web import classification")
+
+    eager, lazy = set(), set()
+    pending = ["web/src/main.tsx"]
+    while pending:
+        source = pending.pop()
+        if source in eager:
+            continue
+        eager.add(source)
+        pending.extend(static[source])
+        lazy.update(dynamic[source])
+    return eager, lazy - eager
+
+
 def changes(base, candidate):
     if base["tools"] != candidate["tools"] or any(
         base["G2"][k] != candidate["G2"][k] for k in ("minTokens", "minLines")
@@ -44,7 +68,24 @@ def changes(base, candidate):
         if before.keys() != after.keys():
             raise ValueError("incomparable " + gate + " groups")
         result[label] = {group: compare(before[group], after[group]) for group in after}
+    old, new = base["G8"], candidate["G8"]
+    result["newCycles"] = sorted(set(new["summary"]["cycleMembers"])
+                                 - set(old["summary"]["cycleMembers"]))
+    _, previously_lazy = shell_imports(old["webImports"])
+    eager, _ = shell_imports(new["webImports"])
+    result["newlyEager"] = sorted(previously_lazy & eager)
     return result
+
+
+def review_reasons(result):
+    if any(result["complexity"].values()):
+        yield "New or increased complexity above 30"
+    if result["clones"].get("production"):
+        yield "New production duplication"
+    if result["newCycles"]:
+        yield "New static import cycle members"
+    if result["newlyEager"]:
+        yield "Previously lazy modules in the initial shell"
 
 
 if __name__ == "__main__":
@@ -54,5 +95,6 @@ if __name__ == "__main__":
     args = cli.parse_args()
     result = changes(json.loads(args.base.read_text()), json.loads(args.candidate.read_text()))
     print(json.dumps(result, indent=2, sort_keys=True))
-    if any(result["complexity"].values()):
-        raise SystemExit("New or increased complexity above 30 requires review.")
+    reasons = list(review_reasons(result))
+    if reasons:
+        raise SystemExit("Review required. " + ", ".join(reasons) + ".")
