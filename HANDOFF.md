@@ -1,6 +1,6 @@
 # Cluster Desk handoff
 
-**Snapshot · 1 January 2027 AEDT.** Start with [AGENTS.md](AGENTS.md).
+**Snapshot · 2 January 2027 AEDT.** Start with [AGENTS.md](AGENTS.md).
 Check `git status --short --branch`, `git log -5 --oneline` and
 `git worktree list` before resuming. These records describe the last
 documented results. Verify live state before testing or deploying.
@@ -9,7 +9,8 @@ documented results. Verify live state before testing or deploying.
 
 | Scope | Last documented state |
 | --- | --- |
-| Phase 40 | [Idle memory trial](docs/development/phase-40-idle-memory.md) at `6b64a51` passed native CI and the two-hour stability checks. Hold the branch. Final idle rose from 16.371 to 19.623 MiB. Pi5 is back on RC103 as Helm revision 57. |
+| Phase 40B | [Six Pi5 endurance runs](docs/development/phase-40b-runtime.md) confirmed 0.70–0.72 MiB less live heap with the Phase 40 validators. Working-set effects varied across deployments. Review latency before promotion. RC103 is restored at Helm revision 63. No diagnostic build is deployed. |
+| Phase 40 | [Idle memory trial](docs/development/phase-40-idle-memory.md) at `6b64a51` passed native CI and the two-hour stability checks. Hold the branch. Final idle rose from 16.371 to 19.623 MiB. Revision 57 restored RC103 before Phase 40B. |
 | Phases 19–39 | [All 43 criteria](docs/development/refactoring-to-nine.md#phase-39-assessment) met 9/10 at Phase 39. The [tested branch](docs/development/phase-19-39-verification.md#hosted-verification) integrated at `c4f31a7` and shipped in RC103. |
 | Phase 18 | [Backup status and promotion recovery](docs/development/phase-18-verification.md) passed local checks at `b34abc7`. Preserve the journal and keep promotion writes off. |
 | Phase 17 | [Web delivery, networking and VM placement](docs/development/phase-17-verification.md) passed local checks on `ade6392`. Monitor the toolbar under zoom. |
@@ -24,7 +25,7 @@ documented results. Verify live state before testing or deploying.
 | Development | Milestone 8 reached [GitHub main at `554aa69`](https://github.com/zoom-jaredallen/cluster-desk/commit/554aa691fa23786f6d4a92484c8fa5053587a40b). Verification, CodeQL and signed workspace publication passed. Milestone 7 reached [GitHub main at `db459ae`](https://github.com/zoom-jaredallen/cluster-desk/commit/db459ae08699a3d0b4ce41f2cb29f21b1a11258e). Verification, CodeQL and workspace publication passed. Milestone 6 reached [GitHub main at `11b4e27`](https://github.com/zoom-jaredallen/cluster-desk/commit/11b4e2700457f3af6f9d9438e2178f90806d2ede). Verification, CodeQL and workspace publication passed. Read the [operator guide](docs/resilience-and-infrastructure.md) and [acceptance evidence](docs/evidence/resilience-and-infrastructure.md) before enabling writes. Milestone 5 reached [GitHub main at `979764e`](https://github.com/zoom-jaredallen/cluster-desk/commit/979764e9a9f5fea73de197a6c6a5107b71667d65). Both push workflows passed. See [feature evidence](docs/evidence/application-intelligence.md) and the [operator guide](docs/application-intelligence.md). |
 | Roadmap | [Milestones 1–4](docs/development/roadmap.md#completed-foundation) and Milestones 5–7 are integrated. The owner approved [integrated Design A](docs/development/resilience-and-infrastructure/README.md) for Milestone 6. Its three write switches default off. The owner approved [B with A for batches and C for incidents](docs/development/application-lifecycle/README.md). See the [operator guide](docs/application-lifecycle.md) and [qualification record](docs/evidence/application-lifecycle.md). Neither write switch is enabled by default. Milestone 8 is integrated on main. The owner chose [A for Clusters and D for recovery](docs/development/multi-cluster-management/README.md). F16 adds optional read-only federation. F20 adds reviewed promotion and reversal at the destination. See the [operator guide](docs/multi-cluster-management.md) and [qualification limits](docs/evidence/multi-cluster-management.md#limits). |
 | Published | [RC103](docs/validation.md#rc103-on-kubelab) · `v1.5.0-rc.103` at `cc02aac`. Verified both architectures and eight distribution files. No separate console GitHub Release. |
-| Deployed | [Kubelab RC103](docs/candidate-qualification.md#rc103-on-kubelab) reached revision 201 through `1af8d737`. [Pi5 revision 55](docs/candidate-qualification.md#rc103-on-pi5) passed two hours on the same published index. [Revision 57](docs/development/phase-40-idle-memory.md#follow-up-and-recovery) restored that build after the private Phase 40 trial. Promotion writes remain off. |
+| Deployed | [Kubelab RC103](docs/candidate-qualification.md#rc103-on-kubelab) reached revision 201 through `1af8d737`. [Pi5 revision 55](docs/candidate-qualification.md#rc103-on-pi5) passed two hours on the same published index. [Revision 63](docs/development/phase-40b-runtime.md#verification-and-final-state) restored that build after Phase 40B. Promotion writes remain off. |
 
 ## Next work
 
