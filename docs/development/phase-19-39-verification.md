@@ -2,7 +2,7 @@
 
 [43-criterion assessment](refactoring-to-nine.md) · [Phase 16](phase-16-verification.md) · [Phase 17](phase-17-verification.md) · [Phase 18](phase-18-verification.md)
 
-The [Phase 39 branch](https://github.com/zoom-jaredallen/cluster-desk/tree/codex/phase-39) contains local application revision `3928bd9` and the RC102 documentation from main at `f23bdab`. The last deployed build remains RC102 at `0e29c03`. Candidate tests used disposable state and loopback upstreams. Separate read-only checks verified the public Marketplace preview and a pinned chart. The earlier Pi5 endurance window measured RC102.
+The [Phase 39 branch](https://github.com/zoom-jaredallen/cluster-desk/tree/codex/phase-39) contains local application revision `3928bd9` and the RC102 documentation from main at `f23bdab`. The branch integrated at `c4f31a7` and shipped in [RC103](../validation.md#rc103-on-kubelab). Candidate tests used disposable state and loopback upstreams. Separate read-only checks verified the public Marketplace preview and a pinned chart. The [RC103 comparison](../candidate-qualification.md#rc103-on-pi5) covers the released build.
 
 ## What changed and how to check it
 
@@ -115,7 +115,7 @@ The application head passed `verify-development`, `verify-release` and `performa
 
 Of ten root skips, six passed separately on the same source. These were appearance publishing, PKI export, a 64 MiB TLS relay transfer, recovery with an isolated MinIO server, public Marketplace preview verification and Jellyfin package reproducibility. The preview verified revision 6. The Jellyfin test correctly refused the development Helm 3.22.1. With separately checksum-verified Helm 3.19.0 and [the locked archive](../../examples/marketplace/jellyfin/chart.lock.json), it rejected a modified chart and produced two byte-identical packages. The project tool pin stayed unchanged. The web build also reported a non-blocking warning about preserving the `use client` directive in lucide-react.
 
-Four cluster-dependent tests were outside this local run. They cover disposable certificate retention, isolated application installation, live application planning and resource advice using a Kubernetes admission response. No new Pi5 endurance measurement was performed for these changes.
+Four cluster-dependent tests were outside this local run. They cover disposable certificate retention, isolated application installation, live application planning and resource advice using a Kubernetes admission response. Pi5 endurance was measured separately after publication.
 
 ### Browser evidence
 
@@ -141,7 +141,7 @@ The local `make suite-manifest FRAMEWORK_PYTHON=python` comparison matched 36 co
 
 ## Recovery and remaining scope
 
-- This candidate requires no storage format, public contract, chart, deployment, permission or Marketplace illustration changes. The main checkout remains a recovery point while the branch awaits integration.
+- This candidate requires no storage format, public contract, chart, deployment, permission or Marketplace illustration changes. For recovery, use the retained RC102 image and chart together as described in the [deployment record](../validation.md#rc103-on-pi5).
 - If a regression is discovered during integration, back out the affected feature and its caller together. Restore the previous compressor and lockfile together for an asset regression. Repeat the failed route, generated-contract comparison and delivery budgets. Never disable the regression test to accept a change.
 - Keep promotion writes off. After an ambiguous confirmation, query the original operation and compare the live destination. Preserve the source before following the [whole database procedure](phase-18-verification.md#whole-database-recovery). A portable archive omits promotion history.
 - Recheck the [workflow](../../.github/workflows/verify.yml) on any integration revision. Publishing an image and changing either lab are separate operations. The [RC102 Pi5 window](../candidate-qualification.md#rc102-on-pi5) is historical context for this work. Keep revision 47 as the performance baseline.

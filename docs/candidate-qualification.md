@@ -2,6 +2,44 @@
 
 The 1.0 series covers the [0.5–1.0 implementation milestones](superpowers/plans/2026-12-03-release-roadmap.md). Use the [release record](validation.md) for published digests. Treat migration on heterogeneous-core RK3588 hosts as experimental.
 
+## RC103 on Pi5
+
+1 January 2027 AEDT · [Published build and recovery](validation.md#rc103-on-pi5) · [Phase 39 assessment](development/refactoring-to-nine.md#phase-39-assessment)
+
+The ARM64 image passed a local read-only smoke test before the standalone upgrade. The Pi5 then ran the published digest at revision 55. Browser checks covered login, keyboard navigation, the live Deployment identity, desktop and phone layouts, recovery and history, Apps and Marketplace. The browser loaded the same application asset as the local container and Kubelab.
+
+**Two-hour endurance.** From 09:14:06 to 11:14:06 AEDT the independent verifier accepted 241 samples, 25 probe pairs and 20 authenticated browser journeys. All used paging. Seven Pods remained ready, the console had zero restarts, total restarts remained at 34 and both leases stayed current. No OOM, slow SQL, throttle or observer alert was recorded.
+
+| Measure | [Baseline 47](#phase-9-on-pi5) | RC102 public 54 | RC103 public 55 |
+| --- | ---: | ---: | ---: |
+| Mean CPU (mCPU) | 0.669 | 0.712 | 0.711 |
+| Peak working set (MiB) | 65.531 | 65.891 | 64.863 |
+| Active median (MiB) | 19.094 | 19.457 | 19.438 |
+| Median change between hours (MiB) | −0.330 | −0.279 | −1.207 |
+| Initial / final idle median (MiB) | 16.707 / 16.563 | 18.154 / 17.656 | 16.270 / 16.371 |
+| API reads | 595 | 619 | 609 |
+| Browser step median / p95 (ms) | 48.5 / 64 | 48.5 / 70 | 50 / 72 |
+| Dashboard median / p95 (ms) | 53 / 56 | 47.5 / 60 | 52.5 / 61 |
+| Refresh median / p95 (ms) | 51 / 60 | 52 / 61 | 51 / 57 |
+| Scoped workloads median / p95 (ms) | 41 / 46 | 45 / 49 | 44.5 / 53 |
+| All workloads median / p95 (ms) | 49 / 54 | 53 / 58 | 52.5 / 59 |
+| Reconnect median / p95 (ms) | 60.5 / 68 | 64 / 78 | 64 / 74 |
+| Discover median / p95 (ms) | 19 / 25 | 17.5 / 32 | 20.5 / 25 |
+
+**Comparison.** Keep revision 47 as the baseline. Relative to RC102, mean CPU changed by −0.001 mCPU, peak memory fell 1.028 MiB and the final idle median fell 1.285 MiB. The browser made ten fewer API reads. Reconnect p95 fell from 78 to 74 ms and Discover p95 returned to 25 ms. Overall browser-step p95 rose from 70 to 72 ms and scoped workload p95 rose from 49 to 53 ms. Both exceed revision 47 by 8 and 7 ms respectively. Repeat the same workload before attributing the change to the refactor. This window exercised ARM64, with no live AMD64 endurance comparison. These observations do not establish a general speedup.
+
+## RC103 on Kubelab
+
+1 January 2027 AEDT · [Publication and recovery](validation.md#rc103-on-kubelab) · [Phase 39 verification](development/phase-19-39-verification.md#hosted-verification)
+
+**Release checks.** The combined local suite passed on `cc02aac` using the installed Command Line Tools SDK after the first link failed to resolve the macOS resolver library. It included 669 Chromium cases, 152 web unit tests, seven fixture tests, the certificate and developer browser checks, Go race tests, vet, API compatibility and chart checks. Hosted contracts, native images and developer kits passed on both the main and tag runs. Only ARM64 ran the live console in the two labs.
+
+**Staging and switch.** All seven nodes were ready. The original 81 rendered objects stayed unchanged while the new source and chart were staged. All 33 focused manifest tests passed on each commit. Server dry runs passed for the source objects, HelmRelease and post-rendered chart. The chart downloaded over a loopback port-forward to the source controller passed file and digest verification. Helm revision 200, the Deployment template and the serving Pod remained unchanged until the switch. The switch changed only the chart reference and image digest.
+
+Flux applied both commits separately. Helm recorded one upgrade to revision 201 with exactly one new ReplicaSet and no mixed versions. The Pod moved from ARM64 worker 4 to `radxa-cm5-5`. After an initial multi-attach warning and five volume-not-ready events, attachment succeeded 23 seconds after the first warning. Longhorn reported a healthy volume attached only to the new worker. The claim, grants and schedules matched preflight. Two acknowledged reconciliations preserved the Pod and Helm history. A scheduled job succeeded after the switch. The existing stale Onyx lease was unchanged.
+
+The ready endpoint, expected allowed and denied verbs, protected ingress, authenticated navigation and Marketplace reload passed. The new Pod had zero restarts. Promotion writes stayed disabled.
+
 ## RC102 on Pi5
 
 31 December 2026 AEDT · [Published build and recovery](validation.md#rc102-on-pi5)

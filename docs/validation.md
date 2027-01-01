@@ -1,4 +1,36 @@
-# Cluster Desk qualification · 31 December 2026
+# Cluster Desk qualification · 1 January 2027
+
+## RC103 on Pi5
+
+1 January 2027 AEDT · [Two-hour comparison](candidate-qualification.md#rc103-on-pi5) · [Verified distribution](#rc103-on-kubelab)
+
+Standalone Helm upgraded the existing installation from RC102 revision 54 to RC103 revision 55. The dry run and installed manifest differed from the previous release only in image and chart labels. The existing NVMe claim, effective values apart from the digest, and grant identities were retained. Six HTTP 503 responses occurred during the single-Pod switch. Health, readiness, anonymous rejection and authenticated browser checks passed after rollout.
+
+**Recovery.** Check the retained claim, active operations, backup and prior image availability before restoring the compatible [RC102 pair](#rc102-on-pi5) from Helm revision 54. Verify the exact image, access, storage and health again after recovery.
+
+## RC103 on Kubelab
+
+1 January 2027 AEDT · [Source](https://github.com/zoom-jaredallen/cluster-desk/commit/cc02aac059a6407a4145910eec5c73b1cf34352a) · [Qualification](candidate-qualification.md#rc103-on-kubelab)
+
+Phase 39 fast-forwarded to `c4f31a7`. Release metadata advanced to `1.5.0-rc.103` at `cc02aac`. [Verify and package](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/53040688215), [CodeQL](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/53040687428) and [signed workspaces](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/53040688242) passed on main. Tag `v1.5.0-rc.103` triggered the [GHCR publication](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/53043612879). The independent verification report agreed with the workflow report for both architectures and all eight distribution files. The deployed image is `ghcr.io/zoom-jaredallen/cluster-desk@sha256:596c3f06a4dca2f7c04826d7d87f557010990d6446b61287a9655d0cc61e914f`. There was no separate console GitHub Release.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| Image index | `596c3f06a4dca2f7c04826d7d87f557010990d6446b61287a9655d0cc61e914f` |
+| linux/amd64 | `87d040ec3ce247a4a8eb72a3f7c625f06a66b43a173c361e49508369d287b322` |
+| linux/arm64 | `342f00b33f6c5d438b93ee54981df53c8ce21c075984a4c3ebd1c5a226795f6a` |
+| cluster-desk-1.5.0-rc.103.tgz | `9f5f7ddf2abea2f35db59167c92b66a5af1a4c115339b626cda2736fb23dd4f8` |
+| cluster-desk-values.yaml | `ec20a244f112489b0f511117f63efca5c5a8f5be76760e4d94921e59e3e9ca7c` |
+| deskapp-darwin-amd64.tar.gz | `d57b284c70bedf4e4e6b9853a5eee8cb42de3972a1f58fdf68a5ab8dd475a888` |
+| deskapp-darwin-arm64.tar.gz | `905259581a9177896c54d5b4742c9b21a5ad048968f60412c5da28d7f5473b75` |
+| deskapp-linux-amd64.tar.gz | `f64f5d88edc75b5a19650da2ca588c97b9e1c27cae185352a16e74ad7cd27708` |
+| deskapp-linux-arm64.tar.gz | `0115e430b46e03f813566566eebd8f231bac320dde125dc0ace50a854e5ed132` |
+| offline-amd64.tar.gz | `d001fadc103612b410b1e5416256ce190909efd992e03fd22d2d1ceebe6ceddf` |
+| offline-arm64.tar.gz | `884b57ab60a26b9ef2c82c24290d33126e7c8c2efdd693ea3fb899a98bab7a63` |
+
+The [staging commit](https://github.com/zoom-jaredallen/kubelab/commit/94cabf333870fd5734d1cb49b7e727da8704f6b1) retained RC102 at revision 200. The [switch commit](https://github.com/zoom-jaredallen/kubelab/commit/1af8d7378165b84f0553aaebd070fb6115a8a011) paired the verified index with chart `1.5.0-rc.103+cc02aac059a6` at revision 201.
+
+**Recovery.** Keep both sources. Before rollback, verify live identity, retained storage, compatibility and availability of the [RC102 distribution](#rc102-on-kubelab). Revert only the HelmRelease switch in Kubelab Git. Confirm the RC102 pair through Flux, the bound claim, permissions, worker placement and authenticated checks before making further changes.
 
 ## RC102 on Pi5
 
