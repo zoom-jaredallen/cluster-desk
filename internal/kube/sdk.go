@@ -61,6 +61,11 @@ func (t sdkTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 		defer res.Body.Close()
 		return nil, responseError(res)
 	}
+	// Match client-go DoRaw for streamed GETs as well.
+	if r.Method == http.MethodGet && res.StatusCode > http.StatusPartialContent {
+		res.Body.Close()
+		return nil, E(502, "Unexpected Kubernetes read status.")
+	}
 	res.Body = http.MaxBytesReader(nil, res.Body, t.limit)
 	return res, nil
 }

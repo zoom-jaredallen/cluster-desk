@@ -7,6 +7,7 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"runtime/debug"
 	"strings"
 	"sync"
 	"time"
@@ -34,6 +35,7 @@ func serve(ctx context.Context, ln net.Listener, h http.Handler, cert, key strin
 	var mu sync.Mutex
 	var active sync.WaitGroup
 	draining := false
+	idle := newIdleRelease(readHeapPressure, debug.FreeOSMemory)
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		mu.Lock()
 		if draining || ctx.Err() != nil {
@@ -62,7 +64,8 @@ func serve(ctx context.Context, ln net.Listener, h http.Handler, cert, key strin
 		h.ServeHTTP(w, r)
 	})
 	srv := &http.Server{Handler: handler, ReadHeaderTimeout: 8 * time.Second, IdleTimeout: 75 * time.Second, MaxHeaderBytes: 64 << 10}
-	srv.BaseContext = func(net.Listener) context.Context { return requests }
+	base := context.WithValue(requests, idleKey{}, idle)
+	srv.BaseContext = func(net.Listener) context.Context { return base }
 	if cert != "" {
 		srv.TLSConfig = &tls.Config{MinVersion: tls.VersionTLS12, GetCertificate: func(*tls.ClientHelloInfo) (*tls.Certificate, error) {
 			pair, err := tls.LoadX509KeyPair(cert, key)
@@ -88,6 +91,7 @@ func serve(ctx context.Context, ln net.Listener, h http.Handler, cert, key strin
 	}
 	mu.Lock()
 	draining = true
+	idle.stop()
 	mu.Unlock()
 	stopStreams()
 

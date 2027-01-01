@@ -1,13 +1,17 @@
 package kube
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"strconv"
+	"sync"
 
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
+	netutil "k8s.io/apimachinery/pkg/util/net"
 	core "k8s.io/client-go/kubernetes/typed/core/v1"
+	"k8s.io/client-go/rest"
 	strict "sigs.k8s.io/json"
 )
 
@@ -90,7 +94,17 @@ func ReadResourcePage[T any](ctx context.Context, c *Clients, res PageResource, 
 	if err != nil {
 		return ResourcePage[T]{}, err
 	}
-	data, err := pageBytes(ctx, api, res.GroupVersionResource, ns, query)
+	if err := ctx.Err(); err != nil {
+		return ResourcePage[T]{}, err
+	}
+	req := pageRequest(api, res.GroupVersionResource, ns, query)
+	buf := pageBuffers.Get().(*bytes.Buffer)
+	defer func() {
+		if resetPage(buf) {
+			pageBuffers.Put(buf)
+		}
+	}()
+	data, err := readPage(ctx, req, buf)
 	if err != nil {
 		return ResourcePage[T]{}, err
 	}
@@ -108,13 +122,49 @@ func (c *Clients) ViewerPage(ctx context.Context, gvr schema.GroupVersionResourc
 	if err != nil {
 		return nil, err
 	}
-	return pageBytes(ctx, api, gvr, ns, query)
-}
-
-func pageBytes(ctx context.Context, api *core.CoreV1Client, gvr schema.GroupVersionResource, ns string, query PageQuery) ([]byte, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
+	b, err := pageRequest(api, gvr, ns, query).DoRaw(ctx)
+	return b, SDKError(err)
+}
+
+// Pool only scratch storage. Strict decoding owns all returned strings and
+// RawMessages. The viewer returns raw bytes to its caller and cannot reuse this.
+var pageBuffers = sync.Pool{New: func() any { return new(bytes.Buffer) }}
+
+func resetPage(buf *bytes.Buffer) bool {
+	if buf.Cap() > 256<<10 {
+		return false
+	}
+	clear(buf.Bytes())
+	buf.Reset()
+	return true
+}
+
+func readPage(ctx context.Context, req *rest.Request, buf *bytes.Buffer) ([]byte, error) {
+	// Stream keeps the caller transport, including its MaxBytesReader. It
+	// does not retry transient GET failures itself. Hand these back to the
+	// standard client-go retry path, never retry a status or partial read.
+	body, err := req.Stream(ctx)
+	if err != nil {
+		if status, ok := SDKError(err).(*Error); ok {
+			return nil, status
+		}
+		if ctx.Err() == nil && (netutil.IsConnectionReset(err) || netutil.IsProbableEOF(err) || netutil.IsHTTP2ConnectionLost(err)) {
+			data, err := req.MaxRetries(9).DoRaw(ctx)
+			return data, SDKError(err)
+		}
+		return nil, SDKError(err)
+	}
+	defer body.Close()
+	if _, err := buf.ReadFrom(body); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
+}
+
+func pageRequest(api *core.CoreV1Client, gvr schema.GroupVersionResource, ns string, query PageQuery) *rest.Request {
 	req := api.RESTClient().Get().AbsPath(groupPath(gvr.GroupVersion())).
 		NamespaceIfScoped(ns, ns != "").Resource(gvr.Resource).
 		SetHeader("Accept", "application/json").Param("limit", strconv.FormatInt(query.Limit, 10))
@@ -127,6 +177,5 @@ func pageBytes(ctx context.Context, api *core.CoreV1Client, gvr schema.GroupVers
 	if query.Continue != "" {
 		req = req.Param("continue", query.Continue)
 	}
-	b, err := req.DoRaw(ctx)
-	return b, SDKError(err)
+	return req
 }

@@ -337,6 +337,12 @@ func (s *Server) requestHandler(mux http.Handler) http.Handler {
 		if !s.allowedOrigin(w, r) {
 			return
 		}
+		// Account for admitted activity, including streams. Health and
+		// rejected requests must not keep a quiet server awake.
+		if idle, ok := r.Context().Value(idleKey{}).(*idleRelease); ok && !probe {
+			idle.begin()
+			defer idle.end(r.URL.Path == "/auth/password" || r.URL.Path == "/api/v1/modules/workloads")
+		}
 		mux.ServeHTTP(w, r)
 	})
 }
