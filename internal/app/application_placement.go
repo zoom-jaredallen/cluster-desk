@@ -3,7 +3,6 @@ package app
 import (
 	"maps"
 	"reflect"
-	"regexp"
 	"slices"
 	"strings"
 
@@ -11,7 +10,7 @@ import (
 	"k8s.io/apimachinery/pkg/util/validation"
 )
 
-var placementSegment = regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9_-]{0,62}$`)
+var placementSegment = mustBoundedASCII(1, 63, `^[a-zA-Z][a-zA-Z0-9_-]*$`)
 
 // Only a local operator can opt a reviewed release into a reserved pool.
 // The signed package and user answers cannot supply this grant.

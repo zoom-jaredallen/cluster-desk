@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"os"
 	"reflect"
-	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -31,7 +30,7 @@ const (
 	sgHash         = "security.clusterdesk.io/spec-hash"
 )
 
-var sgID = regexp.MustCompile("^[a-f0-9]{16,32}$")
+var sgID = mustBoundedASCII(16, 32, `^[a-f0-9]+$`)
 var sgWriteLock sync.Mutex
 
 type sgRegistry struct {

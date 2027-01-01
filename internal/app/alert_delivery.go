@@ -11,7 +11,6 @@ import (
 	"net/http"
 	"net/url"
 	"os"
-	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -120,7 +119,7 @@ func (d *alertDelivery) call(ctx context.Context, path string, in, out any) erro
 	return nil
 }
 
-var alertLabelName = regexp.MustCompile("^[a-zA-Z_][a-zA-Z0-9_]{0,127}$")
+var alertLabelName = mustBoundedASCII(1, 128, `^[a-zA-Z_][a-zA-Z0-9_]*$`)
 
 func (a managerAlert) projection() (client.DeliveryAlert, bool) {
 	l := a.Labels

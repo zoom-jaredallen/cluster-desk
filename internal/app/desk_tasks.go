@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -25,7 +24,7 @@ type powerRecord struct {
 	Owner, Actor, Mode, Batch, Hash string
 }
 
-var batchID = regexp.MustCompile("^[a-zA-Z0-9_-]{16,80}$")
+var batchID = mustBoundedASCII(16, 80, `^[a-zA-Z0-9_-]+$`)
 
 func milliseconds(t time.Time) int { return int(t.UnixMilli()) }
 func pendingPower(v string) bool   { return v == "Queued" || v == "Sending" || v == "Requested" }

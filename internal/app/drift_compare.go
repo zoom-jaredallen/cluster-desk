@@ -16,8 +16,8 @@ import (
 
 var (
 	driftQuantity = regexp.MustCompile(`^[+]?([0-9]+([.][0-9]*)?|[.][0-9]+)([numkMGTPE]|[KMGTPE]i|[eE][-+]?[0-9]{1,2})?$`)
-	driftKind     = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9]{0,62}$`)
-	driftDisplay  = regexp.MustCompile(`^[a-zA-Z0-9_./:@+*^~=<> -]{1,256}$`)
+	driftKind     = mustBoundedASCII(1, 63, `^[A-Za-z][A-Za-z0-9]*$`)
+	driftDisplay  = mustBoundedASCII(1, 256, `^[a-zA-Z0-9_./:@+*^~=<> -]+$`)
 	driftBad      = kube.E(400, "Use one rendered YAML or JSON object with a supported API, metadata.name, metadata.namespace and explicit settings. Remove aliases, duplicates and nonstandard tags.")
 )
 

@@ -35,7 +35,7 @@ var dnsProviders = map[string]dnsProviderSpec{
 	"cloudflare": {public: true, secret: "CF_API_TOKEN"},
 }
 
-var dnsSiteID = regexp.MustCompile("^[a-zA-Z0-9-]{1,64}$")
+var dnsSiteID = mustBoundedASCII(1, 64, `^[a-zA-Z0-9-]+$`)
 var dnsAccessKey = regexp.MustCompile("^AKIA[A-Z0-9]{16}$")
 
 func validProviderSecret(secret string) bool {

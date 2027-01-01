@@ -1,7 +1,6 @@
 package app
 
 import (
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -15,9 +14,9 @@ import (
 const deliveryRelatedLimit = 20
 
 var (
-	deliveryOpaque   = regexp.MustCompile(`^[A-Za-z0-9._:-]{1,128}$`)
-	deliveryRevision = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:@/+~-]{0,191}$`)
-	deliveryRange    = regexp.MustCompile(`^[vV0-9xX*^~<>=!|][vV0-9A-Za-z*^~<>=!|., +\-]{0,95}$`)
+	deliveryOpaque   = mustBoundedASCII(1, 128, `^[A-Za-z0-9._:-]+$`)
+	deliveryRevision = mustBoundedASCII(1, 192, `^[A-Za-z0-9][A-Za-z0-9._:@/+~-]*$`)
+	deliveryRange    = mustBoundedASCII(1, 96, `^[vV0-9xX*^~<>=!|][vV0-9A-Za-z*^~<>=!|., +\-]*$`)
 )
 
 func deliveryIdentityToken(value string) bool { return deliveryOpaque.MatchString(value) }

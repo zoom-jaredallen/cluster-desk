@@ -3,7 +3,6 @@ package app
 import (
 	"encoding/hex"
 	"encoding/json"
-	"regexp"
 	"time"
 
 	"clusterdesk.local/clusterdesk/api/client"
@@ -16,7 +15,7 @@ const evacuationRetention = 30 * 24 * time.Hour
 const evacuationHistoryLimit = 128
 const evacuationRequestLimit = 512
 
-var evacuationRequestID = regexp.MustCompile(`^[A-Za-z0-9_-]{16,80}$`)
+var evacuationRequestID = mustBoundedASCII(16, 80, `^[A-Za-z0-9_-]+$`)
 
 type evacuationRecord struct {
 	SourceRetired                bool

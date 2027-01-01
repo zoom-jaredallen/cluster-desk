@@ -31,7 +31,7 @@ type imageProfileConfig struct {
 }
 
 var imageAuthPath = regexp.MustCompile(`^(/[A-Za-z0-9._-]+)+$`)
-var imageAuthService = regexp.MustCompile(`^[A-Za-z0-9._:-]{1,253}$`)
+var imageAuthService = mustBoundedASCII(1, 253, `^[A-Za-z0-9._:-]+$`)
 
 func validImageFileKey(key string) bool {
 	return len(validation.IsConfigMapKey(key)) == 0 && !strings.HasPrefix(key, ".")

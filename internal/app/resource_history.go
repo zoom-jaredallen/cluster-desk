@@ -6,7 +6,6 @@ import (
 	"net/http"
 	"net/url"
 	"os"
-	"regexp"
 	"sync"
 	"time"
 
@@ -23,7 +22,7 @@ const (
 	historyInventoryLimit = 200
 )
 
-var historyUID = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$`)
+var historyUID = mustBoundedASCII(1, 128, `^[a-zA-Z0-9][a-zA-Z0-9._-]*$`)
 
 type historySelection struct {
 	scope, namespace, name, uid, window string

@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"path"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -159,7 +158,7 @@ func parseStack(raw []byte) (stackDraft, []importFinding, error) {
 	return q.draft, q.findings, nil
 }
 
-var composeField = regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9_.-]{0,47}$`)
+var composeField = mustBoundedASCII(1, 48, `^[a-zA-Z][a-zA-Z0-9_.-]*$`)
 
 func (q *composeImport) unsupported(k *yaml.Node, parent string) {
 	field := "unsupported field"

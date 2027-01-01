@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"net/http"
 	"reflect"
-	"regexp"
 	"slices"
 	"strings"
 
@@ -22,7 +21,7 @@ import (
 
 const sourcePrefix = "clusterdesk-ssh-"
 
-var guestAccount = regexp.MustCompile("^[a-z_][a-z0-9_-]{0,31}$")
+var guestAccount = mustBoundedASCII(1, 32, `^[a-z_][a-z0-9_-]*$`)
 
 func externallyManaged(m meta.ObjectMeta) bool {
 	for _, fields := range []map[string]string{m.Labels, m.Annotations} {

@@ -20,7 +20,7 @@ import (
 	"k8s.io/utils/ptr"
 )
 
-var pkiReasonPattern = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_-]{0,63}$`)
+var pkiReasonPattern = mustBoundedASCII(1, 64, `^[A-Za-z][A-Za-z0-9_-]*$`)
 
 func pkiReason(value string) string {
 	if pkiReasonPattern.MatchString(value) {
