@@ -124,6 +124,11 @@ The verifier checks the preflight against the baseline and every five-minute ide
 
 ## Project lab access
 
+The project owner gives standing permission to push any project branch for
+native GitHub Actions and deploy that branch to Pi5 for lab testing. No
+further confirmation is needed for those actions. Verify the tested commit
+and follow the [rollout and recovery procedure](release.md).
+
 The project owner has authorised the following test targets. Confirm the actual
 host, Kubernetes context and cluster identity before each run. Keep credentials
 and private connection details outside the repository.

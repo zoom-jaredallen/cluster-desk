@@ -99,6 +99,18 @@ func TLSClientTransport(caPath string) (*http.Transport, error) {
 	}
 	return &http.Transport{TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: roots}, MaxIdleConnsPerHost: 12, IdleConnTimeout: 90 * time.Second, ResponseHeaderTimeout: 60 * time.Second, DialContext: (&net.Dialer{Timeout: 8 * time.Second, KeepAlive: 30 * time.Second}).DialContext}, nil
 }
+
+// Only the in-cluster Kubernetes client multiplexes list and watch streams.
+// Leave separate storage transports and the Unix socket proxy unchanged.
+func clusterTransport(caPath string) (*http.Transport, error) {
+	tr, err := TLSClientTransport(caPath)
+	if err != nil {
+		return nil, err
+	}
+	tr.ForceAttemptHTTP2 = true
+	return tr, nil
+}
+
 func Cluster() (*Connection, error) {
 	host := os.Getenv("KUBERNETES_SERVICE_HOST")
 	port := os.Getenv("KUBERNETES_SERVICE_PORT_HTTPS")
@@ -108,7 +120,7 @@ func Cluster() (*Connection, error) {
 	if host == "" {
 		return nil, errors.New("missing KUBERNETES_SERVICE_HOST")
 	}
-	tr, err := TLSClientTransport("/var/run/secrets/kubernetes.io/serviceaccount/ca.crt")
+	tr, err := clusterTransport("/var/run/secrets/kubernetes.io/serviceaccount/ca.crt")
 	if err != nil {
 		return nil, err
 	}

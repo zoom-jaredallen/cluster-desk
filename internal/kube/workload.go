@@ -40,5 +40,11 @@ func (c *Connection) ConsoleTransport(caller string) (*http.Transport, http.Head
 	if !ok {
 		return nil, nil, errors.New("console requires configurable Kubernetes HTTP transport")
 	}
-	return tr, headers, nil
+	// The WebSocket dialer performs an HTTP/1.1 Upgrade. Clone rather
+	// than changing ALPN on the shared Kubernetes connection pool.
+	console := tr.Clone()
+	if console.TLSClientConfig != nil {
+		console.TLSClientConfig.NextProtos = []string{"http/1.1"}
+	}
+	return console, headers, nil
 }

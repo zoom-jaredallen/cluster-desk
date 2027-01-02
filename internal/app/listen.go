@@ -7,6 +7,7 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"os"
 	"runtime/debug"
 	"strings"
 	"sync"
@@ -35,7 +36,15 @@ func serve(ctx context.Context, ln net.Listener, h http.Handler, cert, key strin
 	var mu sync.Mutex
 	var active sync.WaitGroup
 	draining := false
-	idle := newIdleRelease(readHeapPressure, debug.FreeOSMemory)
+	base := requests
+	stopIdle := func() {}
+	// Opt in only for the controlled reclamation trial. The default lets
+	// Go scavenge normally without arming timers on user requests.
+	if os.Getenv("CLUSTERDESK_IDLE_RECLAIM") == "1" {
+		idle := newIdleRelease(readHeapPressure, debug.FreeOSMemory)
+		base = context.WithValue(requests, idleKey{}, idle)
+		stopIdle = idle.stop
+	}
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		mu.Lock()
 		if draining || ctx.Err() != nil {
@@ -64,7 +73,6 @@ func serve(ctx context.Context, ln net.Listener, h http.Handler, cert, key strin
 		h.ServeHTTP(w, r)
 	})
 	srv := &http.Server{Handler: handler, ReadHeaderTimeout: 8 * time.Second, IdleTimeout: 75 * time.Second, MaxHeaderBytes: 64 << 10}
-	base := context.WithValue(requests, idleKey{}, idle)
 	srv.BaseContext = func(net.Listener) context.Context { return base }
 	if cert != "" {
 		srv.TLSConfig = &tls.Config{MinVersion: tls.VersionTLS12, GetCertificate: func(*tls.ClientHelloInfo) (*tls.Certificate, error) {
@@ -91,7 +99,7 @@ func serve(ctx context.Context, ln net.Listener, h http.Handler, cert, key strin
 	}
 	mu.Lock()
 	draining = true
-	idle.stop()
+	stopIdle()
 	mu.Unlock()
 	stopStreams()
 
